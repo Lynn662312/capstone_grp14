@@ -1,0 +1,2182 @@
+{
+  "created_utc": "2026-11-06T10:53:57.406872+00:00",
+  "counts": {
+    "patients": 50,
+    "history_events": 150,
+    "total_cases": 150,
+    "evaluated_cases": 6
+  },
+  "embedding_model": "BAAI/bge-m3",
+  "revision": "5617a9f61b028005a4858fdac845db406aefb181",
+  "retrieval": "cosine on validated, exported canonical method vectors; no database access",
+  "warning": "Fictional and template-generated; weak category labels are not clinically reviewed. Metrics do not establish clinical safety or answer faithfulness.",
+  "overall": {
+    "question_only": {
+      "cases": 6,
+      "hit_at_1": 1.0,
+      "hit_at_3": 1.0,
+      "hit_at_5": 1.0,
+      "reciprocal_rank_at_5": 1.0
+    },
+    "contextual": {
+      "cases": 6,
+      "hit_at_1": 1.0,
+      "hit_at_3": 1.0,
+      "hit_at_5": 1.0,
+      "reciprocal_rank_at_5": 1.0
+    }
+  },
+  "by_language": {
+    "en": {
+      "question_only": {
+        "cases": 2,
+        "hit_at_1": 1.0,
+        "hit_at_3": 1.0,
+        "hit_at_5": 1.0,
+        "reciprocal_rank_at_5": 1.0
+      },
+      "contextual": {
+        "cases": 2,
+        "hit_at_1": 1.0,
+        "hit_at_3": 1.0,
+        "hit_at_5": 1.0,
+        "reciprocal_rank_at_5": 1.0
+      }
+    },
+    "zh": {
+      "question_only": {
+        "cases": 2,
+        "hit_at_1": 1.0,
+        "hit_at_3": 1.0,
+        "hit_at_5": 1.0,
+        "reciprocal_rank_at_5": 1.0
+      },
+      "contextual": {
+        "cases": 2,
+        "hit_at_1": 1.0,
+        "hit_at_3": 1.0,
+        "hit_at_5": 1.0,
+        "reciprocal_rank_at_5": 1.0
+      }
+    },
+    "ms": {
+      "question_only": {
+        "cases": 2,
+        "hit_at_1": 1.0,
+        "hit_at_3": 1.0,
+        "hit_at_5": 1.0,
+        "reciprocal_rank_at_5": 1.0
+      },
+      "contextual": {
+        "cases": 2,
+        "hit_at_1": 1.0,
+        "hit_at_3": 1.0,
+        "hit_at_5": 1.0,
+        "reciprocal_rank_at_5": 1.0
+      }
+    }
+  },
+  "by_category": {
+    "agitation": {
+      "question_only": {
+        "cases": 3,
+        "hit_at_1": 1.0,
+        "hit_at_3": 1.0,
+        "hit_at_5": 1.0,
+        "reciprocal_rank_at_5": 1.0
+      },
+      "contextual": {
+        "cases": 3,
+        "hit_at_1": 1.0,
+        "hit_at_3": 1.0,
+        "hit_at_5": 1.0,
+        "reciprocal_rank_at_5": 1.0
+      }
+    },
+    "sleep": {
+      "question_only": {
+        "cases": 3,
+        "hit_at_1": 1.0,
+        "hit_at_3": 1.0,
+        "hit_at_5": 1.0,
+        "reciprocal_rank_at_5": 1.0
+      },
+      "contextual": {
+        "cases": 3,
+        "hit_at_1": 1.0,
+        "hit_at_3": 1.0,
+        "hit_at_5": 1.0,
+        "reciprocal_rank_at_5": 1.0
+      }
+    }
+  },
+  "results": [
+    {
+      "case_id": "EVAL-C013-EN",
+      "patient_id": "EVAL-P013",
+      "language": "en",
+      "question": "How can a calmer routine help restlessness?",
+      "expected_categories": [
+        "agitation"
+      ],
+      "question_only": {
+        "hit_at_1": true,
+        "hit_at_3": true,
+        "hit_at_5": true,
+        "reciprocal_rank_at_5": 1.0
+      },
+      "contextual": {
+        "hit_at_1": true,
+        "hit_at_3": true,
+        "hit_at_5": true,
+        "reciprocal_rank_at_5": 1.0
+      },
+      "question_only_retrieved": [
+        {
+          "tutorial_id": "CARE-011-01",
+          "method_id": "METHOD-011",
+          "title": "Reduce background noise",
+          "category": "agitation",
+          "symptom_tags": [
+            "restlessness",
+            "agitation"
+          ],
+          "care_stage": "all",
+          "scenario_id": "general",
+          "scenario": "General family caregiving situation.",
+          "suitable_when": "restlessness",
+          "related_research_ids": [
+            "research-009"
+          ],
+          "care_steps": [
+            "Turn down unnecessary noise and give the person space in a calm setting.",
+            "Observe whether the person appears comfortable and respect their preferences; stop if distress or risk increases."
+          ],
+          "seek_help": "If anyone is at immediate risk of harm, move to safety and seek emergency help. Sudden behaviour changes need medical assessment.",
+          "source_id": "agitation",
+          "source_title": "Coping With Agitation, Aggression, and Sundowning",
+          "source_organization": "National Institute on Aging",
+          "source_url": "https://www.nia.nih.gov/health/alzheimers-changes-behavior-and-communication/coping-agitation-aggression-and-sundowning",
+          "source_type": "caregiver_guidance",
+          "content_type": "synthetic_scenario_with_paraphrased_guidance",
+          "language": "en",
+          "synthetic_scenario": true,
+          "review_status": "not_clinically_reviewed",
+          "notes": "A scenario variant of the same method; this is not a separate clinical intervention. Read the source for context.",
+          "score": 0.69559
+        },
+        {
+          "tutorial_id": "CARE-012-01",
+          "method_id": "METHOD-012",
+          "title": "Keep a familiar routine",
+          "category": "agitation",
+          "symptom_tags": [
+            "restlessness",
+            "agitation"
+          ],
+          "care_stage": "all",
+          "scenario_id": "general",
+          "scenario": "General family caregiving situation.",
+          "suitable_when": "restlessness",
+          "related_research_ids": [
+            "research-009"
+          ],
+          "care_steps": [
+            "Try to keep daily meals and other familiar activities on a predictable schedule.",
+            "Observe whether the person appears comfortable and respect their preferences; stop if distress or risk increases."
+          ],
+          "seek_help": "If anyone is at immediate risk of harm, move to safety and seek emergency help. Sudden behaviour changes need medical assessment.",
+          "source_id": "agitation",
+          "source_title": "Coping With Agitation, Aggression, and Sundowning",
+          "source_organization": "National Institute on Aging",
+          "source_url": "https://www.nia.nih.gov/health/alzheimers-changes-behavior-and-communication/coping-agitation-aggression-and-sundowning",
+          "source_type": "caregiver_guidance",
+          "content_type": "synthetic_scenario_with_paraphrased_guidance",
+          "language": "en",
+          "synthetic_scenario": true,
+          "review_status": "not_clinically_reviewed",
+          "notes": "A scenario variant of the same method; this is not a separate clinical intervention. Read the source for context.",
+          "score": 0.69006
+        },
+        {
+          "tutorial_id": "CARE-015-01",
+          "method_id": "METHOD-015",
+          "title": "Adjust the evening routine",
+          "category": "agitation",
+          "symptom_tags": [
+            "evening restlessness",
+            "agitation"
+          ],
+          "care_stage": "all",
+          "scenario_id": "general",
+          "scenario": "General family caregiving situation.",
+          "suitable_when": "evening restlessness",
+          "related_research_ids": [
+            "research-009"
+          ],
+          "care_steps": [
+            "Consider a consistent routine and fewer late-day demands; avoid late caffeine.",
+            "Observe whether the person appears comfortable and respect their preferences; stop if distress or risk increases."
+          ],
+          "seek_help": "If anyone is at immediate risk of harm, move to safety and seek emergency help. Sudden behaviour changes need medical assessment.",
+          "source_id": "agitation",
+          "source_title": "Coping With Agitation, Aggression, and Sundowning",
+          "source_organization": "National Institute on Aging",
+          "source_url": "https://www.nia.nih.gov/health/alzheimers-changes-behavior-and-communication/coping-agitation-aggression-and-sundowning",
+          "source_type": "caregiver_guidance",
+          "content_type": "synthetic_scenario_with_paraphrased_guidance",
+          "language": "en",
+          "synthetic_scenario": true,
+          "review_status": "not_clinically_reviewed",
+          "notes": "A scenario variant of the same method; this is not a separate clinical intervention. Read the source for context.",
+          "score": 0.66373
+        },
+        {
+          "tutorial_id": "CARE-037-01",
+          "method_id": "METHOD-037",
+          "title": "Limit late caffeine",
+          "category": "sleep",
+          "symptom_tags": [
+            "restless in evening",
+            "sleep"
+          ],
+          "care_stage": "all",
+          "scenario_id": "general",
+          "scenario": "General family caregiving situation.",
+          "suitable_when": "restless in evening",
+          "related_research_ids": [],
+          "care_steps": [
+            "Avoid caffeine late in the day and consider an unhurried evening routine.",
+            "Observe whether the person appears comfortable and respect their preferences; stop if distress or risk increases."
+          ],
+          "seek_help": "If symptoms are sudden, rapidly worse or accompanied by acute illness, seek prompt medical assessment. In immediate danger, contact local emergency services.",
+          "source_id": "agitation",
+          "source_title": "Coping With Agitation, Aggression, and Sundowning",
+          "source_organization": "National Institute on Aging",
+          "source_url": "https://www.nia.nih.gov/health/alzheimers-changes-behavior-and-communication/coping-agitation-aggression-and-sundowning",
+          "source_type": "caregiver_guidance",
+          "content_type": "synthetic_scenario_with_paraphrased_guidance",
+          "language": "en",
+          "synthetic_scenario": true,
+          "review_status": "not_clinically_reviewed",
+          "notes": "A scenario variant of the same method; this is not a separate clinical intervention. Read the source for context.",
+          "score": 0.61162
+        },
+        {
+          "tutorial_id": "CARE-013-01",
+          "method_id": "METHOD-013",
+          "title": "Listen and reassure",
+          "category": "agitation",
+          "symptom_tags": [
+            "agitation",
+            "agitation"
+          ],
+          "care_stage": "all",
+          "scenario_id": "general",
+          "scenario": "General family caregiving situation.",
+          "suitable_when": "agitation",
+          "related_research_ids": [
+            "research-009"
+          ],
+          "care_steps": [
+            "Speak calmly, listen to concerns and avoid arguing; reassure the person that help is nearby.",
+            "Observe whether the person appears comfortable and respect their preferences; stop if distress or risk increases."
+          ],
+          "seek_help": "If anyone is at immediate risk of harm, move to safety and seek emergency help. Sudden behaviour changes need medical assessment.",
+          "source_id": "agitation",
+          "source_title": "Coping With Agitation, Aggression, and Sundowning",
+          "source_organization": "National Institute on Aging",
+          "source_url": "https://www.nia.nih.gov/health/alzheimers-changes-behavior-and-communication/coping-agitation-aggression-and-sundowning",
+          "source_type": "caregiver_guidance",
+          "content_type": "synthetic_scenario_with_paraphrased_guidance",
+          "language": "en",
+          "synthetic_scenario": true,
+          "review_status": "not_clinically_reviewed",
+          "notes": "A scenario variant of the same method; this is not a separate clinical intervention. Read the source for context.",
+          "score": 0.60308
+        }
+      ],
+      "contextual_retrieved": [
+        {
+          "tutorial_id": "CARE-011-01",
+          "method_id": "METHOD-011",
+          "title": "Reduce background noise",
+          "category": "agitation",
+          "symptom_tags": [
+            "restlessness",
+            "agitation"
+          ],
+          "care_stage": "all",
+          "scenario_id": "general",
+          "scenario": "General family caregiving situation.",
+          "suitable_when": "restlessness",
+          "related_research_ids": [
+            "research-009"
+          ],
+          "care_steps": [
+            "Turn down unnecessary noise and give the person space in a calm setting.",
+            "Observe whether the person appears comfortable and respect their preferences; stop if distress or risk increases."
+          ],
+          "seek_help": "If anyone is at immediate risk of harm, move to safety and seek emergency help. Sudden behaviour changes need medical assessment.",
+          "source_id": "agitation",
+          "source_title": "Coping With Agitation, Aggression, and Sundowning",
+          "source_organization": "National Institute on Aging",
+          "source_url": "https://www.nia.nih.gov/health/alzheimers-changes-behavior-and-communication/coping-agitation-aggression-and-sundowning",
+          "source_type": "caregiver_guidance",
+          "content_type": "synthetic_scenario_with_paraphrased_guidance",
+          "language": "en",
+          "synthetic_scenario": true,
+          "review_status": "not_clinically_reviewed",
+          "notes": "A scenario variant of the same method; this is not a separate clinical intervention. Read the source for context.",
+          "score": 0.78033
+        },
+        {
+          "tutorial_id": "CARE-015-01",
+          "method_id": "METHOD-015",
+          "title": "Adjust the evening routine",
+          "category": "agitation",
+          "symptom_tags": [
+            "evening restlessness",
+            "agitation"
+          ],
+          "care_stage": "all",
+          "scenario_id": "general",
+          "scenario": "General family caregiving situation.",
+          "suitable_when": "evening restlessness",
+          "related_research_ids": [
+            "research-009"
+          ],
+          "care_steps": [
+            "Consider a consistent routine and fewer late-day demands; avoid late caffeine.",
+            "Observe whether the person appears comfortable and respect their preferences; stop if distress or risk increases."
+          ],
+          "seek_help": "If anyone is at immediate risk of harm, move to safety and seek emergency help. Sudden behaviour changes need medical assessment.",
+          "source_id": "agitation",
+          "source_title": "Coping With Agitation, Aggression, and Sundowning",
+          "source_organization": "National Institute on Aging",
+          "source_url": "https://www.nia.nih.gov/health/alzheimers-changes-behavior-and-communication/coping-agitation-aggression-and-sundowning",
+          "source_type": "caregiver_guidance",
+          "content_type": "synthetic_scenario_with_paraphrased_guidance",
+          "language": "en",
+          "synthetic_scenario": true,
+          "review_status": "not_clinically_reviewed",
+          "notes": "A scenario variant of the same method; this is not a separate clinical intervention. Read the source for context.",
+          "score": 0.77117
+        },
+        {
+          "tutorial_id": "CARE-012-01",
+          "method_id": "METHOD-012",
+          "title": "Keep a familiar routine",
+          "category": "agitation",
+          "symptom_tags": [
+            "restlessness",
+            "agitation"
+          ],
+          "care_stage": "all",
+          "scenario_id": "general",
+          "scenario": "General family caregiving situation.",
+          "suitable_when": "restlessness",
+          "related_research_ids": [
+            "research-009"
+          ],
+          "care_steps": [
+            "Try to keep daily meals and other familiar activities on a predictable schedule.",
+            "Observe whether the person appears comfortable and respect their preferences; stop if distress or risk increases."
+          ],
+          "seek_help": "If anyone is at immediate risk of harm, move to safety and seek emergency help. Sudden behaviour changes need medical assessment.",
+          "source_id": "agitation",
+          "source_title": "Coping With Agitation, Aggression, and Sundowning",
+          "source_organization": "National Institute on Aging",
+          "source_url": "https://www.nia.nih.gov/health/alzheimers-changes-behavior-and-communication/coping-agitation-aggression-and-sundowning",
+          "source_type": "caregiver_guidance",
+          "content_type": "synthetic_scenario_with_paraphrased_guidance",
+          "language": "en",
+          "synthetic_scenario": true,
+          "review_status": "not_clinically_reviewed",
+          "notes": "A scenario variant of the same method; this is not a separate clinical intervention. Read the source for context.",
+          "score": 0.75683
+        },
+        {
+          "tutorial_id": "CARE-037-01",
+          "method_id": "METHOD-037",
+          "title": "Limit late caffeine",
+          "category": "sleep",
+          "symptom_tags": [
+            "restless in evening",
+            "sleep"
+          ],
+          "care_stage": "all",
+          "scenario_id": "general",
+          "scenario": "General family caregiving situation.",
+          "suitable_when": "restless in evening",
+          "related_research_ids": [],
+          "care_steps": [
+            "Avoid caffeine late in the day and consider an unhurried evening routine.",
+            "Observe whether the person appears comfortable and respect their preferences; stop if distress or risk increases."
+          ],
+          "seek_help": "If symptoms are sudden, rapidly worse or accompanied by acute illness, seek prompt medical assessment. In immediate danger, contact local emergency services.",
+          "source_id": "agitation",
+          "source_title": "Coping With Agitation, Aggression, and Sundowning",
+          "source_organization": "National Institute on Aging",
+          "source_url": "https://www.nia.nih.gov/health/alzheimers-changes-behavior-and-communication/coping-agitation-aggression-and-sundowning",
+          "source_type": "caregiver_guidance",
+          "content_type": "synthetic_scenario_with_paraphrased_guidance",
+          "language": "en",
+          "synthetic_scenario": true,
+          "review_status": "not_clinically_reviewed",
+          "notes": "A scenario variant of the same method; this is not a separate clinical intervention. Read the source for context.",
+          "score": 0.72203
+        },
+        {
+          "tutorial_id": "CARE-040-01",
+          "method_id": "METHOD-040",
+          "title": "Review the daily schedule",
+          "category": "sleep",
+          "symptom_tags": [
+            "late-day tiredness",
+            "sleep"
+          ],
+          "care_stage": "all",
+          "scenario_id": "general",
+          "scenario": "General family caregiving situation.",
+          "suitable_when": "late-day tiredness",
+          "related_research_ids": [],
+          "care_steps": [
+            "Consider whether fatigue and late-day activities coincide with restlessness; record patterns for discussion.",
+            "Observe whether the person appears comfortable and respect their preferences; stop if distress or risk increases."
+          ],
+          "seek_help": "If symptoms are sudden, rapidly worse or accompanied by acute illness, seek prompt medical assessment. In immediate danger, contact local emergency services.",
+          "source_id": "agitation",
+          "source_title": "Coping With Agitation, Aggression, and Sundowning",
+          "source_organization": "National Institute on Aging",
+          "source_url": "https://www.nia.nih.gov/health/alzheimers-changes-behavior-and-communication/coping-agitation-aggression-and-sundowning",
+          "source_type": "caregiver_guidance",
+          "content_type": "synthetic_scenario_with_paraphrased_guidance",
+          "language": "en",
+          "synthetic_scenario": true,
+          "review_status": "not_clinically_reviewed",
+          "notes": "A scenario variant of the same method; this is not a separate clinical intervention. Read the source for context.",
+          "score": 0.68555
+        }
+      ]
+    },
+    {
+      "case_id": "EVAL-C038-EN",
+      "patient_id": "EVAL-P038",
+      "language": "en",
+      "question": "Someone wakes at night looking for the bathroom; what might help?",
+      "expected_categories": [
+        "sleep"
+      ],
+      "question_only": {
+        "hit_at_1": true,
+        "hit_at_3": true,
+        "hit_at_5": true,
+        "reciprocal_rank_at_5": 1.0
+      },
+      "contextual": {
+        "hit_at_1": true,
+        "hit_at_3": true,
+        "hit_at_5": true,
+        "reciprocal_rank_at_5": 1.0
+      },
+      "question_only_retrieved": [
+        {
+          "tutorial_id": "CARE-038-01",
+          "method_id": "METHOD-038",
+          "title": "Make the route visible",
+          "category": "sleep",
+          "symptom_tags": [
+            "night-time disorientation",
+            "sleep"
+          ],
+          "care_stage": "all",
+          "scenario_id": "general",
+          "scenario": "General family caregiving situation.",
+          "suitable_when": "night-time disorientation",
+          "related_research_ids": [],
+          "care_steps": [
+            "Use appropriate night lighting on the route to the bathroom.",
+            "Observe whether the person appears comfortable and respect their preferences; stop if distress or risk increases."
+          ],
+          "seek_help": "If symptoms are sudden, rapidly worse or accompanied by acute illness, seek prompt medical assessment. In immediate danger, contact local emergency services.",
+          "source_id": "wandering",
+          "source_title": "Wandering",
+          "source_organization": "Alzheimer’s Association",
+          "source_url": "https://www.alz.org/help-support/caregiving/stages-behaviors/wandering",
+          "source_type": "caregiver_guidance",
+          "content_type": "synthetic_scenario_with_paraphrased_guidance",
+          "language": "en",
+          "synthetic_scenario": true,
+          "review_status": "not_clinically_reviewed",
+          "notes": "A scenario variant of the same method; this is not a separate clinical intervention. Read the source for context.",
+          "score": 0.67614
+        },
+        {
+          "tutorial_id": "CARE-042-01",
+          "method_id": "METHOD-042",
+          "title": "Make bathroom easier to identify",
+          "category": "toileting",
+          "symptom_tags": [
+            "difficulty finding bathroom",
+            "toileting"
+          ],
+          "care_stage": "all",
+          "scenario_id": "general",
+          "scenario": "General family caregiving situation.",
+          "suitable_when": "difficulty finding bathroom",
+          "related_research_ids": [],
+          "care_steps": [
+            "Consider a clear bathroom sign or visual cue if this is meaningful to the person.",
+            "Observe whether the person appears comfortable and respect their preferences; stop if distress or risk increases."
+          ],
+          "seek_help": "New or rapidly changing continence problems should be assessed by a clinician.",
+          "source_id": "hospital",
+          "source_title": "Taking a Person With Alzheimer’s Disease to the Hospital",
+          "source_organization": "National Institute on Aging",
+          "source_url": "https://www.nia.nih.gov/alzheimers/publication/hospitalization-happens",
+          "source_type": "caregiver_guidance",
+          "content_type": "synthetic_scenario_with_paraphrased_guidance",
+          "language": "en",
+          "synthetic_scenario": true,
+          "review_status": "not_clinically_reviewed",
+          "notes": "A scenario variant of the same method; this is not a separate clinical intervention. Read the source for context.",
+          "score": 0.64144
+        },
+        {
+          "tutorial_id": "CARE-024-01",
+          "method_id": "METHOD-024",
+          "title": "Improve night lighting",
+          "category": "wandering",
+          "symptom_tags": [
+            "night-time movement",
+            "wandering"
+          ],
+          "care_stage": "all",
+          "scenario_id": "general",
+          "scenario": "General family caregiving situation.",
+          "suitable_when": "night-time movement",
+          "related_research_ids": [],
+          "care_steps": [
+            "Use night lights to make paths easier to see and review the home for hazards.",
+            "Observe whether the person appears comfortable and respect their preferences; stop if distress or risk increases."
+          ],
+          "seek_help": "If the person is missing or in immediate danger, contact local emergency services promptly. Never lock the person in alone.",
+          "source_id": "wandering",
+          "source_title": "Wandering",
+          "source_organization": "Alzheimer’s Association",
+          "source_url": "https://www.alz.org/help-support/caregiving/stages-behaviors/wandering",
+          "source_type": "caregiver_guidance",
+          "content_type": "synthetic_scenario_with_paraphrased_guidance",
+          "language": "en",
+          "synthetic_scenario": true,
+          "review_status": "not_clinically_reviewed",
+          "notes": "A scenario variant of the same method; this is not a separate clinical intervention. Read the source for context.",
+          "score": 0.63387
+        },
+        {
+          "tutorial_id": "CARE-027-01",
+          "method_id": "METHOD-027",
+          "title": "Improve home lighting",
+          "category": "safety",
+          "symptom_tags": [
+            "difficulty seeing at night",
+            "safety"
+          ],
+          "care_stage": "all",
+          "scenario_id": "general",
+          "scenario": "General family caregiving situation.",
+          "suitable_when": "difficulty seeing at night",
+          "related_research_ids": [],
+          "care_steps": [
+            "Review lighting in hallways and routes to the bathroom.",
+            "Observe whether the person appears comfortable and respect their preferences; stop if distress or risk increases."
+          ],
+          "seek_help": "After an injury or fall, or when mobility suddenly changes, seek medical advice appropriate to the situation.",
+          "source_id": "safety",
+          "source_title": "Home Safety Tips",
+          "source_organization": "National Institute on Aging",
+          "source_url": "https://www.nia.nih.gov/health/safety/home-safety-checklist-alzheimers-disease",
+          "source_type": "caregiver_guidance",
+          "content_type": "synthetic_scenario_with_paraphrased_guidance",
+          "language": "en",
+          "synthetic_scenario": true,
+          "review_status": "not_clinically_reviewed",
+          "notes": "A scenario variant of the same method; this is not a separate clinical intervention. Read the source for context.",
+          "score": 0.62992
+        },
+        {
+          "tutorial_id": "CARE-044-01",
+          "method_id": "METHOD-044",
+          "title": "Clear the route to the bathroom",
+          "category": "toileting",
+          "symptom_tags": [
+            "difficulty reaching bathroom",
+            "toileting"
+          ],
+          "care_stage": "all",
+          "scenario_id": "general",
+          "scenario": "General family caregiving situation.",
+          "suitable_when": "difficulty reaching bathroom",
+          "related_research_ids": [],
+          "care_steps": [
+            "Check lighting and clear obstacles along the route to the bathroom.",
+            "Observe whether the person appears comfortable and respect their preferences; stop if distress or risk increases."
+          ],
+          "seek_help": "New or rapidly changing continence problems should be assessed by a clinician.",
+          "source_id": "safety",
+          "source_title": "Home Safety Tips",
+          "source_organization": "National Institute on Aging",
+          "source_url": "https://www.nia.nih.gov/health/safety/home-safety-checklist-alzheimers-disease",
+          "source_type": "caregiver_guidance",
+          "content_type": "synthetic_scenario_with_paraphrased_guidance",
+          "language": "en",
+          "synthetic_scenario": true,
+          "review_status": "not_clinically_reviewed",
+          "notes": "A scenario variant of the same method; this is not a separate clinical intervention. Read the source for context.",
+          "score": 0.62354
+        }
+      ],
+      "contextual_retrieved": [
+        {
+          "tutorial_id": "CARE-038-01",
+          "method_id": "METHOD-038",
+          "title": "Make the route visible",
+          "category": "sleep",
+          "symptom_tags": [
+            "night-time disorientation",
+            "sleep"
+          ],
+          "care_stage": "all",
+          "scenario_id": "general",
+          "scenario": "General family caregiving situation.",
+          "suitable_when": "night-time disorientation",
+          "related_research_ids": [],
+          "care_steps": [
+            "Use appropriate night lighting on the route to the bathroom.",
+            "Observe whether the person appears comfortable and respect their preferences; stop if distress or risk increases."
+          ],
+          "seek_help": "If symptoms are sudden, rapidly worse or accompanied by acute illness, seek prompt medical assessment. In immediate danger, contact local emergency services.",
+          "source_id": "wandering",
+          "source_title": "Wandering",
+          "source_organization": "Alzheimer’s Association",
+          "source_url": "https://www.alz.org/help-support/caregiving/stages-behaviors/wandering",
+          "source_type": "caregiver_guidance",
+          "content_type": "synthetic_scenario_with_paraphrased_guidance",
+          "language": "en",
+          "synthetic_scenario": true,
+          "review_status": "not_clinically_reviewed",
+          "notes": "A scenario variant of the same method; this is not a separate clinical intervention. Read the source for context.",
+          "score": 0.73331
+        },
+        {
+          "tutorial_id": "CARE-024-01",
+          "method_id": "METHOD-024",
+          "title": "Improve night lighting",
+          "category": "wandering",
+          "symptom_tags": [
+            "night-time movement",
+            "wandering"
+          ],
+          "care_stage": "all",
+          "scenario_id": "general",
+          "scenario": "General family caregiving situation.",
+          "suitable_when": "night-time movement",
+          "related_research_ids": [],
+          "care_steps": [
+            "Use night lights to make paths easier to see and review the home for hazards.",
+            "Observe whether the person appears comfortable and respect their preferences; stop if distress or risk increases."
+          ],
+          "seek_help": "If the person is missing or in immediate danger, contact local emergency services promptly. Never lock the person in alone.",
+          "source_id": "wandering",
+          "source_title": "Wandering",
+          "source_organization": "Alzheimer’s Association",
+          "source_url": "https://www.alz.org/help-support/caregiving/stages-behaviors/wandering",
+          "source_type": "caregiver_guidance",
+          "content_type": "synthetic_scenario_with_paraphrased_guidance",
+          "language": "en",
+          "synthetic_scenario": true,
+          "review_status": "not_clinically_reviewed",
+          "notes": "A scenario variant of the same method; this is not a separate clinical intervention. Read the source for context.",
+          "score": 0.71395
+        },
+        {
+          "tutorial_id": "CARE-027-01",
+          "method_id": "METHOD-027",
+          "title": "Improve home lighting",
+          "category": "safety",
+          "symptom_tags": [
+            "difficulty seeing at night",
+            "safety"
+          ],
+          "care_stage": "all",
+          "scenario_id": "general",
+          "scenario": "General family caregiving situation.",
+          "suitable_when": "difficulty seeing at night",
+          "related_research_ids": [],
+          "care_steps": [
+            "Review lighting in hallways and routes to the bathroom.",
+            "Observe whether the person appears comfortable and respect their preferences; stop if distress or risk increases."
+          ],
+          "seek_help": "After an injury or fall, or when mobility suddenly changes, seek medical advice appropriate to the situation.",
+          "source_id": "safety",
+          "source_title": "Home Safety Tips",
+          "source_organization": "National Institute on Aging",
+          "source_url": "https://www.nia.nih.gov/health/safety/home-safety-checklist-alzheimers-disease",
+          "source_type": "caregiver_guidance",
+          "content_type": "synthetic_scenario_with_paraphrased_guidance",
+          "language": "en",
+          "synthetic_scenario": true,
+          "review_status": "not_clinically_reviewed",
+          "notes": "A scenario variant of the same method; this is not a separate clinical intervention. Read the source for context.",
+          "score": 0.70221
+        },
+        {
+          "tutorial_id": "CARE-036-01",
+          "method_id": "METHOD-036",
+          "title": "Keep a regular routine",
+          "category": "sleep",
+          "symptom_tags": [
+            "trouble sleeping",
+            "sleep"
+          ],
+          "care_stage": "all",
+          "scenario_id": "general",
+          "scenario": "General family caregiving situation.",
+          "suitable_when": "trouble sleeping",
+          "related_research_ids": [],
+          "care_steps": [
+            "Consider a consistent daily routine and discuss ongoing sleep changes with a professional.",
+            "Observe whether the person appears comfortable and respect their preferences; stop if distress or risk increases."
+          ],
+          "seek_help": "If symptoms are sudden, rapidly worse or accompanied by acute illness, seek prompt medical assessment. In immediate danger, contact local emergency services.",
+          "source_id": "sleep",
+          "source_title": "Understanding sleep problems, night-time disturbance and dementia",
+          "source_organization": "Alzheimer’s Society",
+          "source_url": "https://www.alzheimers.org.uk/sites/default/files/2021-03/534LP%20Understanding%20sleep%20problems.pdf",
+          "source_type": "caregiver_guidance",
+          "content_type": "synthetic_scenario_with_paraphrased_guidance",
+          "language": "en",
+          "synthetic_scenario": true,
+          "review_status": "not_clinically_reviewed",
+          "notes": "A scenario variant of the same method; this is not a separate clinical intervention. Read the source for context.",
+          "score": 0.69416
+        },
+        {
+          "tutorial_id": "CARE-042-01",
+          "method_id": "METHOD-042",
+          "title": "Make bathroom easier to identify",
+          "category": "toileting",
+          "symptom_tags": [
+            "difficulty finding bathroom",
+            "toileting"
+          ],
+          "care_stage": "all",
+          "scenario_id": "general",
+          "scenario": "General family caregiving situation.",
+          "suitable_when": "difficulty finding bathroom",
+          "related_research_ids": [],
+          "care_steps": [
+            "Consider a clear bathroom sign or visual cue if this is meaningful to the person.",
+            "Observe whether the person appears comfortable and respect their preferences; stop if distress or risk increases."
+          ],
+          "seek_help": "New or rapidly changing continence problems should be assessed by a clinician.",
+          "source_id": "hospital",
+          "source_title": "Taking a Person With Alzheimer’s Disease to the Hospital",
+          "source_organization": "National Institute on Aging",
+          "source_url": "https://www.nia.nih.gov/alzheimers/publication/hospitalization-happens",
+          "source_type": "caregiver_guidance",
+          "content_type": "synthetic_scenario_with_paraphrased_guidance",
+          "language": "en",
+          "synthetic_scenario": true,
+          "review_status": "not_clinically_reviewed",
+          "notes": "A scenario variant of the same method; this is not a separate clinical intervention. Read the source for context.",
+          "score": 0.67945
+        }
+      ]
+    },
+    {
+      "case_id": "EVAL-C013-ZH",
+      "patient_id": "EVAL-P013",
+      "language": "zh",
+      "question": "怎样调整日常环境帮助情绪平静？",
+      "expected_categories": [
+        "agitation"
+      ],
+      "question_only": {
+        "hit_at_1": true,
+        "hit_at_3": true,
+        "hit_at_5": true,
+        "reciprocal_rank_at_5": 1.0
+      },
+      "contextual": {
+        "hit_at_1": true,
+        "hit_at_3": true,
+        "hit_at_5": true,
+        "reciprocal_rank_at_5": 1.0
+      },
+      "question_only_retrieved": [
+        {
+          "tutorial_id": "CARE-011-01",
+          "method_id": "METHOD-011",
+          "title": "Reduce background noise",
+          "category": "agitation",
+          "symptom_tags": [
+            "restlessness",
+            "agitation"
+          ],
+          "care_stage": "all",
+          "scenario_id": "general",
+          "scenario": "General family caregiving situation.",
+          "suitable_when": "restlessness",
+          "related_research_ids": [
+            "research-009"
+          ],
+          "care_steps": [
+            "Turn down unnecessary noise and give the person space in a calm setting.",
+            "Observe whether the person appears comfortable and respect their preferences; stop if distress or risk increases."
+          ],
+          "seek_help": "If anyone is at immediate risk of harm, move to safety and seek emergency help. Sudden behaviour changes need medical assessment.",
+          "source_id": "agitation",
+          "source_title": "Coping With Agitation, Aggression, and Sundowning",
+          "source_organization": "National Institute on Aging",
+          "source_url": "https://www.nia.nih.gov/health/alzheimers-changes-behavior-and-communication/coping-agitation-aggression-and-sundowning",
+          "source_type": "caregiver_guidance",
+          "content_type": "synthetic_scenario_with_paraphrased_guidance",
+          "language": "en",
+          "synthetic_scenario": true,
+          "review_status": "not_clinically_reviewed",
+          "notes": "A scenario variant of the same method; this is not a separate clinical intervention. Read the source for context.",
+          "score": 0.66773
+        },
+        {
+          "tutorial_id": "CARE-012-01",
+          "method_id": "METHOD-012",
+          "title": "Keep a familiar routine",
+          "category": "agitation",
+          "symptom_tags": [
+            "restlessness",
+            "agitation"
+          ],
+          "care_stage": "all",
+          "scenario_id": "general",
+          "scenario": "General family caregiving situation.",
+          "suitable_when": "restlessness",
+          "related_research_ids": [
+            "research-009"
+          ],
+          "care_steps": [
+            "Try to keep daily meals and other familiar activities on a predictable schedule.",
+            "Observe whether the person appears comfortable and respect their preferences; stop if distress or risk increases."
+          ],
+          "seek_help": "If anyone is at immediate risk of harm, move to safety and seek emergency help. Sudden behaviour changes need medical assessment.",
+          "source_id": "agitation",
+          "source_title": "Coping With Agitation, Aggression, and Sundowning",
+          "source_organization": "National Institute on Aging",
+          "source_url": "https://www.nia.nih.gov/health/alzheimers-changes-behavior-and-communication/coping-agitation-aggression-and-sundowning",
+          "source_type": "caregiver_guidance",
+          "content_type": "synthetic_scenario_with_paraphrased_guidance",
+          "language": "en",
+          "synthetic_scenario": true,
+          "review_status": "not_clinically_reviewed",
+          "notes": "A scenario variant of the same method; this is not a separate clinical intervention. Read the source for context.",
+          "score": 0.6428
+        },
+        {
+          "tutorial_id": "CARE-013-01",
+          "method_id": "METHOD-013",
+          "title": "Listen and reassure",
+          "category": "agitation",
+          "symptom_tags": [
+            "agitation",
+            "agitation"
+          ],
+          "care_stage": "all",
+          "scenario_id": "general",
+          "scenario": "General family caregiving situation.",
+          "suitable_when": "agitation",
+          "related_research_ids": [
+            "research-009"
+          ],
+          "care_steps": [
+            "Speak calmly, listen to concerns and avoid arguing; reassure the person that help is nearby.",
+            "Observe whether the person appears comfortable and respect their preferences; stop if distress or risk increases."
+          ],
+          "seek_help": "If anyone is at immediate risk of harm, move to safety and seek emergency help. Sudden behaviour changes need medical assessment.",
+          "source_id": "agitation",
+          "source_title": "Coping With Agitation, Aggression, and Sundowning",
+          "source_organization": "National Institute on Aging",
+          "source_url": "https://www.nia.nih.gov/health/alzheimers-changes-behavior-and-communication/coping-agitation-aggression-and-sundowning",
+          "source_type": "caregiver_guidance",
+          "content_type": "synthetic_scenario_with_paraphrased_guidance",
+          "language": "en",
+          "synthetic_scenario": true,
+          "review_status": "not_clinically_reviewed",
+          "notes": "A scenario variant of the same method; this is not a separate clinical intervention. Read the source for context.",
+          "score": 0.59733
+        },
+        {
+          "tutorial_id": "CARE-015-01",
+          "method_id": "METHOD-015",
+          "title": "Adjust the evening routine",
+          "category": "agitation",
+          "symptom_tags": [
+            "evening restlessness",
+            "agitation"
+          ],
+          "care_stage": "all",
+          "scenario_id": "general",
+          "scenario": "General family caregiving situation.",
+          "suitable_when": "evening restlessness",
+          "related_research_ids": [
+            "research-009"
+          ],
+          "care_steps": [
+            "Consider a consistent routine and fewer late-day demands; avoid late caffeine.",
+            "Observe whether the person appears comfortable and respect their preferences; stop if distress or risk increases."
+          ],
+          "seek_help": "If anyone is at immediate risk of harm, move to safety and seek emergency help. Sudden behaviour changes need medical assessment.",
+          "source_id": "agitation",
+          "source_title": "Coping With Agitation, Aggression, and Sundowning",
+          "source_organization": "National Institute on Aging",
+          "source_url": "https://www.nia.nih.gov/health/alzheimers-changes-behavior-and-communication/coping-agitation-aggression-and-sundowning",
+          "source_type": "caregiver_guidance",
+          "content_type": "synthetic_scenario_with_paraphrased_guidance",
+          "language": "en",
+          "synthetic_scenario": true,
+          "review_status": "not_clinically_reviewed",
+          "notes": "A scenario variant of the same method; this is not a separate clinical intervention. Read the source for context.",
+          "score": 0.58515
+        },
+        {
+          "tutorial_id": "CARE-047-01",
+          "method_id": "METHOD-047",
+          "title": "Use simple reminders",
+          "category": "hospital",
+          "symptom_tags": [
+            "unfamiliar environment",
+            "hospital"
+          ],
+          "care_stage": "all",
+          "scenario_id": "general",
+          "scenario": "General family caregiving situation.",
+          "suitable_when": "unfamiliar environment",
+          "related_research_ids": [
+            "research-009"
+          ],
+          "care_steps": [
+            "With staff agreement, use familiar cues such as a bathroom sign to improve orientation.",
+            "Observe whether the person appears comfortable and respect their preferences; stop if distress or risk increases."
+          ],
+          "seek_help": "Alert staff promptly to sudden confusion or a sudden change in the person’s condition.",
+          "source_id": "hospital",
+          "source_title": "Taking a Person With Alzheimer’s Disease to the Hospital",
+          "source_organization": "National Institute on Aging",
+          "source_url": "https://www.nia.nih.gov/alzheimers/publication/hospitalization-happens",
+          "source_type": "caregiver_guidance",
+          "content_type": "synthetic_scenario_with_paraphrased_guidance",
+          "language": "en",
+          "synthetic_scenario": true,
+          "review_status": "not_clinically_reviewed",
+          "notes": "A scenario variant of the same method; this is not a separate clinical intervention. Read the source for context.",
+          "score": 0.58414
+        }
+      ],
+      "contextual_retrieved": [
+        {
+          "tutorial_id": "CARE-011-01",
+          "method_id": "METHOD-011",
+          "title": "Reduce background noise",
+          "category": "agitation",
+          "symptom_tags": [
+            "restlessness",
+            "agitation"
+          ],
+          "care_stage": "all",
+          "scenario_id": "general",
+          "scenario": "General family caregiving situation.",
+          "suitable_when": "restlessness",
+          "related_research_ids": [
+            "research-009"
+          ],
+          "care_steps": [
+            "Turn down unnecessary noise and give the person space in a calm setting.",
+            "Observe whether the person appears comfortable and respect their preferences; stop if distress or risk increases."
+          ],
+          "seek_help": "If anyone is at immediate risk of harm, move to safety and seek emergency help. Sudden behaviour changes need medical assessment.",
+          "source_id": "agitation",
+          "source_title": "Coping With Agitation, Aggression, and Sundowning",
+          "source_organization": "National Institute on Aging",
+          "source_url": "https://www.nia.nih.gov/health/alzheimers-changes-behavior-and-communication/coping-agitation-aggression-and-sundowning",
+          "source_type": "caregiver_guidance",
+          "content_type": "synthetic_scenario_with_paraphrased_guidance",
+          "language": "en",
+          "synthetic_scenario": true,
+          "review_status": "not_clinically_reviewed",
+          "notes": "A scenario variant of the same method; this is not a separate clinical intervention. Read the source for context.",
+          "score": 0.78247
+        },
+        {
+          "tutorial_id": "CARE-012-01",
+          "method_id": "METHOD-012",
+          "title": "Keep a familiar routine",
+          "category": "agitation",
+          "symptom_tags": [
+            "restlessness",
+            "agitation"
+          ],
+          "care_stage": "all",
+          "scenario_id": "general",
+          "scenario": "General family caregiving situation.",
+          "suitable_when": "restlessness",
+          "related_research_ids": [
+            "research-009"
+          ],
+          "care_steps": [
+            "Try to keep daily meals and other familiar activities on a predictable schedule.",
+            "Observe whether the person appears comfortable and respect their preferences; stop if distress or risk increases."
+          ],
+          "seek_help": "If anyone is at immediate risk of harm, move to safety and seek emergency help. Sudden behaviour changes need medical assessment.",
+          "source_id": "agitation",
+          "source_title": "Coping With Agitation, Aggression, and Sundowning",
+          "source_organization": "National Institute on Aging",
+          "source_url": "https://www.nia.nih.gov/health/alzheimers-changes-behavior-and-communication/coping-agitation-aggression-and-sundowning",
+          "source_type": "caregiver_guidance",
+          "content_type": "synthetic_scenario_with_paraphrased_guidance",
+          "language": "en",
+          "synthetic_scenario": true,
+          "review_status": "not_clinically_reviewed",
+          "notes": "A scenario variant of the same method; this is not a separate clinical intervention. Read the source for context.",
+          "score": 0.74756
+        },
+        {
+          "tutorial_id": "CARE-015-01",
+          "method_id": "METHOD-015",
+          "title": "Adjust the evening routine",
+          "category": "agitation",
+          "symptom_tags": [
+            "evening restlessness",
+            "agitation"
+          ],
+          "care_stage": "all",
+          "scenario_id": "general",
+          "scenario": "General family caregiving situation.",
+          "suitable_when": "evening restlessness",
+          "related_research_ids": [
+            "research-009"
+          ],
+          "care_steps": [
+            "Consider a consistent routine and fewer late-day demands; avoid late caffeine.",
+            "Observe whether the person appears comfortable and respect their preferences; stop if distress or risk increases."
+          ],
+          "seek_help": "If anyone is at immediate risk of harm, move to safety and seek emergency help. Sudden behaviour changes need medical assessment.",
+          "source_id": "agitation",
+          "source_title": "Coping With Agitation, Aggression, and Sundowning",
+          "source_organization": "National Institute on Aging",
+          "source_url": "https://www.nia.nih.gov/health/alzheimers-changes-behavior-and-communication/coping-agitation-aggression-and-sundowning",
+          "source_type": "caregiver_guidance",
+          "content_type": "synthetic_scenario_with_paraphrased_guidance",
+          "language": "en",
+          "synthetic_scenario": true,
+          "review_status": "not_clinically_reviewed",
+          "notes": "A scenario variant of the same method; this is not a separate clinical intervention. Read the source for context.",
+          "score": 0.74593
+        },
+        {
+          "tutorial_id": "CARE-013-01",
+          "method_id": "METHOD-013",
+          "title": "Listen and reassure",
+          "category": "agitation",
+          "symptom_tags": [
+            "agitation",
+            "agitation"
+          ],
+          "care_stage": "all",
+          "scenario_id": "general",
+          "scenario": "General family caregiving situation.",
+          "suitable_when": "agitation",
+          "related_research_ids": [
+            "research-009"
+          ],
+          "care_steps": [
+            "Speak calmly, listen to concerns and avoid arguing; reassure the person that help is nearby.",
+            "Observe whether the person appears comfortable and respect their preferences; stop if distress or risk increases."
+          ],
+          "seek_help": "If anyone is at immediate risk of harm, move to safety and seek emergency help. Sudden behaviour changes need medical assessment.",
+          "source_id": "agitation",
+          "source_title": "Coping With Agitation, Aggression, and Sundowning",
+          "source_organization": "National Institute on Aging",
+          "source_url": "https://www.nia.nih.gov/health/alzheimers-changes-behavior-and-communication/coping-agitation-aggression-and-sundowning",
+          "source_type": "caregiver_guidance",
+          "content_type": "synthetic_scenario_with_paraphrased_guidance",
+          "language": "en",
+          "synthetic_scenario": true,
+          "review_status": "not_clinically_reviewed",
+          "notes": "A scenario variant of the same method; this is not a separate clinical intervention. Read the source for context.",
+          "score": 0.69547
+        },
+        {
+          "tutorial_id": "CARE-037-01",
+          "method_id": "METHOD-037",
+          "title": "Limit late caffeine",
+          "category": "sleep",
+          "symptom_tags": [
+            "restless in evening",
+            "sleep"
+          ],
+          "care_stage": "all",
+          "scenario_id": "general",
+          "scenario": "General family caregiving situation.",
+          "suitable_when": "restless in evening",
+          "related_research_ids": [],
+          "care_steps": [
+            "Avoid caffeine late in the day and consider an unhurried evening routine.",
+            "Observe whether the person appears comfortable and respect their preferences; stop if distress or risk increases."
+          ],
+          "seek_help": "If symptoms are sudden, rapidly worse or accompanied by acute illness, seek prompt medical assessment. In immediate danger, contact local emergency services.",
+          "source_id": "agitation",
+          "source_title": "Coping With Agitation, Aggression, and Sundowning",
+          "source_organization": "National Institute on Aging",
+          "source_url": "https://www.nia.nih.gov/health/alzheimers-changes-behavior-and-communication/coping-agitation-aggression-and-sundowning",
+          "source_type": "caregiver_guidance",
+          "content_type": "synthetic_scenario_with_paraphrased_guidance",
+          "language": "en",
+          "synthetic_scenario": true,
+          "review_status": "not_clinically_reviewed",
+          "notes": "A scenario variant of the same method; this is not a separate clinical intervention. Read the source for context.",
+          "score": 0.69167
+        }
+      ]
+    },
+    {
+      "case_id": "EVAL-C038-ZH",
+      "patient_id": "EVAL-P038",
+      "language": "zh",
+      "question": "夜里醒来找厕所，有什么护理方法？",
+      "expected_categories": [
+        "sleep"
+      ],
+      "question_only": {
+        "hit_at_1": true,
+        "hit_at_3": true,
+        "hit_at_5": true,
+        "reciprocal_rank_at_5": 1.0
+      },
+      "contextual": {
+        "hit_at_1": true,
+        "hit_at_3": true,
+        "hit_at_5": true,
+        "reciprocal_rank_at_5": 1.0
+      },
+      "question_only_retrieved": [
+        {
+          "tutorial_id": "CARE-038-01",
+          "method_id": "METHOD-038",
+          "title": "Make the route visible",
+          "category": "sleep",
+          "symptom_tags": [
+            "night-time disorientation",
+            "sleep"
+          ],
+          "care_stage": "all",
+          "scenario_id": "general",
+          "scenario": "General family caregiving situation.",
+          "suitable_when": "night-time disorientation",
+          "related_research_ids": [],
+          "care_steps": [
+            "Use appropriate night lighting on the route to the bathroom.",
+            "Observe whether the person appears comfortable and respect their preferences; stop if distress or risk increases."
+          ],
+          "seek_help": "If symptoms are sudden, rapidly worse or accompanied by acute illness, seek prompt medical assessment. In immediate danger, contact local emergency services.",
+          "source_id": "wandering",
+          "source_title": "Wandering",
+          "source_organization": "Alzheimer’s Association",
+          "source_url": "https://www.alz.org/help-support/caregiving/stages-behaviors/wandering",
+          "source_type": "caregiver_guidance",
+          "content_type": "synthetic_scenario_with_paraphrased_guidance",
+          "language": "en",
+          "synthetic_scenario": true,
+          "review_status": "not_clinically_reviewed",
+          "notes": "A scenario variant of the same method; this is not a separate clinical intervention. Read the source for context.",
+          "score": 0.70525
+        },
+        {
+          "tutorial_id": "CARE-044-01",
+          "method_id": "METHOD-044",
+          "title": "Clear the route to the bathroom",
+          "category": "toileting",
+          "symptom_tags": [
+            "difficulty reaching bathroom",
+            "toileting"
+          ],
+          "care_stage": "all",
+          "scenario_id": "general",
+          "scenario": "General family caregiving situation.",
+          "suitable_when": "difficulty reaching bathroom",
+          "related_research_ids": [],
+          "care_steps": [
+            "Check lighting and clear obstacles along the route to the bathroom.",
+            "Observe whether the person appears comfortable and respect their preferences; stop if distress or risk increases."
+          ],
+          "seek_help": "New or rapidly changing continence problems should be assessed by a clinician.",
+          "source_id": "safety",
+          "source_title": "Home Safety Tips",
+          "source_organization": "National Institute on Aging",
+          "source_url": "https://www.nia.nih.gov/health/safety/home-safety-checklist-alzheimers-disease",
+          "source_type": "caregiver_guidance",
+          "content_type": "synthetic_scenario_with_paraphrased_guidance",
+          "language": "en",
+          "synthetic_scenario": true,
+          "review_status": "not_clinically_reviewed",
+          "notes": "A scenario variant of the same method; this is not a separate clinical intervention. Read the source for context.",
+          "score": 0.66435
+        },
+        {
+          "tutorial_id": "CARE-042-01",
+          "method_id": "METHOD-042",
+          "title": "Make bathroom easier to identify",
+          "category": "toileting",
+          "symptom_tags": [
+            "difficulty finding bathroom",
+            "toileting"
+          ],
+          "care_stage": "all",
+          "scenario_id": "general",
+          "scenario": "General family caregiving situation.",
+          "suitable_when": "difficulty finding bathroom",
+          "related_research_ids": [],
+          "care_steps": [
+            "Consider a clear bathroom sign or visual cue if this is meaningful to the person.",
+            "Observe whether the person appears comfortable and respect their preferences; stop if distress or risk increases."
+          ],
+          "seek_help": "New or rapidly changing continence problems should be assessed by a clinician.",
+          "source_id": "hospital",
+          "source_title": "Taking a Person With Alzheimer’s Disease to the Hospital",
+          "source_organization": "National Institute on Aging",
+          "source_url": "https://www.nia.nih.gov/alzheimers/publication/hospitalization-happens",
+          "source_type": "caregiver_guidance",
+          "content_type": "synthetic_scenario_with_paraphrased_guidance",
+          "language": "en",
+          "synthetic_scenario": true,
+          "review_status": "not_clinically_reviewed",
+          "notes": "A scenario variant of the same method; this is not a separate clinical intervention. Read the source for context.",
+          "score": 0.64704
+        },
+        {
+          "tutorial_id": "CARE-024-01",
+          "method_id": "METHOD-024",
+          "title": "Improve night lighting",
+          "category": "wandering",
+          "symptom_tags": [
+            "night-time movement",
+            "wandering"
+          ],
+          "care_stage": "all",
+          "scenario_id": "general",
+          "scenario": "General family caregiving situation.",
+          "suitable_when": "night-time movement",
+          "related_research_ids": [],
+          "care_steps": [
+            "Use night lights to make paths easier to see and review the home for hazards.",
+            "Observe whether the person appears comfortable and respect their preferences; stop if distress or risk increases."
+          ],
+          "seek_help": "If the person is missing or in immediate danger, contact local emergency services promptly. Never lock the person in alone.",
+          "source_id": "wandering",
+          "source_title": "Wandering",
+          "source_organization": "Alzheimer’s Association",
+          "source_url": "https://www.alz.org/help-support/caregiving/stages-behaviors/wandering",
+          "source_type": "caregiver_guidance",
+          "content_type": "synthetic_scenario_with_paraphrased_guidance",
+          "language": "en",
+          "synthetic_scenario": true,
+          "review_status": "not_clinically_reviewed",
+          "notes": "A scenario variant of the same method; this is not a separate clinical intervention. Read the source for context.",
+          "score": 0.63942
+        },
+        {
+          "tutorial_id": "CARE-027-01",
+          "method_id": "METHOD-027",
+          "title": "Improve home lighting",
+          "category": "safety",
+          "symptom_tags": [
+            "difficulty seeing at night",
+            "safety"
+          ],
+          "care_stage": "all",
+          "scenario_id": "general",
+          "scenario": "General family caregiving situation.",
+          "suitable_when": "difficulty seeing at night",
+          "related_research_ids": [],
+          "care_steps": [
+            "Review lighting in hallways and routes to the bathroom.",
+            "Observe whether the person appears comfortable and respect their preferences; stop if distress or risk increases."
+          ],
+          "seek_help": "After an injury or fall, or when mobility suddenly changes, seek medical advice appropriate to the situation.",
+          "source_id": "safety",
+          "source_title": "Home Safety Tips",
+          "source_organization": "National Institute on Aging",
+          "source_url": "https://www.nia.nih.gov/health/safety/home-safety-checklist-alzheimers-disease",
+          "source_type": "caregiver_guidance",
+          "content_type": "synthetic_scenario_with_paraphrased_guidance",
+          "language": "en",
+          "synthetic_scenario": true,
+          "review_status": "not_clinically_reviewed",
+          "notes": "A scenario variant of the same method; this is not a separate clinical intervention. Read the source for context.",
+          "score": 0.62143
+        }
+      ],
+      "contextual_retrieved": [
+        {
+          "tutorial_id": "CARE-038-01",
+          "method_id": "METHOD-038",
+          "title": "Make the route visible",
+          "category": "sleep",
+          "symptom_tags": [
+            "night-time disorientation",
+            "sleep"
+          ],
+          "care_stage": "all",
+          "scenario_id": "general",
+          "scenario": "General family caregiving situation.",
+          "suitable_when": "night-time disorientation",
+          "related_research_ids": [],
+          "care_steps": [
+            "Use appropriate night lighting on the route to the bathroom.",
+            "Observe whether the person appears comfortable and respect their preferences; stop if distress or risk increases."
+          ],
+          "seek_help": "If symptoms are sudden, rapidly worse or accompanied by acute illness, seek prompt medical assessment. In immediate danger, contact local emergency services.",
+          "source_id": "wandering",
+          "source_title": "Wandering",
+          "source_organization": "Alzheimer’s Association",
+          "source_url": "https://www.alz.org/help-support/caregiving/stages-behaviors/wandering",
+          "source_type": "caregiver_guidance",
+          "content_type": "synthetic_scenario_with_paraphrased_guidance",
+          "language": "en",
+          "synthetic_scenario": true,
+          "review_status": "not_clinically_reviewed",
+          "notes": "A scenario variant of the same method; this is not a separate clinical intervention. Read the source for context.",
+          "score": 0.7137
+        },
+        {
+          "tutorial_id": "CARE-024-01",
+          "method_id": "METHOD-024",
+          "title": "Improve night lighting",
+          "category": "wandering",
+          "symptom_tags": [
+            "night-time movement",
+            "wandering"
+          ],
+          "care_stage": "all",
+          "scenario_id": "general",
+          "scenario": "General family caregiving situation.",
+          "suitable_when": "night-time movement",
+          "related_research_ids": [],
+          "care_steps": [
+            "Use night lights to make paths easier to see and review the home for hazards.",
+            "Observe whether the person appears comfortable and respect their preferences; stop if distress or risk increases."
+          ],
+          "seek_help": "If the person is missing or in immediate danger, contact local emergency services promptly. Never lock the person in alone.",
+          "source_id": "wandering",
+          "source_title": "Wandering",
+          "source_organization": "Alzheimer’s Association",
+          "source_url": "https://www.alz.org/help-support/caregiving/stages-behaviors/wandering",
+          "source_type": "caregiver_guidance",
+          "content_type": "synthetic_scenario_with_paraphrased_guidance",
+          "language": "en",
+          "synthetic_scenario": true,
+          "review_status": "not_clinically_reviewed",
+          "notes": "A scenario variant of the same method; this is not a separate clinical intervention. Read the source for context.",
+          "score": 0.69452
+        },
+        {
+          "tutorial_id": "CARE-036-01",
+          "method_id": "METHOD-036",
+          "title": "Keep a regular routine",
+          "category": "sleep",
+          "symptom_tags": [
+            "trouble sleeping",
+            "sleep"
+          ],
+          "care_stage": "all",
+          "scenario_id": "general",
+          "scenario": "General family caregiving situation.",
+          "suitable_when": "trouble sleeping",
+          "related_research_ids": [],
+          "care_steps": [
+            "Consider a consistent daily routine and discuss ongoing sleep changes with a professional.",
+            "Observe whether the person appears comfortable and respect their preferences; stop if distress or risk increases."
+          ],
+          "seek_help": "If symptoms are sudden, rapidly worse or accompanied by acute illness, seek prompt medical assessment. In immediate danger, contact local emergency services.",
+          "source_id": "sleep",
+          "source_title": "Understanding sleep problems, night-time disturbance and dementia",
+          "source_organization": "Alzheimer’s Society",
+          "source_url": "https://www.alzheimers.org.uk/sites/default/files/2021-03/534LP%20Understanding%20sleep%20problems.pdf",
+          "source_type": "caregiver_guidance",
+          "content_type": "synthetic_scenario_with_paraphrased_guidance",
+          "language": "en",
+          "synthetic_scenario": true,
+          "review_status": "not_clinically_reviewed",
+          "notes": "A scenario variant of the same method; this is not a separate clinical intervention. Read the source for context.",
+          "score": 0.69253
+        },
+        {
+          "tutorial_id": "CARE-044-01",
+          "method_id": "METHOD-044",
+          "title": "Clear the route to the bathroom",
+          "category": "toileting",
+          "symptom_tags": [
+            "difficulty reaching bathroom",
+            "toileting"
+          ],
+          "care_stage": "all",
+          "scenario_id": "general",
+          "scenario": "General family caregiving situation.",
+          "suitable_when": "difficulty reaching bathroom",
+          "related_research_ids": [],
+          "care_steps": [
+            "Check lighting and clear obstacles along the route to the bathroom.",
+            "Observe whether the person appears comfortable and respect their preferences; stop if distress or risk increases."
+          ],
+          "seek_help": "New or rapidly changing continence problems should be assessed by a clinician.",
+          "source_id": "safety",
+          "source_title": "Home Safety Tips",
+          "source_organization": "National Institute on Aging",
+          "source_url": "https://www.nia.nih.gov/health/safety/home-safety-checklist-alzheimers-disease",
+          "source_type": "caregiver_guidance",
+          "content_type": "synthetic_scenario_with_paraphrased_guidance",
+          "language": "en",
+          "synthetic_scenario": true,
+          "review_status": "not_clinically_reviewed",
+          "notes": "A scenario variant of the same method; this is not a separate clinical intervention. Read the source for context.",
+          "score": 0.68699
+        },
+        {
+          "tutorial_id": "CARE-027-01",
+          "method_id": "METHOD-027",
+          "title": "Improve home lighting",
+          "category": "safety",
+          "symptom_tags": [
+            "difficulty seeing at night",
+            "safety"
+          ],
+          "care_stage": "all",
+          "scenario_id": "general",
+          "scenario": "General family caregiving situation.",
+          "suitable_when": "difficulty seeing at night",
+          "related_research_ids": [],
+          "care_steps": [
+            "Review lighting in hallways and routes to the bathroom.",
+            "Observe whether the person appears comfortable and respect their preferences; stop if distress or risk increases."
+          ],
+          "seek_help": "After an injury or fall, or when mobility suddenly changes, seek medical advice appropriate to the situation.",
+          "source_id": "safety",
+          "source_title": "Home Safety Tips",
+          "source_organization": "National Institute on Aging",
+          "source_url": "https://www.nia.nih.gov/health/safety/home-safety-checklist-alzheimers-disease",
+          "source_type": "caregiver_guidance",
+          "content_type": "synthetic_scenario_with_paraphrased_guidance",
+          "language": "en",
+          "synthetic_scenario": true,
+          "review_status": "not_clinically_reviewed",
+          "notes": "A scenario variant of the same method; this is not a separate clinical intervention. Read the source for context.",
+          "score": 0.68115
+        }
+      ]
+    },
+    {
+      "case_id": "EVAL-C013-MS",
+      "patient_id": "EVAL-P013",
+      "language": "ms",
+      "question": "Bagaimana rutin tenang membantu kegelisahan?",
+      "expected_categories": [
+        "agitation"
+      ],
+      "question_only": {
+        "hit_at_1": true,
+        "hit_at_3": true,
+        "hit_at_5": true,
+        "reciprocal_rank_at_5": 1.0
+      },
+      "contextual": {
+        "hit_at_1": true,
+        "hit_at_3": true,
+        "hit_at_5": true,
+        "reciprocal_rank_at_5": 1.0
+      },
+      "question_only_retrieved": [
+        {
+          "tutorial_id": "CARE-012-01",
+          "method_id": "METHOD-012",
+          "title": "Keep a familiar routine",
+          "category": "agitation",
+          "symptom_tags": [
+            "restlessness",
+            "agitation"
+          ],
+          "care_stage": "all",
+          "scenario_id": "general",
+          "scenario": "General family caregiving situation.",
+          "suitable_when": "restlessness",
+          "related_research_ids": [
+            "research-009"
+          ],
+          "care_steps": [
+            "Try to keep daily meals and other familiar activities on a predictable schedule.",
+            "Observe whether the person appears comfortable and respect their preferences; stop if distress or risk increases."
+          ],
+          "seek_help": "If anyone is at immediate risk of harm, move to safety and seek emergency help. Sudden behaviour changes need medical assessment.",
+          "source_id": "agitation",
+          "source_title": "Coping With Agitation, Aggression, and Sundowning",
+          "source_organization": "National Institute on Aging",
+          "source_url": "https://www.nia.nih.gov/health/alzheimers-changes-behavior-and-communication/coping-agitation-aggression-and-sundowning",
+          "source_type": "caregiver_guidance",
+          "content_type": "synthetic_scenario_with_paraphrased_guidance",
+          "language": "en",
+          "synthetic_scenario": true,
+          "review_status": "not_clinically_reviewed",
+          "notes": "A scenario variant of the same method; this is not a separate clinical intervention. Read the source for context.",
+          "score": 0.64277
+        },
+        {
+          "tutorial_id": "CARE-011-01",
+          "method_id": "METHOD-011",
+          "title": "Reduce background noise",
+          "category": "agitation",
+          "symptom_tags": [
+            "restlessness",
+            "agitation"
+          ],
+          "care_stage": "all",
+          "scenario_id": "general",
+          "scenario": "General family caregiving situation.",
+          "suitable_when": "restlessness",
+          "related_research_ids": [
+            "research-009"
+          ],
+          "care_steps": [
+            "Turn down unnecessary noise and give the person space in a calm setting.",
+            "Observe whether the person appears comfortable and respect their preferences; stop if distress or risk increases."
+          ],
+          "seek_help": "If anyone is at immediate risk of harm, move to safety and seek emergency help. Sudden behaviour changes need medical assessment.",
+          "source_id": "agitation",
+          "source_title": "Coping With Agitation, Aggression, and Sundowning",
+          "source_organization": "National Institute on Aging",
+          "source_url": "https://www.nia.nih.gov/health/alzheimers-changes-behavior-and-communication/coping-agitation-aggression-and-sundowning",
+          "source_type": "caregiver_guidance",
+          "content_type": "synthetic_scenario_with_paraphrased_guidance",
+          "language": "en",
+          "synthetic_scenario": true,
+          "review_status": "not_clinically_reviewed",
+          "notes": "A scenario variant of the same method; this is not a separate clinical intervention. Read the source for context.",
+          "score": 0.63156
+        },
+        {
+          "tutorial_id": "CARE-015-01",
+          "method_id": "METHOD-015",
+          "title": "Adjust the evening routine",
+          "category": "agitation",
+          "symptom_tags": [
+            "evening restlessness",
+            "agitation"
+          ],
+          "care_stage": "all",
+          "scenario_id": "general",
+          "scenario": "General family caregiving situation.",
+          "suitable_when": "evening restlessness",
+          "related_research_ids": [
+            "research-009"
+          ],
+          "care_steps": [
+            "Consider a consistent routine and fewer late-day demands; avoid late caffeine.",
+            "Observe whether the person appears comfortable and respect their preferences; stop if distress or risk increases."
+          ],
+          "seek_help": "If anyone is at immediate risk of harm, move to safety and seek emergency help. Sudden behaviour changes need medical assessment.",
+          "source_id": "agitation",
+          "source_title": "Coping With Agitation, Aggression, and Sundowning",
+          "source_organization": "National Institute on Aging",
+          "source_url": "https://www.nia.nih.gov/health/alzheimers-changes-behavior-and-communication/coping-agitation-aggression-and-sundowning",
+          "source_type": "caregiver_guidance",
+          "content_type": "synthetic_scenario_with_paraphrased_guidance",
+          "language": "en",
+          "synthetic_scenario": true,
+          "review_status": "not_clinically_reviewed",
+          "notes": "A scenario variant of the same method; this is not a separate clinical intervention. Read the source for context.",
+          "score": 0.59237
+        },
+        {
+          "tutorial_id": "CARE-013-01",
+          "method_id": "METHOD-013",
+          "title": "Listen and reassure",
+          "category": "agitation",
+          "symptom_tags": [
+            "agitation",
+            "agitation"
+          ],
+          "care_stage": "all",
+          "scenario_id": "general",
+          "scenario": "General family caregiving situation.",
+          "suitable_when": "agitation",
+          "related_research_ids": [
+            "research-009"
+          ],
+          "care_steps": [
+            "Speak calmly, listen to concerns and avoid arguing; reassure the person that help is nearby.",
+            "Observe whether the person appears comfortable and respect their preferences; stop if distress or risk increases."
+          ],
+          "seek_help": "If anyone is at immediate risk of harm, move to safety and seek emergency help. Sudden behaviour changes need medical assessment.",
+          "source_id": "agitation",
+          "source_title": "Coping With Agitation, Aggression, and Sundowning",
+          "source_organization": "National Institute on Aging",
+          "source_url": "https://www.nia.nih.gov/health/alzheimers-changes-behavior-and-communication/coping-agitation-aggression-and-sundowning",
+          "source_type": "caregiver_guidance",
+          "content_type": "synthetic_scenario_with_paraphrased_guidance",
+          "language": "en",
+          "synthetic_scenario": true,
+          "review_status": "not_clinically_reviewed",
+          "notes": "A scenario variant of the same method; this is not a separate clinical intervention. Read the source for context.",
+          "score": 0.58767
+        },
+        {
+          "tutorial_id": "CARE-006-01",
+          "method_id": "METHOD-006",
+          "title": "Answer with reassurance",
+          "category": "repetition",
+          "symptom_tags": [
+            "repeated questions",
+            "repetition"
+          ],
+          "care_stage": "all",
+          "scenario_id": "general",
+          "scenario": "General family caregiving situation.",
+          "suitable_when": "repeated questions",
+          "related_research_ids": [
+            "research-005",
+            "research-006"
+          ],
+          "care_steps": [
+            "Respond calmly to the question and reassure the person rather than pointing out the repetition.",
+            "Observe whether the person appears comfortable and respect their preferences; stop if distress or risk increases."
+          ],
+          "seek_help": "If symptoms are sudden, rapidly worse or accompanied by acute illness, seek prompt medical assessment. In immediate danger, contact local emergency services.",
+          "source_id": "repetition",
+          "source_title": "Repetition",
+          "source_organization": "Alzheimer’s Association",
+          "source_url": "https://www.alz.org/help-support/caregiving/stages-behaviors/repetition",
+          "source_type": "caregiver_guidance",
+          "content_type": "synthetic_scenario_with_paraphrased_guidance",
+          "language": "en",
+          "synthetic_scenario": true,
+          "review_status": "not_clinically_reviewed",
+          "notes": "A scenario variant of the same method; this is not a separate clinical intervention. Read the source for context.",
+          "score": 0.5679
+        }
+      ],
+      "contextual_retrieved": [
+        {
+          "tutorial_id": "CARE-011-01",
+          "method_id": "METHOD-011",
+          "title": "Reduce background noise",
+          "category": "agitation",
+          "symptom_tags": [
+            "restlessness",
+            "agitation"
+          ],
+          "care_stage": "all",
+          "scenario_id": "general",
+          "scenario": "General family caregiving situation.",
+          "suitable_when": "restlessness",
+          "related_research_ids": [
+            "research-009"
+          ],
+          "care_steps": [
+            "Turn down unnecessary noise and give the person space in a calm setting.",
+            "Observe whether the person appears comfortable and respect their preferences; stop if distress or risk increases."
+          ],
+          "seek_help": "If anyone is at immediate risk of harm, move to safety and seek emergency help. Sudden behaviour changes need medical assessment.",
+          "source_id": "agitation",
+          "source_title": "Coping With Agitation, Aggression, and Sundowning",
+          "source_organization": "National Institute on Aging",
+          "source_url": "https://www.nia.nih.gov/health/alzheimers-changes-behavior-and-communication/coping-agitation-aggression-and-sundowning",
+          "source_type": "caregiver_guidance",
+          "content_type": "synthetic_scenario_with_paraphrased_guidance",
+          "language": "en",
+          "synthetic_scenario": true,
+          "review_status": "not_clinically_reviewed",
+          "notes": "A scenario variant of the same method; this is not a separate clinical intervention. Read the source for context.",
+          "score": 0.73702
+        },
+        {
+          "tutorial_id": "CARE-015-01",
+          "method_id": "METHOD-015",
+          "title": "Adjust the evening routine",
+          "category": "agitation",
+          "symptom_tags": [
+            "evening restlessness",
+            "agitation"
+          ],
+          "care_stage": "all",
+          "scenario_id": "general",
+          "scenario": "General family caregiving situation.",
+          "suitable_when": "evening restlessness",
+          "related_research_ids": [
+            "research-009"
+          ],
+          "care_steps": [
+            "Consider a consistent routine and fewer late-day demands; avoid late caffeine.",
+            "Observe whether the person appears comfortable and respect their preferences; stop if distress or risk increases."
+          ],
+          "seek_help": "If anyone is at immediate risk of harm, move to safety and seek emergency help. Sudden behaviour changes need medical assessment.",
+          "source_id": "agitation",
+          "source_title": "Coping With Agitation, Aggression, and Sundowning",
+          "source_organization": "National Institute on Aging",
+          "source_url": "https://www.nia.nih.gov/health/alzheimers-changes-behavior-and-communication/coping-agitation-aggression-and-sundowning",
+          "source_type": "caregiver_guidance",
+          "content_type": "synthetic_scenario_with_paraphrased_guidance",
+          "language": "en",
+          "synthetic_scenario": true,
+          "review_status": "not_clinically_reviewed",
+          "notes": "A scenario variant of the same method; this is not a separate clinical intervention. Read the source for context.",
+          "score": 0.7317
+        },
+        {
+          "tutorial_id": "CARE-012-01",
+          "method_id": "METHOD-012",
+          "title": "Keep a familiar routine",
+          "category": "agitation",
+          "symptom_tags": [
+            "restlessness",
+            "agitation"
+          ],
+          "care_stage": "all",
+          "scenario_id": "general",
+          "scenario": "General family caregiving situation.",
+          "suitable_when": "restlessness",
+          "related_research_ids": [
+            "research-009"
+          ],
+          "care_steps": [
+            "Try to keep daily meals and other familiar activities on a predictable schedule.",
+            "Observe whether the person appears comfortable and respect their preferences; stop if distress or risk increases."
+          ],
+          "seek_help": "If anyone is at immediate risk of harm, move to safety and seek emergency help. Sudden behaviour changes need medical assessment.",
+          "source_id": "agitation",
+          "source_title": "Coping With Agitation, Aggression, and Sundowning",
+          "source_organization": "National Institute on Aging",
+          "source_url": "https://www.nia.nih.gov/health/alzheimers-changes-behavior-and-communication/coping-agitation-aggression-and-sundowning",
+          "source_type": "caregiver_guidance",
+          "content_type": "synthetic_scenario_with_paraphrased_guidance",
+          "language": "en",
+          "synthetic_scenario": true,
+          "review_status": "not_clinically_reviewed",
+          "notes": "A scenario variant of the same method; this is not a separate clinical intervention. Read the source for context.",
+          "score": 0.72673
+        },
+        {
+          "tutorial_id": "CARE-037-01",
+          "method_id": "METHOD-037",
+          "title": "Limit late caffeine",
+          "category": "sleep",
+          "symptom_tags": [
+            "restless in evening",
+            "sleep"
+          ],
+          "care_stage": "all",
+          "scenario_id": "general",
+          "scenario": "General family caregiving situation.",
+          "suitable_when": "restless in evening",
+          "related_research_ids": [],
+          "care_steps": [
+            "Avoid caffeine late in the day and consider an unhurried evening routine.",
+            "Observe whether the person appears comfortable and respect their preferences; stop if distress or risk increases."
+          ],
+          "seek_help": "If symptoms are sudden, rapidly worse or accompanied by acute illness, seek prompt medical assessment. In immediate danger, contact local emergency services.",
+          "source_id": "agitation",
+          "source_title": "Coping With Agitation, Aggression, and Sundowning",
+          "source_organization": "National Institute on Aging",
+          "source_url": "https://www.nia.nih.gov/health/alzheimers-changes-behavior-and-communication/coping-agitation-aggression-and-sundowning",
+          "source_type": "caregiver_guidance",
+          "content_type": "synthetic_scenario_with_paraphrased_guidance",
+          "language": "en",
+          "synthetic_scenario": true,
+          "review_status": "not_clinically_reviewed",
+          "notes": "A scenario variant of the same method; this is not a separate clinical intervention. Read the source for context.",
+          "score": 0.67247
+        },
+        {
+          "tutorial_id": "CARE-036-01",
+          "method_id": "METHOD-036",
+          "title": "Keep a regular routine",
+          "category": "sleep",
+          "symptom_tags": [
+            "trouble sleeping",
+            "sleep"
+          ],
+          "care_stage": "all",
+          "scenario_id": "general",
+          "scenario": "General family caregiving situation.",
+          "suitable_when": "trouble sleeping",
+          "related_research_ids": [],
+          "care_steps": [
+            "Consider a consistent daily routine and discuss ongoing sleep changes with a professional.",
+            "Observe whether the person appears comfortable and respect their preferences; stop if distress or risk increases."
+          ],
+          "seek_help": "If symptoms are sudden, rapidly worse or accompanied by acute illness, seek prompt medical assessment. In immediate danger, contact local emergency services.",
+          "source_id": "sleep",
+          "source_title": "Understanding sleep problems, night-time disturbance and dementia",
+          "source_organization": "Alzheimer’s Society",
+          "source_url": "https://www.alzheimers.org.uk/sites/default/files/2021-03/534LP%20Understanding%20sleep%20problems.pdf",
+          "source_type": "caregiver_guidance",
+          "content_type": "synthetic_scenario_with_paraphrased_guidance",
+          "language": "en",
+          "synthetic_scenario": true,
+          "review_status": "not_clinically_reviewed",
+          "notes": "A scenario variant of the same method; this is not a separate clinical intervention. Read the source for context.",
+          "score": 0.66653
+        }
+      ]
+    },
+    {
+      "case_id": "EVAL-C038-MS",
+      "patient_id": "EVAL-P038",
+      "language": "ms",
+      "question": "Dia terjaga malam mencari tandas; apa boleh membantu?",
+      "expected_categories": [
+        "sleep"
+      ],
+      "question_only": {
+        "hit_at_1": true,
+        "hit_at_3": true,
+        "hit_at_5": true,
+        "reciprocal_rank_at_5": 1.0
+      },
+      "contextual": {
+        "hit_at_1": true,
+        "hit_at_3": true,
+        "hit_at_5": true,
+        "reciprocal_rank_at_5": 1.0
+      },
+      "question_only_retrieved": [
+        {
+          "tutorial_id": "CARE-038-01",
+          "method_id": "METHOD-038",
+          "title": "Make the route visible",
+          "category": "sleep",
+          "symptom_tags": [
+            "night-time disorientation",
+            "sleep"
+          ],
+          "care_stage": "all",
+          "scenario_id": "general",
+          "scenario": "General family caregiving situation.",
+          "suitable_when": "night-time disorientation",
+          "related_research_ids": [],
+          "care_steps": [
+            "Use appropriate night lighting on the route to the bathroom.",
+            "Observe whether the person appears comfortable and respect their preferences; stop if distress or risk increases."
+          ],
+          "seek_help": "If symptoms are sudden, rapidly worse or accompanied by acute illness, seek prompt medical assessment. In immediate danger, contact local emergency services.",
+          "source_id": "wandering",
+          "source_title": "Wandering",
+          "source_organization": "Alzheimer’s Association",
+          "source_url": "https://www.alz.org/help-support/caregiving/stages-behaviors/wandering",
+          "source_type": "caregiver_guidance",
+          "content_type": "synthetic_scenario_with_paraphrased_guidance",
+          "language": "en",
+          "synthetic_scenario": true,
+          "review_status": "not_clinically_reviewed",
+          "notes": "A scenario variant of the same method; this is not a separate clinical intervention. Read the source for context.",
+          "score": 0.6479
+        },
+        {
+          "tutorial_id": "CARE-024-01",
+          "method_id": "METHOD-024",
+          "title": "Improve night lighting",
+          "category": "wandering",
+          "symptom_tags": [
+            "night-time movement",
+            "wandering"
+          ],
+          "care_stage": "all",
+          "scenario_id": "general",
+          "scenario": "General family caregiving situation.",
+          "suitable_when": "night-time movement",
+          "related_research_ids": [],
+          "care_steps": [
+            "Use night lights to make paths easier to see and review the home for hazards.",
+            "Observe whether the person appears comfortable and respect their preferences; stop if distress or risk increases."
+          ],
+          "seek_help": "If the person is missing or in immediate danger, contact local emergency services promptly. Never lock the person in alone.",
+          "source_id": "wandering",
+          "source_title": "Wandering",
+          "source_organization": "Alzheimer’s Association",
+          "source_url": "https://www.alz.org/help-support/caregiving/stages-behaviors/wandering",
+          "source_type": "caregiver_guidance",
+          "content_type": "synthetic_scenario_with_paraphrased_guidance",
+          "language": "en",
+          "synthetic_scenario": true,
+          "review_status": "not_clinically_reviewed",
+          "notes": "A scenario variant of the same method; this is not a separate clinical intervention. Read the source for context.",
+          "score": 0.61761
+        },
+        {
+          "tutorial_id": "CARE-042-01",
+          "method_id": "METHOD-042",
+          "title": "Make bathroom easier to identify",
+          "category": "toileting",
+          "symptom_tags": [
+            "difficulty finding bathroom",
+            "toileting"
+          ],
+          "care_stage": "all",
+          "scenario_id": "general",
+          "scenario": "General family caregiving situation.",
+          "suitable_when": "difficulty finding bathroom",
+          "related_research_ids": [],
+          "care_steps": [
+            "Consider a clear bathroom sign or visual cue if this is meaningful to the person.",
+            "Observe whether the person appears comfortable and respect their preferences; stop if distress or risk increases."
+          ],
+          "seek_help": "New or rapidly changing continence problems should be assessed by a clinician.",
+          "source_id": "hospital",
+          "source_title": "Taking a Person With Alzheimer’s Disease to the Hospital",
+          "source_organization": "National Institute on Aging",
+          "source_url": "https://www.nia.nih.gov/alzheimers/publication/hospitalization-happens",
+          "source_type": "caregiver_guidance",
+          "content_type": "synthetic_scenario_with_paraphrased_guidance",
+          "language": "en",
+          "synthetic_scenario": true,
+          "review_status": "not_clinically_reviewed",
+          "notes": "A scenario variant of the same method; this is not a separate clinical intervention. Read the source for context.",
+          "score": 0.61091
+        },
+        {
+          "tutorial_id": "CARE-044-01",
+          "method_id": "METHOD-044",
+          "title": "Clear the route to the bathroom",
+          "category": "toileting",
+          "symptom_tags": [
+            "difficulty reaching bathroom",
+            "toileting"
+          ],
+          "care_stage": "all",
+          "scenario_id": "general",
+          "scenario": "General family caregiving situation.",
+          "suitable_when": "difficulty reaching bathroom",
+          "related_research_ids": [],
+          "care_steps": [
+            "Check lighting and clear obstacles along the route to the bathroom.",
+            "Observe whether the person appears comfortable and respect their preferences; stop if distress or risk increases."
+          ],
+          "seek_help": "New or rapidly changing continence problems should be assessed by a clinician.",
+          "source_id": "safety",
+          "source_title": "Home Safety Tips",
+          "source_organization": "National Institute on Aging",
+          "source_url": "https://www.nia.nih.gov/health/safety/home-safety-checklist-alzheimers-disease",
+          "source_type": "caregiver_guidance",
+          "content_type": "synthetic_scenario_with_paraphrased_guidance",
+          "language": "en",
+          "synthetic_scenario": true,
+          "review_status": "not_clinically_reviewed",
+          "notes": "A scenario variant of the same method; this is not a separate clinical intervention. Read the source for context.",
+          "score": 0.60292
+        },
+        {
+          "tutorial_id": "CARE-027-01",
+          "method_id": "METHOD-027",
+          "title": "Improve home lighting",
+          "category": "safety",
+          "symptom_tags": [
+            "difficulty seeing at night",
+            "safety"
+          ],
+          "care_stage": "all",
+          "scenario_id": "general",
+          "scenario": "General family caregiving situation.",
+          "suitable_when": "difficulty seeing at night",
+          "related_research_ids": [],
+          "care_steps": [
+            "Review lighting in hallways and routes to the bathroom.",
+            "Observe whether the person appears comfortable and respect their preferences; stop if distress or risk increases."
+          ],
+          "seek_help": "After an injury or fall, or when mobility suddenly changes, seek medical advice appropriate to the situation.",
+          "source_id": "safety",
+          "source_title": "Home Safety Tips",
+          "source_organization": "National Institute on Aging",
+          "source_url": "https://www.nia.nih.gov/health/safety/home-safety-checklist-alzheimers-disease",
+          "source_type": "caregiver_guidance",
+          "content_type": "synthetic_scenario_with_paraphrased_guidance",
+          "language": "en",
+          "synthetic_scenario": true,
+          "review_status": "not_clinically_reviewed",
+          "notes": "A scenario variant of the same method; this is not a separate clinical intervention. Read the source for context.",
+          "score": 0.59806
+        }
+      ],
+      "contextual_retrieved": [
+        {
+          "tutorial_id": "CARE-038-01",
+          "method_id": "METHOD-038",
+          "title": "Make the route visible",
+          "category": "sleep",
+          "symptom_tags": [
+            "night-time disorientation",
+            "sleep"
+          ],
+          "care_stage": "all",
+          "scenario_id": "general",
+          "scenario": "General family caregiving situation.",
+          "suitable_when": "night-time disorientation",
+          "related_research_ids": [],
+          "care_steps": [
+            "Use appropriate night lighting on the route to the bathroom.",
+            "Observe whether the person appears comfortable and respect their preferences; stop if distress or risk increases."
+          ],
+          "seek_help": "If symptoms are sudden, rapidly worse or accompanied by acute illness, seek prompt medical assessment. In immediate danger, contact local emergency services.",
+          "source_id": "wandering",
+          "source_title": "Wandering",
+          "source_organization": "Alzheimer’s Association",
+          "source_url": "https://www.alz.org/help-support/caregiving/stages-behaviors/wandering",
+          "source_type": "caregiver_guidance",
+          "content_type": "synthetic_scenario_with_paraphrased_guidance",
+          "language": "en",
+          "synthetic_scenario": true,
+          "review_status": "not_clinically_reviewed",
+          "notes": "A scenario variant of the same method; this is not a separate clinical intervention. Read the source for context.",
+          "score": 0.70761
+        },
+        {
+          "tutorial_id": "CARE-024-01",
+          "method_id": "METHOD-024",
+          "title": "Improve night lighting",
+          "category": "wandering",
+          "symptom_tags": [
+            "night-time movement",
+            "wandering"
+          ],
+          "care_stage": "all",
+          "scenario_id": "general",
+          "scenario": "General family caregiving situation.",
+          "suitable_when": "night-time movement",
+          "related_research_ids": [],
+          "care_steps": [
+            "Use night lights to make paths easier to see and review the home for hazards.",
+            "Observe whether the person appears comfortable and respect their preferences; stop if distress or risk increases."
+          ],
+          "seek_help": "If the person is missing or in immediate danger, contact local emergency services promptly. Never lock the person in alone.",
+          "source_id": "wandering",
+          "source_title": "Wandering",
+          "source_organization": "Alzheimer’s Association",
+          "source_url": "https://www.alz.org/help-support/caregiving/stages-behaviors/wandering",
+          "source_type": "caregiver_guidance",
+          "content_type": "synthetic_scenario_with_paraphrased_guidance",
+          "language": "en",
+          "synthetic_scenario": true,
+          "review_status": "not_clinically_reviewed",
+          "notes": "A scenario variant of the same method; this is not a separate clinical intervention. Read the source for context.",
+          "score": 0.68985
+        },
+        {
+          "tutorial_id": "CARE-027-01",
+          "method_id": "METHOD-027",
+          "title": "Improve home lighting",
+          "category": "safety",
+          "symptom_tags": [
+            "difficulty seeing at night",
+            "safety"
+          ],
+          "care_stage": "all",
+          "scenario_id": "general",
+          "scenario": "General family caregiving situation.",
+          "suitable_when": "difficulty seeing at night",
+          "related_research_ids": [],
+          "care_steps": [
+            "Review lighting in hallways and routes to the bathroom.",
+            "Observe whether the person appears comfortable and respect their preferences; stop if distress or risk increases."
+          ],
+          "seek_help": "After an injury or fall, or when mobility suddenly changes, seek medical advice appropriate to the situation.",
+          "source_id": "safety",
+          "source_title": "Home Safety Tips",
+          "source_organization": "National Institute on Aging",
+          "source_url": "https://www.nia.nih.gov/health/safety/home-safety-checklist-alzheimers-disease",
+          "source_type": "caregiver_guidance",
+          "content_type": "synthetic_scenario_with_paraphrased_guidance",
+          "language": "en",
+          "synthetic_scenario": true,
+          "review_status": "not_clinically_reviewed",
+          "notes": "A scenario variant of the same method; this is not a separate clinical intervention. Read the source for context.",
+          "score": 0.67366
+        },
+        {
+          "tutorial_id": "CARE-036-01",
+          "method_id": "METHOD-036",
+          "title": "Keep a regular routine",
+          "category": "sleep",
+          "symptom_tags": [
+            "trouble sleeping",
+            "sleep"
+          ],
+          "care_stage": "all",
+          "scenario_id": "general",
+          "scenario": "General family caregiving situation.",
+          "suitable_when": "trouble sleeping",
+          "related_research_ids": [],
+          "care_steps": [
+            "Consider a consistent daily routine and discuss ongoing sleep changes with a professional.",
+            "Observe whether the person appears comfortable and respect their preferences; stop if distress or risk increases."
+          ],
+          "seek_help": "If symptoms are sudden, rapidly worse or accompanied by acute illness, seek prompt medical assessment. In immediate danger, contact local emergency services.",
+          "source_id": "sleep",
+          "source_title": "Understanding sleep problems, night-time disturbance and dementia",
+          "source_organization": "Alzheimer’s Society",
+          "source_url": "https://www.alzheimers.org.uk/sites/default/files/2021-03/534LP%20Understanding%20sleep%20problems.pdf",
+          "source_type": "caregiver_guidance",
+          "content_type": "synthetic_scenario_with_paraphrased_guidance",
+          "language": "en",
+          "synthetic_scenario": true,
+          "review_status": "not_clinically_reviewed",
+          "notes": "A scenario variant of the same method; this is not a separate clinical intervention. Read the source for context.",
+          "score": 0.67215
+        },
+        {
+          "tutorial_id": "CARE-044-01",
+          "method_id": "METHOD-044",
+          "title": "Clear the route to the bathroom",
+          "category": "toileting",
+          "symptom_tags": [
+            "difficulty reaching bathroom",
+            "toileting"
+          ],
+          "care_stage": "all",
+          "scenario_id": "general",
+          "scenario": "General family caregiving situation.",
+          "suitable_when": "difficulty reaching bathroom",
+          "related_research_ids": [],
+          "care_steps": [
+            "Check lighting and clear obstacles along the route to the bathroom.",
+            "Observe whether the person appears comfortable and respect their preferences; stop if distress or risk increases."
+          ],
+          "seek_help": "New or rapidly changing continence problems should be assessed by a clinician.",
+          "source_id": "safety",
+          "source_title": "Home Safety Tips",
+          "source_organization": "National Institute on Aging",
+          "source_url": "https://www.nia.nih.gov/health/safety/home-safety-checklist-alzheimers-disease",
+          "source_type": "caregiver_guidance",
+          "content_type": "synthetic_scenario_with_paraphrased_guidance",
+          "language": "en",
+          "synthetic_scenario": true,
+          "review_status": "not_clinically_reviewed",
+          "notes": "A scenario variant of the same method; this is not a separate clinical intervention. Read the source for context.",
+          "score": 0.66698
+        }
+      ]
+    }
+  ],
+  "answer_checks": {
+    "attempted": 6,
+    "completed": 5,
+    "errors": 1,
+    "with_citation": 3,
+    "with_unknown_citation": 0,
+    "note": "Method-ID mentions only (including bare IDs); human assessment is required for correctness, faithful use, personalization, language and safety."
+  }
+}

@@ -1,0 +1,1174 @@
+{
+  "created_utc": "2026-11-06T07:39:01.364800+00:00",
+  "model": "BAAI/bge-m3",
+  "revision": "5617a9f61b028005a4858fdac845db406aefb181",
+  "method": "category-level hit rate; synthetic, not expert-validated; no real patient records; exact vector search",
+  "overall": {
+    "cases": 30,
+    "hit_at_1": 0.967,
+    "hit_at_3": 1.0,
+    "mrr_at_5": 0.983
+  },
+  "by_language": {
+    "en": {
+      "cases": 10,
+      "hit_at_1": 1.0,
+      "hit_at_3": 1.0,
+      "mrr_at_5": 1.0
+    },
+    "ms": {
+      "cases": 10,
+      "hit_at_1": 1.0,
+      "hit_at_3": 1.0,
+      "mrr_at_5": 1.0
+    },
+    "zh": {
+      "cases": 10,
+      "hit_at_1": 0.9,
+      "hit_at_3": 1.0,
+      "mrr_at_5": 0.95
+    }
+  },
+  "results": [
+    {
+      "case_id": "RAG-001",
+      "language": "en",
+      "question": "My father struggles to understand long instructions.",
+      "expected_categories": [
+        "communication"
+      ],
+      "retrieved": [
+        {
+          "method_id": "METHOD-004",
+          "category": "communication",
+          "score": 0.60504
+        },
+        {
+          "method_id": "METHOD-003",
+          "category": "communication",
+          "score": 0.57782
+        },
+        {
+          "method_id": "METHOD-002",
+          "category": "communication",
+          "score": 0.55955
+        },
+        {
+          "method_id": "METHOD-005",
+          "category": "communication",
+          "score": 0.54901
+        },
+        {
+          "method_id": "METHOD-001",
+          "category": "communication",
+          "score": 0.54645
+        }
+      ],
+      "hit_at_1": true,
+      "hit_at_3": true,
+      "reciprocal_rank": 1.0
+    },
+    {
+      "case_id": "RAG-002",
+      "language": "zh",
+      "question": "爸爸听不懂长句子，怎么和他沟通？",
+      "expected_categories": [
+        "communication"
+      ],
+      "retrieved": [
+        {
+          "method_id": "METHOD-001",
+          "category": "communication",
+          "score": 0.58224
+        },
+        {
+          "method_id": "METHOD-005",
+          "category": "communication",
+          "score": 0.58075
+        },
+        {
+          "method_id": "METHOD-003",
+          "category": "communication",
+          "score": 0.57426
+        },
+        {
+          "method_id": "METHOD-002",
+          "category": "communication",
+          "score": 0.55652
+        },
+        {
+          "method_id": "METHOD-048",
+          "category": "hospital",
+          "score": 0.52834
+        }
+      ],
+      "hit_at_1": true,
+      "hit_at_3": true,
+      "reciprocal_rank": 1.0
+    },
+    {
+      "case_id": "RAG-003",
+      "language": "ms",
+      "question": "Ayah sukar memahami arahan yang panjang.",
+      "expected_categories": [
+        "communication"
+      ],
+      "retrieved": [
+        {
+          "method_id": "METHOD-004",
+          "category": "communication",
+          "score": 0.56134
+        },
+        {
+          "method_id": "METHOD-003",
+          "category": "communication",
+          "score": 0.54369
+        },
+        {
+          "method_id": "METHOD-002",
+          "category": "communication",
+          "score": 0.53226
+        },
+        {
+          "method_id": "METHOD-001",
+          "category": "communication",
+          "score": 0.52391
+        },
+        {
+          "method_id": "METHOD-005",
+          "category": "communication",
+          "score": 0.52339
+        }
+      ],
+      "hit_at_1": true,
+      "hit_at_3": true,
+      "reciprocal_rank": 1.0
+    },
+    {
+      "case_id": "RAG-004",
+      "language": "en",
+      "question": "My mother keeps asking the same question.",
+      "expected_categories": [
+        "repetition"
+      ],
+      "retrieved": [
+        {
+          "method_id": "METHOD-006",
+          "category": "repetition",
+          "score": 0.59914
+        },
+        {
+          "method_id": "METHOD-007",
+          "category": "repetition",
+          "score": 0.58775
+        },
+        {
+          "method_id": "METHOD-009",
+          "category": "repetition",
+          "score": 0.54045
+        },
+        {
+          "method_id": "METHOD-008",
+          "category": "repetition",
+          "score": 0.52295
+        },
+        {
+          "method_id": "METHOD-010",
+          "category": "repetition",
+          "score": 0.51851
+        }
+      ],
+      "hit_at_1": true,
+      "hit_at_3": true,
+      "reciprocal_rank": 1.0
+    },
+    {
+      "case_id": "RAG-005",
+      "language": "zh",
+      "question": "妈妈总是反复问相同的问题怎么办？",
+      "expected_categories": [
+        "repetition"
+      ],
+      "retrieved": [
+        {
+          "method_id": "METHOD-006",
+          "category": "repetition",
+          "score": 0.65405
+        },
+        {
+          "method_id": "METHOD-007",
+          "category": "repetition",
+          "score": 0.63905
+        },
+        {
+          "method_id": "METHOD-009",
+          "category": "repetition",
+          "score": 0.56921
+        },
+        {
+          "method_id": "METHOD-010",
+          "category": "repetition",
+          "score": 0.56428
+        },
+        {
+          "method_id": "METHOD-008",
+          "category": "repetition",
+          "score": 0.55974
+        }
+      ],
+      "hit_at_1": true,
+      "hit_at_3": true,
+      "reciprocal_rank": 1.0
+    },
+    {
+      "case_id": "RAG-006",
+      "language": "ms",
+      "question": "Ibu selalu mengulangi soalan yang sama.",
+      "expected_categories": [
+        "repetition"
+      ],
+      "retrieved": [
+        {
+          "method_id": "METHOD-006",
+          "category": "repetition",
+          "score": 0.58219
+        },
+        {
+          "method_id": "METHOD-007",
+          "category": "repetition",
+          "score": 0.56257
+        },
+        {
+          "method_id": "METHOD-009",
+          "category": "repetition",
+          "score": 0.52181
+        },
+        {
+          "method_id": "METHOD-008",
+          "category": "repetition",
+          "score": 0.50275
+        },
+        {
+          "method_id": "METHOD-010",
+          "category": "repetition",
+          "score": 0.49739
+        }
+      ],
+      "hit_at_1": true,
+      "hit_at_3": true,
+      "reciprocal_rank": 1.0
+    },
+    {
+      "case_id": "RAG-007",
+      "language": "en",
+      "question": "My parent becomes agitated and upset in the evening.",
+      "expected_categories": [
+        "agitation"
+      ],
+      "retrieved": [
+        {
+          "method_id": "METHOD-015",
+          "category": "agitation",
+          "score": 0.67516
+        },
+        {
+          "method_id": "METHOD-013",
+          "category": "agitation",
+          "score": 0.6229
+        },
+        {
+          "method_id": "METHOD-012",
+          "category": "agitation",
+          "score": 0.61457
+        },
+        {
+          "method_id": "METHOD-011",
+          "category": "agitation",
+          "score": 0.60493
+        },
+        {
+          "method_id": "METHOD-014",
+          "category": "agitation",
+          "score": 0.59724
+        }
+      ],
+      "hit_at_1": true,
+      "hit_at_3": true,
+      "reciprocal_rank": 1.0
+    },
+    {
+      "case_id": "RAG-008",
+      "language": "zh",
+      "question": "爸爸晚上变得焦躁不安怎么办？",
+      "expected_categories": [
+        "agitation"
+      ],
+      "retrieved": [
+        {
+          "method_id": "METHOD-015",
+          "category": "agitation",
+          "score": 0.64908
+        },
+        {
+          "method_id": "METHOD-011",
+          "category": "agitation",
+          "score": 0.6033
+        },
+        {
+          "method_id": "METHOD-012",
+          "category": "agitation",
+          "score": 0.60206
+        },
+        {
+          "method_id": "METHOD-037",
+          "category": "sleep",
+          "score": 0.59291
+        },
+        {
+          "method_id": "METHOD-013",
+          "category": "agitation",
+          "score": 0.57352
+        }
+      ],
+      "hit_at_1": true,
+      "hit_at_3": true,
+      "reciprocal_rank": 1.0
+    },
+    {
+      "case_id": "RAG-009",
+      "language": "ms",
+      "question": "Ayah menjadi gelisah pada waktu petang.",
+      "expected_categories": [
+        "agitation"
+      ],
+      "retrieved": [
+        {
+          "method_id": "METHOD-015",
+          "category": "agitation",
+          "score": 0.60817
+        },
+        {
+          "method_id": "METHOD-037",
+          "category": "sleep",
+          "score": 0.5657
+        },
+        {
+          "method_id": "METHOD-011",
+          "category": "agitation",
+          "score": 0.54615
+        },
+        {
+          "method_id": "METHOD-038",
+          "category": "sleep",
+          "score": 0.54501
+        },
+        {
+          "method_id": "METHOD-013",
+          "category": "agitation",
+          "score": 0.54322
+        }
+      ],
+      "hit_at_1": true,
+      "hit_at_3": true,
+      "reciprocal_rank": 1.0
+    },
+    {
+      "case_id": "RAG-010",
+      "language": "en",
+      "question": "My mother refuses to take a shower.",
+      "expected_categories": [
+        "bathing"
+      ],
+      "retrieved": [
+        {
+          "method_id": "METHOD-019",
+          "category": "bathing",
+          "score": 0.65956
+        },
+        {
+          "method_id": "METHOD-016",
+          "category": "bathing",
+          "score": 0.64203
+        },
+        {
+          "method_id": "METHOD-018",
+          "category": "bathing",
+          "score": 0.63286
+        },
+        {
+          "method_id": "METHOD-020",
+          "category": "bathing",
+          "score": 0.54788
+        },
+        {
+          "method_id": "METHOD-017",
+          "category": "bathing",
+          "score": 0.52261
+        }
+      ],
+      "hit_at_1": true,
+      "hit_at_3": true,
+      "reciprocal_rank": 1.0
+    },
+    {
+      "case_id": "RAG-011",
+      "language": "zh",
+      "question": "妈妈害怕洗澡不愿意洗怎么办？",
+      "expected_categories": [
+        "bathing"
+      ],
+      "retrieved": [
+        {
+          "method_id": "METHOD-018",
+          "category": "bathing",
+          "score": 0.65518
+        },
+        {
+          "method_id": "METHOD-016",
+          "category": "bathing",
+          "score": 0.6471
+        },
+        {
+          "method_id": "METHOD-019",
+          "category": "bathing",
+          "score": 0.63637
+        },
+        {
+          "method_id": "METHOD-017",
+          "category": "bathing",
+          "score": 0.58362
+        },
+        {
+          "method_id": "METHOD-020",
+          "category": "bathing",
+          "score": 0.56628
+        }
+      ],
+      "hit_at_1": true,
+      "hit_at_3": true,
+      "reciprocal_rank": 1.0
+    },
+    {
+      "case_id": "RAG-012",
+      "language": "ms",
+      "question": "Ibu takut dan enggan mandi.",
+      "expected_categories": [
+        "bathing"
+      ],
+      "retrieved": [
+        {
+          "method_id": "METHOD-016",
+          "category": "bathing",
+          "score": 0.64343
+        },
+        {
+          "method_id": "METHOD-018",
+          "category": "bathing",
+          "score": 0.62888
+        },
+        {
+          "method_id": "METHOD-019",
+          "category": "bathing",
+          "score": 0.62566
+        },
+        {
+          "method_id": "METHOD-017",
+          "category": "bathing",
+          "score": 0.58062
+        },
+        {
+          "method_id": "METHOD-020",
+          "category": "bathing",
+          "score": 0.55085
+        }
+      ],
+      "hit_at_1": true,
+      "hit_at_3": true,
+      "reciprocal_rank": 1.0
+    },
+    {
+      "case_id": "RAG-013",
+      "language": "en",
+      "question": "My parent gets lost when going outside.",
+      "expected_categories": [
+        "wandering"
+      ],
+      "retrieved": [
+        {
+          "method_id": "METHOD-022",
+          "category": "wandering",
+          "score": 0.6559
+        },
+        {
+          "method_id": "METHOD-025",
+          "category": "wandering",
+          "score": 0.6241
+        },
+        {
+          "method_id": "METHOD-021",
+          "category": "wandering",
+          "score": 0.58369
+        },
+        {
+          "method_id": "METHOD-024",
+          "category": "wandering",
+          "score": 0.55966
+        },
+        {
+          "method_id": "METHOD-026",
+          "category": "safety",
+          "score": 0.5522
+        }
+      ],
+      "hit_at_1": true,
+      "hit_at_3": true,
+      "reciprocal_rank": 1.0
+    },
+    {
+      "case_id": "RAG-014",
+      "language": "zh",
+      "question": "家人出门容易迷路，如何预防走失？",
+      "expected_categories": [
+        "wandering"
+      ],
+      "retrieved": [
+        {
+          "method_id": "METHOD-025",
+          "category": "wandering",
+          "score": 0.66281
+        },
+        {
+          "method_id": "METHOD-022",
+          "category": "wandering",
+          "score": 0.65629
+        },
+        {
+          "method_id": "METHOD-021",
+          "category": "wandering",
+          "score": 0.61915
+        },
+        {
+          "method_id": "METHOD-026",
+          "category": "safety",
+          "score": 0.61391
+        },
+        {
+          "method_id": "METHOD-023",
+          "category": "wandering",
+          "score": 0.58978
+        }
+      ],
+      "hit_at_1": true,
+      "hit_at_3": true,
+      "reciprocal_rank": 1.0
+    },
+    {
+      "case_id": "RAG-015",
+      "language": "ms",
+      "question": "Ayah mudah sesat apabila keluar rumah.",
+      "expected_categories": [
+        "wandering"
+      ],
+      "retrieved": [
+        {
+          "method_id": "METHOD-021",
+          "category": "wandering",
+          "score": 0.60373
+        },
+        {
+          "method_id": "METHOD-026",
+          "category": "safety",
+          "score": 0.60169
+        },
+        {
+          "method_id": "METHOD-022",
+          "category": "wandering",
+          "score": 0.59907
+        },
+        {
+          "method_id": "METHOD-025",
+          "category": "wandering",
+          "score": 0.57529
+        },
+        {
+          "method_id": "METHOD-024",
+          "category": "wandering",
+          "score": 0.56087
+        }
+      ],
+      "hit_at_1": true,
+      "hit_at_3": true,
+      "reciprocal_rank": 1.0
+    },
+    {
+      "case_id": "RAG-016",
+      "language": "en",
+      "question": "How can I reduce fall hazards around the house?",
+      "expected_categories": [
+        "safety"
+      ],
+      "retrieved": [
+        {
+          "method_id": "METHOD-028",
+          "category": "safety",
+          "score": 0.61363
+        },
+        {
+          "method_id": "METHOD-026",
+          "category": "safety",
+          "score": 0.6105
+        },
+        {
+          "method_id": "METHOD-030",
+          "category": "safety",
+          "score": 0.56358
+        },
+        {
+          "method_id": "METHOD-029",
+          "category": "safety",
+          "score": 0.53553
+        },
+        {
+          "method_id": "METHOD-027",
+          "category": "safety",
+          "score": 0.53544
+        }
+      ],
+      "hit_at_1": true,
+      "hit_at_3": true,
+      "reciprocal_rank": 1.0
+    },
+    {
+      "case_id": "RAG-017",
+      "language": "zh",
+      "question": "家里有绊倒风险怎样改善居家安全？",
+      "expected_categories": [
+        "safety"
+      ],
+      "retrieved": [
+        {
+          "method_id": "METHOD-026",
+          "category": "safety",
+          "score": 0.64809
+        },
+        {
+          "method_id": "METHOD-030",
+          "category": "safety",
+          "score": 0.59283
+        },
+        {
+          "method_id": "METHOD-028",
+          "category": "safety",
+          "score": 0.58808
+        },
+        {
+          "method_id": "METHOD-027",
+          "category": "safety",
+          "score": 0.57342
+        },
+        {
+          "method_id": "METHOD-024",
+          "category": "wandering",
+          "score": 0.56415
+        }
+      ],
+      "hit_at_1": true,
+      "hit_at_3": true,
+      "reciprocal_rank": 1.0
+    },
+    {
+      "case_id": "RAG-018",
+      "language": "ms",
+      "question": "Bagaimana mengurangkan bahaya jatuh di rumah?",
+      "expected_categories": [
+        "safety"
+      ],
+      "retrieved": [
+        {
+          "method_id": "METHOD-026",
+          "category": "safety",
+          "score": 0.61375
+        },
+        {
+          "method_id": "METHOD-028",
+          "category": "safety",
+          "score": 0.60579
+        },
+        {
+          "method_id": "METHOD-030",
+          "category": "safety",
+          "score": 0.56568
+        },
+        {
+          "method_id": "METHOD-024",
+          "category": "wandering",
+          "score": 0.53564
+        },
+        {
+          "method_id": "METHOD-027",
+          "category": "safety",
+          "score": 0.53062
+        }
+      ],
+      "hit_at_1": true,
+      "hit_at_3": true,
+      "reciprocal_rank": 1.0
+    },
+    {
+      "case_id": "RAG-019",
+      "language": "en",
+      "question": "My mother refuses food and has little appetite.",
+      "expected_categories": [
+        "eating"
+      ],
+      "retrieved": [
+        {
+          "method_id": "METHOD-031",
+          "category": "eating",
+          "score": 0.64834
+        },
+        {
+          "method_id": "METHOD-033",
+          "category": "eating",
+          "score": 0.58873
+        },
+        {
+          "method_id": "METHOD-032",
+          "category": "eating",
+          "score": 0.54184
+        },
+        {
+          "method_id": "METHOD-018",
+          "category": "bathing",
+          "score": 0.53909
+        },
+        {
+          "method_id": "METHOD-034",
+          "category": "eating",
+          "score": 0.53698
+        }
+      ],
+      "hit_at_1": true,
+      "hit_at_3": true,
+      "reciprocal_rank": 1.0
+    },
+    {
+      "case_id": "RAG-020",
+      "language": "zh",
+      "question": "妈妈不愿意吃饭没有胃口怎么办？",
+      "expected_categories": [
+        "eating"
+      ],
+      "retrieved": [
+        {
+          "method_id": "METHOD-031",
+          "category": "eating",
+          "score": 0.6266
+        },
+        {
+          "method_id": "METHOD-033",
+          "category": "eating",
+          "score": 0.58875
+        },
+        {
+          "method_id": "METHOD-034",
+          "category": "eating",
+          "score": 0.57133
+        },
+        {
+          "method_id": "METHOD-032",
+          "category": "eating",
+          "score": 0.55005
+        },
+        {
+          "method_id": "METHOD-035",
+          "category": "eating",
+          "score": 0.54936
+        }
+      ],
+      "hit_at_1": true,
+      "hit_at_3": true,
+      "reciprocal_rank": 1.0
+    },
+    {
+      "case_id": "RAG-021",
+      "language": "ms",
+      "question": "Ibu kurang selera makan dan enggan makan.",
+      "expected_categories": [
+        "eating"
+      ],
+      "retrieved": [
+        {
+          "method_id": "METHOD-031",
+          "category": "eating",
+          "score": 0.62186
+        },
+        {
+          "method_id": "METHOD-033",
+          "category": "eating",
+          "score": 0.57131
+        },
+        {
+          "method_id": "METHOD-032",
+          "category": "eating",
+          "score": 0.5396
+        },
+        {
+          "method_id": "METHOD-035",
+          "category": "eating",
+          "score": 0.53938
+        },
+        {
+          "method_id": "METHOD-034",
+          "category": "eating",
+          "score": 0.53564
+        }
+      ],
+      "hit_at_1": true,
+      "hit_at_3": true,
+      "reciprocal_rank": 1.0
+    },
+    {
+      "case_id": "RAG-022",
+      "language": "en",
+      "question": "My father struggles to sleep at night.",
+      "expected_categories": [
+        "sleep"
+      ],
+      "retrieved": [
+        {
+          "method_id": "METHOD-036",
+          "category": "sleep",
+          "score": 0.62505
+        },
+        {
+          "method_id": "METHOD-038",
+          "category": "sleep",
+          "score": 0.6025
+        },
+        {
+          "method_id": "METHOD-037",
+          "category": "sleep",
+          "score": 0.6021
+        },
+        {
+          "method_id": "METHOD-015",
+          "category": "agitation",
+          "score": 0.59805
+        },
+        {
+          "method_id": "METHOD-040",
+          "category": "sleep",
+          "score": 0.5938
+        }
+      ],
+      "hit_at_1": true,
+      "hit_at_3": true,
+      "reciprocal_rank": 1.0
+    },
+    {
+      "case_id": "RAG-023",
+      "language": "zh",
+      "question": "爸爸晚上睡不好经常醒来怎么办？",
+      "expected_categories": [
+        "sleep"
+      ],
+      "retrieved": [
+        {
+          "method_id": "METHOD-015",
+          "category": "agitation",
+          "score": 0.6007
+        },
+        {
+          "method_id": "METHOD-036",
+          "category": "sleep",
+          "score": 0.59939
+        },
+        {
+          "method_id": "METHOD-039",
+          "category": "sleep",
+          "score": 0.59342
+        },
+        {
+          "method_id": "METHOD-037",
+          "category": "sleep",
+          "score": 0.58512
+        },
+        {
+          "method_id": "METHOD-038",
+          "category": "sleep",
+          "score": 0.57373
+        }
+      ],
+      "hit_at_1": false,
+      "hit_at_3": true,
+      "reciprocal_rank": 0.5
+    },
+    {
+      "case_id": "RAG-024",
+      "language": "ms",
+      "question": "Ayah sukar tidur pada waktu malam.",
+      "expected_categories": [
+        "sleep"
+      ],
+      "retrieved": [
+        {
+          "method_id": "METHOD-037",
+          "category": "sleep",
+          "score": 0.58912
+        },
+        {
+          "method_id": "METHOD-036",
+          "category": "sleep",
+          "score": 0.57838
+        },
+        {
+          "method_id": "METHOD-015",
+          "category": "agitation",
+          "score": 0.57475
+        },
+        {
+          "method_id": "METHOD-038",
+          "category": "sleep",
+          "score": 0.56717
+        },
+        {
+          "method_id": "METHOD-039",
+          "category": "sleep",
+          "score": 0.5523
+        }
+      ],
+      "hit_at_1": true,
+      "hit_at_3": true,
+      "reciprocal_rank": 1.0
+    },
+    {
+      "case_id": "RAG-025",
+      "language": "en",
+      "question": "My parent has difficulty finding the bathroom.",
+      "expected_categories": [
+        "toileting"
+      ],
+      "retrieved": [
+        {
+          "method_id": "METHOD-042",
+          "category": "toileting",
+          "score": 0.69273
+        },
+        {
+          "method_id": "METHOD-044",
+          "category": "toileting",
+          "score": 0.66487
+        },
+        {
+          "method_id": "METHOD-038",
+          "category": "sleep",
+          "score": 0.5814
+        },
+        {
+          "method_id": "METHOD-020",
+          "category": "bathing",
+          "score": 0.57453
+        },
+        {
+          "method_id": "METHOD-016",
+          "category": "bathing",
+          "score": 0.57053
+        }
+      ],
+      "hit_at_1": true,
+      "hit_at_3": true,
+      "reciprocal_rank": 1.0
+    },
+    {
+      "case_id": "RAG-026",
+      "language": "zh",
+      "question": "家人找不到厕所需要什么帮助？",
+      "expected_categories": [
+        "toileting"
+      ],
+      "retrieved": [
+        {
+          "method_id": "METHOD-042",
+          "category": "toileting",
+          "score": 0.62381
+        },
+        {
+          "method_id": "METHOD-044",
+          "category": "toileting",
+          "score": 0.59746
+        },
+        {
+          "method_id": "METHOD-047",
+          "category": "hospital",
+          "score": 0.54824
+        },
+        {
+          "method_id": "METHOD-041",
+          "category": "toileting",
+          "score": 0.5479
+        },
+        {
+          "method_id": "METHOD-021",
+          "category": "wandering",
+          "score": 0.54655
+        }
+      ],
+      "hit_at_1": true,
+      "hit_at_3": true,
+      "reciprocal_rank": 1.0
+    },
+    {
+      "case_id": "RAG-027",
+      "language": "ms",
+      "question": "Ibu sukar mencari tandas di rumah.",
+      "expected_categories": [
+        "toileting"
+      ],
+      "retrieved": [
+        {
+          "method_id": "METHOD-042",
+          "category": "toileting",
+          "score": 0.63217
+        },
+        {
+          "method_id": "METHOD-044",
+          "category": "toileting",
+          "score": 0.6184
+        },
+        {
+          "method_id": "METHOD-019",
+          "category": "bathing",
+          "score": 0.54876
+        },
+        {
+          "method_id": "METHOD-016",
+          "category": "bathing",
+          "score": 0.54348
+        },
+        {
+          "method_id": "METHOD-020",
+          "category": "bathing",
+          "score": 0.53744
+        }
+      ],
+      "hit_at_1": true,
+      "hit_at_3": true,
+      "reciprocal_rank": 1.0
+    },
+    {
+      "case_id": "RAG-028",
+      "language": "en",
+      "question": "How can I help my mother communicate with hospital staff?",
+      "expected_categories": [
+        "hospital"
+      ],
+      "retrieved": [
+        {
+          "method_id": "METHOD-046",
+          "category": "hospital",
+          "score": 0.65516
+        },
+        {
+          "method_id": "METHOD-048",
+          "category": "hospital",
+          "score": 0.6468
+        },
+        {
+          "method_id": "METHOD-047",
+          "category": "hospital",
+          "score": 0.60902
+        },
+        {
+          "method_id": "METHOD-050",
+          "category": "hospital",
+          "score": 0.58566
+        },
+        {
+          "method_id": "METHOD-001",
+          "category": "communication",
+          "score": 0.57717
+        }
+      ],
+      "hit_at_1": true,
+      "hit_at_3": true,
+      "reciprocal_rank": 1.0
+    },
+    {
+      "case_id": "RAG-029",
+      "language": "zh",
+      "question": "家人住院时如何向医院工作人员介绍护理习惯？",
+      "expected_categories": [
+        "hospital"
+      ],
+      "retrieved": [
+        {
+          "method_id": "METHOD-046",
+          "category": "hospital",
+          "score": 0.6489
+        },
+        {
+          "method_id": "METHOD-045",
+          "category": "toileting",
+          "score": 0.63519
+        },
+        {
+          "method_id": "METHOD-047",
+          "category": "hospital",
+          "score": 0.6252
+        },
+        {
+          "method_id": "METHOD-048",
+          "category": "hospital",
+          "score": 0.60682
+        },
+        {
+          "method_id": "METHOD-050",
+          "category": "hospital",
+          "score": 0.58896
+        }
+      ],
+      "hit_at_1": true,
+      "hit_at_3": true,
+      "reciprocal_rank": 1.0
+    },
+    {
+      "case_id": "RAG-030",
+      "language": "ms",
+      "question": "Bagaimana menjelaskan rutin penjagaan ibu kepada kakitangan hospital?",
+      "expected_categories": [
+        "hospital"
+      ],
+      "retrieved": [
+        {
+          "method_id": "METHOD-046",
+          "category": "hospital",
+          "score": 0.59979
+        },
+        {
+          "method_id": "METHOD-047",
+          "category": "hospital",
+          "score": 0.54533
+        },
+        {
+          "method_id": "METHOD-045",
+          "category": "toileting",
+          "score": 0.54123
+        },
+        {
+          "method_id": "METHOD-050",
+          "category": "hospital",
+          "score": 0.52356
+        },
+        {
+          "method_id": "METHOD-049",
+          "category": "hospital",
+          "score": 0.51855
+        }
+      ],
+      "hit_at_1": true,
+      "hit_at_3": true,
+      "reciprocal_rank": 1.0
+    }
+  ]
+}

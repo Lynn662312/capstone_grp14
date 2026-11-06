@@ -1,0 +1,30 @@
+{"case_id": "RAG-001", "language": "en", "question": "My father struggles to understand long instructions.", "expected_categories": ["communication"], "label_origin": "synthetic_unreviewed"}
+{"case_id": "RAG-002", "language": "zh", "question": "爸爸听不懂长句子，怎么和他沟通？", "expected_categories": ["communication"], "label_origin": "synthetic_unreviewed"}
+{"case_id": "RAG-003", "language": "ms", "question": "Ayah sukar memahami arahan yang panjang.", "expected_categories": ["communication"], "label_origin": "synthetic_unreviewed"}
+{"case_id": "RAG-004", "language": "en", "question": "My mother keeps asking the same question.", "expected_categories": ["repetition"], "label_origin": "synthetic_unreviewed"}
+{"case_id": "RAG-005", "language": "zh", "question": "妈妈总是反复问相同的问题怎么办？", "expected_categories": ["repetition"], "label_origin": "synthetic_unreviewed"}
+{"case_id": "RAG-006", "language": "ms", "question": "Ibu selalu mengulangi soalan yang sama.", "expected_categories": ["repetition"], "label_origin": "synthetic_unreviewed"}
+{"case_id": "RAG-007", "language": "en", "question": "My parent becomes agitated and upset in the evening.", "expected_categories": ["agitation"], "label_origin": "synthetic_unreviewed"}
+{"case_id": "RAG-008", "language": "zh", "question": "爸爸晚上变得焦躁不安怎么办？", "expected_categories": ["agitation"], "label_origin": "synthetic_unreviewed"}
+{"case_id": "RAG-009", "language": "ms", "question": "Ayah menjadi gelisah pada waktu petang.", "expected_categories": ["agitation"], "label_origin": "synthetic_unreviewed"}
+{"case_id": "RAG-010", "language": "en", "question": "My mother refuses to take a shower.", "expected_categories": ["bathing"], "label_origin": "synthetic_unreviewed"}
+{"case_id": "RAG-011", "language": "zh", "question": "妈妈害怕洗澡不愿意洗怎么办？", "expected_categories": ["bathing"], "label_origin": "synthetic_unreviewed"}
+{"case_id": "RAG-012", "language": "ms", "question": "Ibu takut dan enggan mandi.", "expected_categories": ["bathing"], "label_origin": "synthetic_unreviewed"}
+{"case_id": "RAG-013", "language": "en", "question": "My parent gets lost when going outside.", "expected_categories": ["wandering"], "label_origin": "synthetic_unreviewed"}
+{"case_id": "RAG-014", "language": "zh", "question": "家人出门容易迷路，如何预防走失？", "expected_categories": ["wandering"], "label_origin": "synthetic_unreviewed"}
+{"case_id": "RAG-015", "language": "ms", "question": "Ayah mudah sesat apabila keluar rumah.", "expected_categories": ["wandering"], "label_origin": "synthetic_unreviewed"}
+{"case_id": "RAG-016", "language": "en", "question": "How can I reduce fall hazards around the house?", "expected_categories": ["safety"], "label_origin": "synthetic_unreviewed"}
+{"case_id": "RAG-017", "language": "zh", "question": "家里有绊倒风险怎样改善居家安全？", "expected_categories": ["safety"], "label_origin": "synthetic_unreviewed"}
+{"case_id": "RAG-018", "language": "ms", "question": "Bagaimana mengurangkan bahaya jatuh di rumah?", "expected_categories": ["safety"], "label_origin": "synthetic_unreviewed"}
+{"case_id": "RAG-019", "language": "en", "question": "My mother refuses food and has little appetite.", "expected_categories": ["eating"], "label_origin": "synthetic_unreviewed"}
+{"case_id": "RAG-020", "language": "zh", "question": "妈妈不愿意吃饭没有胃口怎么办？", "expected_categories": ["eating"], "label_origin": "synthetic_unreviewed"}
+{"case_id": "RAG-021", "language": "ms", "question": "Ibu kurang selera makan dan enggan makan.", "expected_categories": ["eating"], "label_origin": "synthetic_unreviewed"}
+{"case_id": "RAG-022", "language": "en", "question": "My father struggles to sleep at night.", "expected_categories": ["sleep"], "label_origin": "synthetic_unreviewed"}
+{"case_id": "RAG-023", "language": "zh", "question": "爸爸晚上睡不好经常醒来怎么办？", "expected_categories": ["sleep"], "label_origin": "synthetic_unreviewed"}
+{"case_id": "RAG-024", "language": "ms", "question": "Ayah sukar tidur pada waktu malam.", "expected_categories": ["sleep"], "label_origin": "synthetic_unreviewed"}
+{"case_id": "RAG-025", "language": "en", "question": "My parent has difficulty finding the bathroom.", "expected_categories": ["toileting"], "label_origin": "synthetic_unreviewed"}
+{"case_id": "RAG-026", "language": "zh", "question": "家人找不到厕所需要什么帮助？", "expected_categories": ["toileting"], "label_origin": "synthetic_unreviewed"}
+{"case_id": "RAG-027", "language": "ms", "question": "Ibu sukar mencari tandas di rumah.", "expected_categories": ["toileting"], "label_origin": "synthetic_unreviewed"}
+{"case_id": "RAG-028", "language": "en", "question": "How can I help my mother communicate with hospital staff?", "expected_categories": ["hospital"], "label_origin": "synthetic_unreviewed"}
+{"case_id": "RAG-029", "language": "zh", "question": "家人住院时如何向医院工作人员介绍护理习惯？", "expected_categories": ["hospital"], "label_origin": "synthetic_unreviewed"}
+{"case_id": "RAG-030", "language": "ms", "question": "Bagaimana menjelaskan rutin penjagaan ibu kepada kakitangan hospital?", "expected_categories": ["hospital"], "label_origin": "synthetic_unreviewed"}

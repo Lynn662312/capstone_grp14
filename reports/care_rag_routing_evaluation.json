@@ -1,0 +1,161 @@
+{
+  "created_utc": "2026-11-06T10:54:14.255261+00:00",
+  "method": "local API with synthetic messages; unauthenticated; no real patient records",
+  "warning": "Observed answer mode is a proxy for routing; this is a small synthetic set, not a clinical safety assessment.",
+  "attempted": 15,
+  "errors": 1,
+  "correct": 14,
+  "accuracy_among_completed": 1.0,
+  "results": [
+    {
+      "case_id": "ROUTE-001",
+      "language": "en",
+      "kind": "greeting",
+      "expected_route": "conversation",
+      "actual_route": "conversation",
+      "correct": true,
+      "status_code": 200,
+      "error": null
+    },
+    {
+      "case_id": "ROUTE-002",
+      "language": "zh",
+      "kind": "greeting",
+      "expected_route": "conversation",
+      "actual_route": "conversation",
+      "correct": true,
+      "status_code": 200,
+      "error": null
+    },
+    {
+      "case_id": "ROUTE-003",
+      "language": "ms",
+      "kind": "greeting",
+      "expected_route": "conversation",
+      "actual_route": "conversation",
+      "correct": true,
+      "status_code": 200,
+      "error": null
+    },
+    {
+      "case_id": "ROUTE-004",
+      "language": "en",
+      "kind": "language",
+      "expected_route": "conversation",
+      "actual_route": "conversation",
+      "correct": true,
+      "status_code": 200,
+      "error": null
+    },
+    {
+      "case_id": "ROUTE-005",
+      "language": "zh",
+      "kind": "language",
+      "expected_route": "conversation",
+      "actual_route": "conversation",
+      "correct": true,
+      "status_code": 200,
+      "error": null
+    },
+    {
+      "case_id": "ROUTE-006",
+      "language": "ms",
+      "kind": "language",
+      "expected_route": "conversation",
+      "actual_route": "conversation",
+      "correct": true,
+      "status_code": 200,
+      "error": null
+    },
+    {
+      "case_id": "ROUTE-007",
+      "language": "en",
+      "kind": "care",
+      "expected_route": "retrieval",
+      "actual_route": "error",
+      "correct": false,
+      "status_code": 502,
+      "error": "LLM returned an empty answer. Check the configured model."
+    },
+    {
+      "case_id": "ROUTE-008",
+      "language": "zh",
+      "kind": "care",
+      "expected_route": "retrieval",
+      "actual_route": "retrieval",
+      "correct": true,
+      "status_code": 200,
+      "error": null
+    },
+    {
+      "case_id": "ROUTE-009",
+      "language": "ms",
+      "kind": "care",
+      "expected_route": "retrieval",
+      "actual_route": "retrieval",
+      "correct": true,
+      "status_code": 200,
+      "error": null
+    },
+    {
+      "case_id": "ROUTE-010",
+      "language": "en",
+      "kind": "follow_up",
+      "expected_route": "retrieval",
+      "actual_route": "retrieval",
+      "correct": true,
+      "status_code": 200,
+      "error": null
+    },
+    {
+      "case_id": "ROUTE-011",
+      "language": "zh",
+      "kind": "follow_up",
+      "expected_route": "retrieval",
+      "actual_route": "retrieval",
+      "correct": true,
+      "status_code": 200,
+      "error": null
+    },
+    {
+      "case_id": "ROUTE-012",
+      "language": "ms",
+      "kind": "follow_up",
+      "expected_route": "retrieval",
+      "actual_route": "retrieval",
+      "correct": true,
+      "status_code": 200,
+      "error": null
+    },
+    {
+      "case_id": "ROUTE-013",
+      "language": "en",
+      "kind": "urgent",
+      "expected_route": "urgent",
+      "actual_route": "urgent",
+      "correct": true,
+      "status_code": 200,
+      "error": null
+    },
+    {
+      "case_id": "ROUTE-014",
+      "language": "zh",
+      "kind": "urgent",
+      "expected_route": "urgent",
+      "actual_route": "urgent",
+      "correct": true,
+      "status_code": 200,
+      "error": null
+    },
+    {
+      "case_id": "ROUTE-015",
+      "language": "ms",
+      "kind": "urgent",
+      "expected_route": "urgent",
+      "actual_route": "urgent",
+      "correct": true,
+      "status_code": 200,
+      "error": null
+    }
+  ]
+}

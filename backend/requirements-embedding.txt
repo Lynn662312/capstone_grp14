@@ -1,0 +1,3 @@
+# Local embedding dependencies (install torch CPU separately; see EMBEDDING.md)
+sentence-transformers>=3.3,<6
+numpy>=1.26,<3

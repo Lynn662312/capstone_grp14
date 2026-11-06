@@ -1,0 +1,22 @@
+.venv/
+__pycache__/
+.pytest_cache/
+*.py[cod]
+.env
+.env.*
+!.env.example
+demo.db
+*.sqlite3
+*.sqlite
+*.dump
+*.backup
+*.log
+backups/
+.idea/
+.vscode/
+
+# Local model downloads, credentials and generated runtime files
+.huggingface/
+*.db
+
+.model_cache/

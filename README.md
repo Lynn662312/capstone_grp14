@@ -1,146 +1,110 @@
 # CareBridge — Dementia Care Digital Support & Resource Navigation Platform
 
-**可运行的 Capstone Project MVP。** 采用 React + TypeScript（本地编译的 React 前端）、Python FastAPI，以及 SQLAlchemy 数据访问。默认使用 SQLite 以便零数据库配置演示；通过环境变量可连接 PostgreSQL。只加入一个轻量的知识库问答 RAG 模块。
+CareBridge 是一个为失智症患者家属设计的 Capstone 项目原型。它结合护理记录、护理教程、服务机构目录和 AI 护理助手，帮助家属查找照护信息、整理日常观察及准备就医问题。前端使用 React + TypeScript，后端使用 Python FastAPI 和 SQLAlchemy，支持 SQLite 与 PostgreSQL。
 
-> **安全声明**：这是学术演示，不是临床系统。所有默认服务机构都是**虚构样例**，所有默认知识文章是**未经专家审核的教学示例**。不要输入真实患者隐私或将系统直接上线用于医疗指导。
+> 本项目仅用于教学和演示，并非临床系统。患者、护理记录及机构均为模拟数据，教程尚未经过临床专家审核；请勿输入真实患者隐私，也不要将其作为诊断或治疗依据。
 
-## 功能清单
+## AI 护理助手 Agent
 
-| 功能 | MVP 状态 |
+登录后，家属可以在“知识助手”直接提问。配置外部语言模型后，助手会结合当前问题、最近的对话和可用的长期摘要，选择直接回答、查询知识库、检索护理方法或使用护理工具。明确要求切换中文、英文或马来语时，助手会结合上下文处理，而不是把短句当作一个独立护理问题。
+
+```mermaid
+flowchart LR
+    U[家属提问] --> A[语言模型判断意图和所需工具]
+    H[近期对话和长期摘要] --> A
+    A -->|直接回答或翻译| R[生成回答]
+    A -->|教程编号、标题或主题| K[查询知识库数据库]
+    A -->|护理建议| V[检索护理教程和来源]
+    A -->|护理记录、机构或任务| T[执行授权范围内的护理工具]
+    K --> R
+    V --> R
+    T --> O[展示工具结果或待确认草稿]
+    R --> U
+    O --> U
+```
+
+| 能力 | 当前实现 |
 |---|---|
-| Login / Register / Role（caregiver 和 admin） | ✅ 已实现，token 身份验证 |
-| Resource Directory & Search | ✅ 关键词搜索、地区、类型、护理阶段筛选、详情 |
-| Needs-to-Service Navigation | ✅ 根据已知护理阶段和需求类型匹配资源与文章；不作诊断 |
-| Knowledge Base & RAG | ✅ 离线词汇检索 + 引用原文；提供 LLM API Key 时启用生成式 RAG |
-| Care Circles | ✅ 创建团队、通过已注册邮箱添加成员、成员访问控制 |
-| Shared Tasks | ✅ 新建任务、设置日期、完成状态切换 |
-| Daily Care Logs | ✅ 新建和查看每日照护记录，含饮食、行为、可选生命体征等字段 |
-| Admin Console | ✅ 新增机构资料、资料验证标记、新增知识文档 |
-| Responsive UI | ✅ 桌面、平板、手机布局 |
-| PostgreSQL | ✅ 可配置；默认 SQLite 方便本地启动 |
+| 上下文和语言 | 使用最近最多六条对话及可用的长期摘要；支持中文、英文、马来语交互。长期摘要保存在当前数据库中。 |
+| 患者和护理记录 | 登录后检查护理圈成员权限；账号关联唯一护理圈时自动关联资料。多个护理对象无法确定时会要求澄清，避免混用。 |
+| 教程与知识库 | 按教程标题、编号或主题查询知识库，也可对一般护理问题使用教程检索；回答展示可用来源。 |
+| 机构与护理工具 | 支持筛选演示机构、提取需求关键词、查看近期记录、整理记录摘要、对比两个时段的记录提及数、准备预约问题。 |
+| 自然语言记录与任务 | 可将家属描述整理为护理记录草稿，也可生成护理任务草稿；需要家属核对并确认后才保存。 |
+| 收藏与反馈 | 可收藏教程或机构，并标记“有帮助”或“不合适”。 |
+| 追问与清空 | 信息不足时最多追问三次，仍不足则说明无法可靠回答；可以清空当前浏览器的对话，长期摘要和护理记录保留。 |
 
-## 本机运行（Mac / Windows / Linux）
+模型通过后端提供的受限工具访问数据，而不是获得任意数据库操作权限。当前每轮最多自动执行一个工具，并非无限循环规划的自主 Agent；工具结果、摘要和推荐都可能有遗漏或错误。一般护理记录默认在本地处理；明确要求翻译指定日期的记录时，所选记录的显示字段会发送给配置的外部模型。用户输入、近期聊天、摘要及检索到的教程片段也可能发送给模型服务商。详情见 [AGENT_GUIDE.md](AGENT_GUIDE.md)。
 
-需要 Python 3.11+。**前端已预编译并内置 React 运行时，无需 Node 或 npm**。
+## 其他功能
+
+- 登录、注册和演示角色；护理圈成员协作与权限检查。
+- 护理日志的查看和编辑、护理任务管理。
+- 护理资源搜索、筛选、护理阶段导航和管理员资源管理。
+- 界面支持 English、Bahasa Melayu 和中文；教程和记录原文不自动全部翻译。
+- 日志、指标和链路追踪演示；说明见 [OBSERVABILITY.md](OBSERVABILITY.md)。
+
+## 快速开始
+
+需要 Python 3.11+。前端已编译并附带 React 运行时，运行网站无需安装 Node.js。
 
 ```bash
-# 1. 解压并进入项目根目录
-cd dementia-care-platform
+# 克隆仓库并进入目录
+git clone https://github.com/Lynn662312/capstone_grp14.git
+cd capstone_grp14
 
-# 2. 创建虚拟环境
+# 创建虚拟环境
 python -m venv .venv
 
-# 3. 激活环境
-# Windows PowerShell:
+# Windows PowerShell
 .venv\Scripts\Activate.ps1
-# macOS / Linux:
-source .venv/bin/activate
+# macOS / Linux 则使用：source .venv/bin/activate
 
-# 4. 安装依赖
 python -m pip install -r backend/requirements.txt
-
-# 5. 启动 API 和网站（同一个端口）
 python -m uvicorn backend.app:app --reload --host 127.0.0.1 --port 8000
 ```
 
-打开 **http://127.0.0.1:8000**。第一次启动会自动初始化 demo.db，创建样例账户、资源、护理知识和一个演示 Care Circle。
+打开 http://127.0.0.1:8000，API 文档位于 http://127.0.0.1:8000/docs。默认使用本地 SQLite，并创建演示账号和基础数据；PostgreSQL 默认不自动创建演示账号，具体配置和导入见 [POSTGRESQL.md](POSTGRESQL.md)。
 
-**演示账号（仅限本机！）**：
+基础演示账号：`caregiver@demo.local` / `Demo12345!`。三位可登录的虚构患者家属及其护理历史，请按 [FAMILY_DEMO.md](FAMILY_DEMO.md) 导入并使用；这些公开密码仅供本机演示。
 
-- Caregiver: `caregiver@demo.local` / `Demo12345!`
-- Admin: `admin@demo.local` / `Demo12345!`
+## 配置 DeepSeek 与语义检索
 
-点击登录弹窗中的 **Caregiver demo** 或 **Admin demo** 也可以一键体验。
+将 `.env.example` 复制为项目根目录下的 `.env`，自行填写可用的模型名称和密钥；真实密钥不要提交 Git：
 
-API 文档：http://127.0.0.1:8000/docs
-
-## 配置 PostgreSQL
-
-1. 建立 PostgreSQL 数据库 `dementia_care`，创建单独的数据库账号。
-2. 设置系统环境变量 `DATABASE_URL`（参见 `.env.example`），例如：
-
-```bash
-export DATABASE_URL='postgresql+psycopg://dementia_user:strong_password@localhost:5432/dementia_care'
-export SESSION_SECRET='replace-with-a-random-secret-of-at-least-32-characters'
-python -m uvicorn backend.app:app --reload
+```dotenv
+LLM_BASE_URL=https://api.deepseek.com
+LLM_MODEL=你的可用模型名称
+LLM_API_KEY=你的密钥
 ```
 
-SQLAlchemy 会在启动时创建需要的表。**PostgreSQL 环境默认不创建样例账号或数据**，本地演示确有需要时才显式设置 `DEMO_SEED=true`。本 MVP 的数据库使用 SQLAlchemy ORM 和 PostgreSQL 标准列；**尚未实现 pgvector 的语义向量检索**。后续可增加独立 DocumentChunk 实体、分块与嵌入向量索引。
+重启后端使配置生效。未配置外部模型时，部分离线检索功能仍可使用，但不能进行模型驱动的多轮决策和生成式回答。
 
-## RAG 功能的真实边界
+语义检索需要 PostgreSQL、pgvector、本地 BGE-M3 模型、额外依赖，以及将仓库中的向量导入本机数据库。完成 [EMBEDDING.md](EMBEDDING.md) 的步骤后，在 `.env` 中启用 `EMBEDDING_SEARCH=true`。模型权重不在仓库内，首次使用需要下载；仓库中的向量不会自动写入每个人的数据库。
 
-默认（无需付费）：`User question → lightweight keyword retrieval → cited document excerpts`，接口返回 `mode: retrieval_only`。它能演示检索和引用，但**没有调用 LLM，也不应称为完整生成式 RAG**。
+## 模拟数据与评测
 
-若设置 `LLM_API_KEY`，则启用 `Question → Retrieve top 3 docs → External LLM API → Answer + sources`；这是一个**简单生成式 RAG**，没有 Agent、多模型训练或复杂工作流。默认使用兼容 OpenAI `/chat/completions` 的接口。
+| 位置 | 内容 |
+|---|---|
+| [data/mock](data/mock) | 500 条护理情境、50 位虚构患者及来源。500 条情境由 50 种基础护理方法延伸而来，并非 500 种独立方法或 500 篇论文。 |
+| [data/evaluation](data/evaluation) | 50 个虚构患者档案、150 条模拟历史观察、150 个三语护理问题，以及检索和路由测试案例。 |
+| [data/embeddings](data/embeddings) | 50 条 BGE-M3 教程方法向量，可按说明导入本机 PostgreSQL。 |
+| [reports](reports) | 示例检索与回答评测结果；评测集为合成数据，指标不代表临床准确性。 |
 
-```bash
-export LLM_API_KEY='your-api-key'
-export LLM_BASE_URL='https://api.openai.com/v1'
-export LLM_MODEL='gpt-4o-mini'
-```
+模拟文件不会全部自动导入网站数据库；具体导入及运行方式见 [GIT_SHARE.md](GIT_SHARE.md)、[FAMILY_DEMO.md](FAMILY_DEMO.md) 和 [EMBEDDING.md](EMBEDDING.md)。论文原文通过来源链接阅读，仓库不包含所有论文全文。
 
-不要在前端或 Git 仓库中填写 API Key；必须由后端环境变量读取。预设语料只是教学示例，不是可直接用于医疗指导的可信知识库。公开部署前需要用已授权、已核验内容替换，增加审核流程、来源追踪与定期更新机制。
-
-## 修改界面
-
-前端源码：`frontend/src/app.tsx`（React + TypeScript）和 `frontend/src/styles.css`。
-
-项目为兼容无需联网的教学环境，使用随附的 React 16 UMD 运行时，通过 TypeScript 全局命令编译成 `frontend/app.js`。如需更改 TSX，请在已安装 TypeScript 编译器的环境执行：
-
-```bash
-tsc frontend/src/app.tsx --target ES2019 --module none --jsx react --jsxFactory h --lib es2020,dom --strict --skipLibCheck --outDir frontend
-```
-
-运行时依赖已随包提供，不需要 CDN。若你们小组后续希望标准化多人开发，建议迁移到 React 18/19 + Vite + TypeScript，并使用 npm 包管理。
-
-## 自动化测试
-
-在项目根目录：
+## 开发与测试
 
 ```bash
 python -m pip install pytest
 python -m pytest -q backend/tests
 ```
 
-## 限制与需要补齐的内容
+前端源码在 `frontend/src/app.tsx` 和 `frontend/src/styles.css`；修改 TSX 后可按项目现有方式编译：
 
-- 临床资料、真实机构信息和服务验证流程尚未得到行业专家批准；当前所有数据都是演示数据。
-- 尚未实现文件导入、OCR、向量化分块、pgvector、动态权限管理、审计日志、密码找回、邮件邀请、多语言等高级功能。
-- 认证与细粒度授权只达到 **demo** 水平，生产上线前必须添加 HTTPS、安全密钥、限流、CSRF/XSS 审计、安全部署、备份、资料加密、数据保留删除与 PDPA 隐私合规。
-- 原 Proposal 未正式包含 RAG；如用于最终报告，应更新 Objectives、Scope 和测试计划，并明确非临床边界。
-
-## 项目目录
-
-```
-dementia-care-platform/
-├── backend/
-│   ├── app.py                  # FastAPI, models, authentication, endpoints, seed
-│   ├── requirements.txt
-│   └── tests/test_api.py
-├── frontend/
-│   ├── index.html              # HTML shell
-│   ├── app.js                  # Built TSX (browser executable)
-│   ├── src/app.tsx             # React + TypeScript source
-│   ├── src/styles.css          # Responsive UI
-│   └── vendor/                 # Bundled React UMD (MIT licensed)
-├── .env.example
-└── README.md
+```bash
+tsc frontend/src/app.tsx --target ES2019 --module none --jsx react --jsxFactory h --lib es2020,dom --strict --skipLibCheck --outDir frontend
 ```
 
-## 界面语言
+核心目录：`backend/` 为 API、数据库与 Agent 工具；`frontend/` 为界面；`data/` 为模拟数据和向量；`scripts/` 为数据导入和评测脚本；`reports/` 为示例评测报告。
 
-网站顶部可切换 English、Bahasa Melayu、中文；选择保存在当前浏览器中，刷新后保留。`frontend/i18n.js` 保存界面词条；更改 `frontend/src/app.tsx` 后按上文 TypeScript 命令重新编译。选项显示会翻译，但提交至 API 的阶段和服务类型仍使用原始值。
-
-资源和知识库内容、用户输入、外部模型回答并不会自动翻译。当前演示知识资料主要为英文，离线检索以英文关键词为主；中文或马来语的自由提问可能无法匹配资料，请使用英文关键词或页面上的快捷问题。上线前需准备经过审核的多语资料和完善的多语检索。
-
-## 虚构病例与研究教程
-
-`backend/mock_data.py` 提供三个虚构病例和三篇基于研究论文的英文教程摘要。演示数据启用时，启动后会按来源链接添加尚不存在的教程，不覆盖已有资料。知识助手可选择虚构病例：系统根据问题、护理阶段和病例需求进行简单关键词排序，再返回教程摘录和原文链接。无模型密钥时是检索式回答；不是生成式 RAG。病例文本不发送给外部 LLM，但设置 LLM_API_KEY 后用户的问题及检索到的教程会发送给配置的外部服务。摘要未经过临床审核，原文通过论文页面阅读。当前病例为公开演示资料，不包含真实患者，也没有接入真实患者资料的权限或同意流程。
-
-## 扩展模拟数据集
-
-提供 20 个虚构病例、3 篇研究摘要以及 150 个学习单元。学习单元由 50 个主题各延伸出家庭讨论与专业咨询练习，并非 150 篇独立论文；它们对应三篇开放阅读的研究论文。练习用于教学讨论，不表示论文验证了每个具体做法。病例、摘要和练习均未经过临床审核。
-
-BGE-M3 向量生成、pgvector 导入与本地检索见 `EMBEDDING.md`。可共享的去重教程向量文件位于 `data/embeddings/bge_m3_methods.jsonl`。请勿提交 `.env`、模型缓存或真实患者资料。
-
-系统日志、指标、链路追踪和检索测试说明参见 `OBSERVABILITY.md`。
+当前认证、授权、隐私保护和临床审核仅达到演示水平。用于真实患者前，仍需完善安全部署、审计、加密、资料删除与更正、知情同意、服务信息核验及专业审核。

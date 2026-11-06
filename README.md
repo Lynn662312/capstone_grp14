@@ -71,7 +71,7 @@ SQLAlchemy 会在启动时创建需要的表。**PostgreSQL 环境默认不创�
 
 默认（无需付费）：`User question → lightweight keyword retrieval → cited document excerpts`，接口返回 `mode: retrieval_only`。它能演示检索和引用，但**没有调用 LLM，也不应称为完整生成式 RAG**。
 
-若设置 `LLM_API_KEY`，则启用 `Question → Retrieve top 3 docs → External LLM API → Answer + sources`；这是一个**简单生成式 RAG**，没有 Agent、多模型训练或复杂工作流。默认使用兼容 OpenAI `/chat/completions` 的接口。
+若设置 `LLM_API_KEY`，则启用 `Question → Retrieve top 3 docs → External LLM API → Answer + sources`；这是一个**简单生成式 RAG**，有简单 Agent例如查询患者信息, 没有多模型训练或复杂工作流。默认使用兼容 OpenAI `/chat/completions` 的接口。
 
 ```bash
 export LLM_API_KEY='your-api-key'

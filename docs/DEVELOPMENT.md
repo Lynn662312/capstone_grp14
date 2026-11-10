@@ -7,6 +7,11 @@ the actual API entry point is `backend/app.py`.
 Work on a feature branch. Keep `.env` local, use fictional test data and keep
 API changes explicit and reviewable.
 
+Use the current code/project as the baseline when adapting supplied documents.
+Record unimplemented features in [ROADMAP.md](ROADMAP.md) and implement them
+incrementally. A planned feature is not a current failure or a reason to
+change working interfaces to match an older draft.
+
 ## Run and test
 
 From the repository root with a Python 3.11+ virtual environment active:

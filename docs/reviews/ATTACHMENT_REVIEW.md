@@ -6,11 +6,15 @@ and password recovery changes.
 
 ## Result
 
-The uploads are useful planning references, but cannot be presented unchanged
-as the current implementation contract. They include breaking API differences
-and unimplemented features. Original non-role documents are preserved under
-`reference/planning`; active documents describe the code separately. Their
-instructions are not treated as commands to change or freeze the application.
+Adopted decision, 11 November 2026: the current project and code take precedence
+where the uploaded documents differ. Active API, architecture and development
+documents follow that baseline. Unimplemented feature proposals are future
+development items, not unresolved specification conflicts or current defects.
+They are tracked separately in the [roadmap](../ROADMAP.md).
+
+Original non-role documents remain unchanged under `reference/planning` for
+provenance. Their old route/schema choices and role-approval instructions do
+not override this decision or freeze ongoing development.
 
 | Source | Finding and handling |
 | --- | --- |
@@ -22,7 +26,11 @@ instructions are not treated as commands to change or freeze the application.
 | `Role_Selection_and_Kickoff.md` | Role meeting/approval sheet superseded by full-stack development; omitted. |
 | `Team_Roles_and_Responsibilities.md` | Five-person ownership allocation outside the requested workflow; omitted. |
 
-## Material differences
+## Review findings and adopted treatment
+
+Existing implementation choices in the right column are accepted for the
+current application. Rows describing unimplemented features are planned work;
+they do not require implementation as part of this documentation update.
 
 | Planning draft | Current implementation |
 | --- | --- |
@@ -50,6 +58,7 @@ instructions are not treated as commands to change or freeze the application.
   gain independent collapse/expand controls.
 - Google/email configuration is listed in `.env.example` without secrets.
 
-Moving to `/api/v1`, replacing response envelopes, adding pagination or
-implementing the missing workflows requires separate feature/migration work.
-No schedule or completion status is inferred from unchecked source documents.
+The adopted API remains `/api`; changing it to `/api/v1` or replacing response
+envelopes is not a migration requirement inherited from the old draft.
+Enhancements are designed against the current project when implemented. No
+schedule or completion status is inferred from unchecked source documents.

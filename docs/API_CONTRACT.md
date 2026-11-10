@@ -4,6 +4,10 @@ This describes the implemented full-stack demo. The uploaded `/api/v1` draft
 is preserved as a [planning reference](reference/planning/API_CONTRACT_DRAFT.md),
 not an implemented compatibility layer. See the [review](reviews/ATTACHMENT_REVIEW.md).
 
+The current implementation is the adopted contract. Unimplemented features
+belong in the [roadmap](ROADMAP.md), not the current route inventory. They can
+be added incrementally as development continues.
+
 ## Conventions
 
 - Base path: `/api`; JSON field names use snake_case.
@@ -92,5 +96,6 @@ members, tasks and logs. Tasks currently use `done` and `due_date`.
 
 Standalone profile CRUD, safety-checklist endpoints, scheduled reminders,
 professional verification, the draft’s full content-publishing workflow and
-its pagination/error envelopes are not implemented. Importing a document
-does not add these routes.
+its pagination/error envelopes are not implemented. These proposals do not
+invalidate the current contract. Future additions use the adopted project
+conventions and update this contract when implemented.

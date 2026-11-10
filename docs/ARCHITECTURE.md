@@ -3,6 +3,11 @@
 CareBridge is a single full-stack academic demo. The standard workflow does
 not require separate frontend, AI or authentication services.
 
+This layout is the adopted architecture. Uploaded directory/module proposals
+are adapted to the existing project as features are developed; they do not
+require a restructuring of working code. Planned enhancements are listed in
+the [roadmap](ROADMAP.md).
+
 ```mermaid
 flowchart LR
   Browser[React / TypeScript browser UI] --> API[FastAPI application]

@@ -24,7 +24,7 @@ import httpx
 from backend.mock_data import PROFILES, TUTORIALS
 import jwt
 from dotenv import load_dotenv
-from fastapi import Depends, FastAPI, HTTPException, Query
+from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse
 from fastapi.responses import Response
 from fastapi.staticfiles import StaticFiles
@@ -37,6 +37,8 @@ from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from backend.observability import tracer, operation, requests, request_duration, metrics_payload, log
 from opentelemetry import trace
 from backend.social_auth import AccountExistsError, UnverifiedEmailError, install_social_auth
+from backend.social_auth import public_origin, session_secret_ready
+from backend.password_reset import email_delivery_ready, send_password_reset_email
 import json
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -77,6 +79,27 @@ class SocialLoginHandoff(Base):
     __tablename__ = 'social_login_handoffs'
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey('users.id'))
+    expires_at: Mapped[int] = mapped_column(Integer, index=True)
+
+
+class AccountSecurity(Base):
+    __tablename__ = 'account_security'
+    user_id: Mapped[int] = mapped_column(ForeignKey('users.id'), primary_key=True)
+    session_version: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class PasswordResetToken(Base):
+    __tablename__ = 'password_reset_tokens'
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey('users.id'), index=True)
+    password_snapshot: Mapped[str] = mapped_column(String(300))
+    expires_at: Mapped[int] = mapped_column(Integer, index=True)
+
+
+class PasswordResetRateLimit(Base):
+    __tablename__ = 'password_reset_rate_limits'
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
     expires_at: Mapped[int] = mapped_column(Integer, index=True)
 
 class Resource(Base):
@@ -229,6 +252,23 @@ class AuthInput(BaseModel):
 
 class Registration(AuthInput):
     name: str = Field(min_length=2, max_length=100)
+
+
+class ForgotPasswordInput(BaseModel):
+    email: str = Field(min_length=3, max_length=200)
+
+    @field_validator('email')
+    @classmethod
+    def valid_email(cls, value):
+        value = value.strip().lower()
+        if not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+', value):
+            raise ValueError('Invalid email address')
+        return value
+
+
+class ResetPasswordInput(BaseModel):
+    token: str = Field(pattern=r'^[A-Za-z0-9_-]{43}$')
+    password: str = Field(min_length=8, max_length=128)
 
 class ResourceIn(BaseModel):
     name: str = Field(min_length=2, max_length=150)
@@ -388,12 +428,15 @@ def pass_ok(password: str, saved: str) -> bool:
 
 
 def token_for(user: User):
-    return jwt.encode({'sub': str(user.id), 'exp': datetime.now(timezone.utc) + timedelta(days=7)}, SESSION_SECRET, algorithm='HS256')
+    with SessionLocal() as db:
+        security_state = db.get(AccountSecurity, user.id)
+        version = security_state.session_version if security_state else 0
+    return jwt.encode({'sub': str(user.id), 'ver': version, 'exp': datetime.now(timezone.utc) + timedelta(days=7)}, SESSION_SECRET, algorithm='HS256')
 
 
 def create_social_handoff(provider: str, claims: dict) -> str:
     subject = str(claims['sub'])
-    if provider not in ('google', 'apple') or not subject or len(subject) > 255:
+    if provider != 'google' or not subject or len(subject) > 255:
         raise ValueError('Invalid social identity')
     with SessionLocal() as db:
         identity = db.scalar(select(SocialIdentity).where(SocialIdentity.provider == provider, SocialIdentity.subject == subject))
@@ -447,12 +490,16 @@ def current_user(credentials: HTTPAuthorizationCredentials | None = Depends(secu
     if not credentials:
         raise HTTPException(401, 'Please sign in first')
     try:
-        uid = int(jwt.decode(credentials.credentials, SESSION_SECRET, algorithms=['HS256'])['sub'])
+        claims = jwt.decode(credentials.credentials, SESSION_SECRET, algorithms=['HS256'])
+        uid = int(claims['sub'])
     except (jwt.PyJWTError, ValueError, KeyError):
         raise HTTPException(401, 'Invalid or expired session')
     user = db.get(User, uid)
     if not user:
         raise HTTPException(401, 'User no longer exists')
+    security_state = db.get(AccountSecurity, uid)
+    if claims.get('ver', 0) != (security_state.session_version if security_state else 0):
+        raise HTTPException(401, 'Session has expired. Please sign in again.')
     return user
 
 
@@ -534,6 +581,85 @@ def login(data: AuthInput, db: Session = Depends(db_session)):
 @app.get('/api/auth/me')
 def me(user: User = Depends(current_user)):
     return user_out(user)
+
+
+def check_reset_rate_limit(db: Session, email: str, client_ip: str):
+    now = int(time.time())
+    window = now // 900
+    db.execute(delete(PasswordResetRateLimit).where(PasswordResetRateLimit.expires_at < now))
+    limited = False
+    try:
+        for label, value, maximum in (('email', email, 3), ('ip', client_ip, 10)):
+            key = hmac.new(SESSION_SECRET.encode(), f'{label}:{value}:{window}'.encode(), hashlib.sha256).hexdigest()
+            count = db.execute(update(PasswordResetRateLimit).where(PasswordResetRateLimit.id == key)
+                               .values(attempts=PasswordResetRateLimit.attempts + 1)
+                               .returning(PasswordResetRateLimit.attempts)).scalar_one_or_none()
+            if count is None:
+                db.add(PasswordResetRateLimit(id=key, attempts=1, expires_at=(window + 1) * 900))
+                db.flush()
+                count = 1
+            limited = limited or count > maximum
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        limited = True
+    if limited:
+        raise HTTPException(429, 'Too many reset requests. Please try again later.', headers={'Retry-After': '900'})
+
+
+def deliver_password_reset(email: str, link: str, token_id: str):
+    try:
+        send_password_reset_email(email, link)
+    except Exception as exc:
+        # Never log addresses, reset URLs, API responses or credentials.
+        log.warning(json.dumps({'event': 'password_reset_delivery_failed', 'error_type': type(exc).__name__}))
+        with SessionLocal() as db:
+            db.execute(delete(PasswordResetToken).where(PasswordResetToken.id == token_id))
+            db.commit()
+
+
+@app.post('/api/auth/forgot-password')
+def forgot_password(data: ForgotPasswordInput, request: Request, tasks: BackgroundTasks, db: Session = Depends(db_session)):
+    if not email_delivery_ready() or not session_secret_ready(SESSION_SECRET):
+        raise HTTPException(503, 'Password reset email is currently unavailable. Please try again later.')
+    # Use the server's client address, not a caller-supplied forwarding header.
+    check_reset_rate_limit(db, data.email, request.client.host if request.client else 'unknown')
+    user = db.scalar(select(User).where(User.email == data.email))
+    if user and not user.password_hash.startswith('!'):
+        token = secrets.token_urlsafe(32)
+        token_id = hashlib.sha256(token.encode()).hexdigest()
+        db.execute(delete(PasswordResetToken).where(PasswordResetToken.expires_at < int(time.time())))
+        db.add(PasswordResetToken(id=token_id, user_id=user.id, password_snapshot=user.password_hash,
+                                  expires_at=int(time.time()) + 900))
+        db.commit()
+        # URL fragments are not sent to HTTP servers or in referrer headers.
+        link = public_origin() + '/#reset-password=' + token
+        tasks.add_task(deliver_password_reset, data.email, link, token_id)
+    return {'message': 'If an email/password account exists for this address, you will receive a password reset link.'}
+
+
+@app.post('/api/auth/reset-password')
+def reset_password(data: ResetPasswordInput, db: Session = Depends(db_session)):
+    row = db.execute(delete(PasswordResetToken).where(
+        PasswordResetToken.id == hashlib.sha256(data.token.encode()).hexdigest(),
+        PasswordResetToken.expires_at > int(time.time())
+    ).returning(PasswordResetToken.user_id, PasswordResetToken.password_snapshot)).first()
+    if not row:
+        raise HTTPException(400, 'This reset link is invalid or has expired. Request a new link.')
+    changed = db.execute(update(User).where(User.id == row.user_id, User.password_hash == row.password_snapshot)
+                         .values(password_hash=pass_hash(data.password))).rowcount
+    if changed != 1:
+        db.commit()
+        raise HTTPException(400, 'This reset link is invalid or has expired. Request a new link.')
+    state = db.get(AccountSecurity, row.user_id)
+    if state:
+        state.session_version += 1
+    else:
+        db.add(AccountSecurity(user_id=row.user_id, session_version=1))
+    db.execute(delete(PasswordResetToken).where(PasswordResetToken.user_id == row.user_id))
+    db.execute(delete(SocialLoginHandoff).where(SocialLoginHandoff.user_id == row.user_id))
+    db.commit()
+    return {'message': 'Your password has been reset. Please sign in with your new password.'}
 
 
 @app.get('/api/resources')

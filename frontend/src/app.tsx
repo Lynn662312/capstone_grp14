@@ -19,7 +19,7 @@ type View = 'agent' | 'overview' | 'resources' | 'navigator' | 'knowledge' | 'ci
 type Role = 'caregiver' | 'admin';
 interface User { id: number; name: string; email: string; role: Role }
 interface AuthSession { user: User; token: string }
-interface AuthProviders { google: {enabled: boolean}; apple: {enabled: boolean} }
+interface AuthProviders { google: {enabled: boolean} }
 interface Resource { id: number; name: string; type: string; city: string; address: string; description: string; phone: string; stage: string; verified: boolean; demo: boolean; source: string }
 interface Guide { id: number; title: string; topic: string; stage: string; body: string; source: string; reviewed: boolean; demo: boolean }
 interface CareTask { id: number; title: string; due_date: string; assigned_to: number | null; done: boolean }
@@ -52,8 +52,8 @@ const TOOL_FIELDS:Record<string,Record<string,string>>={
 interface State {
   profiles: DemoProfile[]; profileId: string; tutorialCircleId: number | null; useLlm: boolean; conversationMode: 'auto' | 'chat' | 'tutorial'; view: View; user: User | null; resources: Resource[]; knowledge: Guide[]; circles: Circle[];
   activeCircleId: number | null; options: { cities: string[]; types: string[] }; busy: boolean;
-  loginOpen: boolean; authMode: 'login' | 'register'; authName: string; authEmail: string; authPassword: string;
-  authProviders: AuthProviders; authError: string; showPassword: boolean;
+  loginOpen: boolean; authMode: 'login' | 'register' | 'forgot' | 'reset'; authName: string; authEmail: string; authPassword: string;
+  authProviders: AuthProviders; authError: string; authInfo: string; showPassword: boolean; resetToken: string; confirmPassword: string;
   sidebarCollapsed: boolean; sidebarOpen: boolean; isMobile: boolean;
   search: string; city: string; resourceType: string; stageFilter: string; resourceDetail: Resource | null;
   navStage: string; navNeed: string; navResult: Navigation | null;
@@ -114,13 +114,19 @@ const ICON_PATHS: Record<string, string[]> = {
 function Icon(p: { name: string; size?: number; className?: string }): any {
   return <svg className={p.className || ''} width={p.size || 19} height={p.size || 19} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{(ICON_PATHS[p.name] || ICON_PATHS.grid).map((d, i) => <path key={i} d={d} />)}</svg>;
 }
-function ProviderIcon(p: {provider: 'google' | 'apple'}): any {
-  return p.provider==='google'?<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M21.6 12.23c0-.71-.06-1.39-.18-2.05H12v3.88h5.38a4.6 4.6 0 0 1-2 3.02v2.51h3.24c1.9-1.75 2.98-4.33 2.98-7.36z"/><path fill="#34A853" d="M12 22c2.7 0 4.96-.9 6.62-2.41l-3.24-2.51c-.9.6-2.05.97-3.38.97-2.6 0-4.8-1.76-5.59-4.12H3.07v2.59A10 10 0 0 0 12 22z"/><path fill="#FBBC05" d="M6.41 13.93a6 6 0 0 1 0-3.86V7.48H3.07a10 10 0 0 0 0 9.04z"/><path fill="#EA4335" d="M12 5.95c1.47 0 2.79.5 3.83 1.51l2.87-2.87A9.6 9.6 0 0 0 12 2a10 10 0 0 0-8.93 5.48l3.34 2.59C7.2 7.71 9.4 5.95 12 5.95z"/></svg>:<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17.05 12.54c.03 3.13 2.75 4.17 2.78 4.18-.02.07-.44 1.49-1.44 2.95-.86 1.26-1.76 2.52-3.16 2.55-1.38.03-1.82-.82-3.4-.82-1.58 0-2.08.79-3.39.85-1.35.05-2.38-1.37-3.25-2.62-1.77-2.56-3.12-7.23-1.31-10.39a5.05 5.05 0 0 1 4.28-2.59c1.34-.03 2.6.91 3.41.91.82 0 2.35-1.12 3.96-.95.67.03 2.56.27 3.77 2.04-.1.07-2.25 1.31-2.23 3.89zM14.46 4.88c.72-.87 1.2-2.08 1.07-3.28-1.04.04-2.3.69-3.05 1.56-.67.77-1.26 2.01-1.1 3.19 1.16.09 2.35-.59 3.08-1.47z"/></svg>;
-}
+function GoogleIcon(): any {return <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M21.6 12.23c0-.71-.06-1.39-.18-2.05H12v3.88h5.38a4.6 4.6 0 0 1-2 3.02v2.51h3.24c1.9-1.75 2.98-4.33 2.98-7.36z"/><path fill="#34A853" d="M12 22c2.7 0 4.96-.9 6.62-2.41l-3.24-2.51c-.9.6-2.05.97-3.38.97-2.6 0-4.8-1.76-5.59-4.12H3.07v2.59A10 10 0 0 0 12 22z"/><path fill="#FBBC05" d="M6.41 13.93a6 6 0 0 1 0-3.86V7.48H3.07a10 10 0 0 0 0 9.04z"/><path fill="#EA4335" d="M12 5.95c1.47 0 2.79.5 3.83 1.51l2.87-2.87A9.6 9.6 0 0 0 12 2a10 10 0 0 0-8.93 5.48l3.34 2.59C7.2 7.71 9.4 5.95 12 5.95z"/></svg>;}
+
 function Notice(p: { children: any; kind?: string }): any { return <div className={'notice '+(p.kind || '')}><Icon name="info" size={18}/><div>{p.children}</div></div> }
 function Badge(p: { children: any; variant?: string }): any {return <span className={'badge '+(p.variant || '')}>{p.children}</span>}
 function Heading(p: { eyebrow?: string; title: string; subtitle?: string; action?: any }): any {
   return <div className="page-heading"><div><div className="eyebrow">{p.eyebrow || 'CAREBRIDGE PLATFORM'}</div><h1>{p.title}</h1>{p.subtitle && <p>{p.subtitle}</p>}</div>{p.action}</div>
+}
+class CollapsiblePanel extends React.Component {
+  declare props: {id:string; title:string; className?:string; children?:any};
+  state:{collapsed:boolean};
+  constructor(props:any){super(props);this.state={collapsed:localStorage.getItem('carebridge_panel_'+props.id)==='true'}}
+  toggle(){const collapsed=!this.state.collapsed;localStorage.setItem('carebridge_panel_'+this.props.id,String(collapsed));this.setState({collapsed})}
+  render():any {return <section className={'panel collapsible-panel '+(this.props.className||'')+(this.state.collapsed?' is-collapsed':'')}><button type="button" className="panel-toggle" aria-expanded={!this.state.collapsed} aria-controls={this.props.id+'-content'} title={this.state.collapsed?'Expand panel':'Collapse panel'} onClick={()=>this.toggle()}><strong>{this.props.title}</strong><Icon name="down" size={18}/></button><div id={this.props.id+'-content'} className="panel-content" hidden={this.state.collapsed}>{this.props.children}</div></section>}
 }
 function Empty(p: { icon?: string; title: string; detail: string }): any {
   return <div className="empty"><div className="empty-icon"><Icon name={p.icon || 'search'} size={28}/></div><h3>{p.title}</h3><p>{p.detail}</p></div>
@@ -256,7 +262,7 @@ class App extends React.Component {
   state: State = {
     profiles:[], profileId:'', tutorialCircleId:null, useLlm:true, conversationMode:'auto', view:'overview', user:null, resources:[], knowledge:[], circles:[], activeCircleId:null,
     options:{cities:[],types:[]}, busy:false, loginOpen:false, authMode:'login', authName:'', authEmail:'', authPassword:'',
-    authProviders:{google:{enabled:false},apple:{enabled:false}}, authError:'', showPassword:false,
+    authProviders:{google:{enabled:false}}, authError:'', authInfo:'', showPassword:false, resetToken:'', confirmPassword:'',
     sidebarCollapsed:localStorage.getItem('carebridge_sidebar_collapsed')==='true', sidebarOpen:false, isMobile:window.matchMedia('(max-width:650px)').matches,
     search:'',city:'',resourceType:'',stageFilter:'',resourceDetail:null,
     navStage:'Mild',navNeed:'General support',navResult:null,
@@ -289,23 +295,33 @@ class App extends React.Component {
   }
   loadHistory(user:User|null,circleId:number|null,profileId:string):ChatMessage[] { try {const raw=sessionStorage.getItem(this.historyKey(user,circleId,profileId));const data=raw?JSON.parse(raw):[];return Array.isArray(data)?data.filter((m:any)=>m && (m.who==='user'||m.who==='assistant') && typeof m.text==='string').slice(-30):[]} catch(_e){return []} }
   private authFocusReturn: HTMLElement | null = null;
+  private consumeResetFragment = () => {
+    const resetToken=new URLSearchParams(window.location.hash.slice(1)).get('reset-password');
+    if(resetToken){
+      window.history.replaceState({},'',window.location.pathname+window.location.search);
+      const valid=/^[A-Za-z0-9_-]{43}$/.test(resetToken);
+      this.setState({loginOpen:true,authMode:'reset',authPassword:'',confirmPassword:'',authInfo:'',resetToken:valid?resetToken:'',authError:valid?'':'This reset link is invalid or has expired. Request a new link.'});
+    }
+  };
   private viewportChange = () => this.setState({isMobile:window.matchMedia('(max-width:650px)').matches,sidebarOpen:false});
   private restoreFromProvider = (e:PageTransitionEvent) => {if(e.persisted)this.setState({busy:false})};
   private keyboardNavigation = (e:KeyboardEvent) => {
-    if(e.key==='Escape'){if(this.state.loginOpen)this.setState({loginOpen:false,authPassword:'',authError:''});else if(this.state.sidebarOpen){this.setState({sidebarOpen:false});document.getElementById('sidebar-toggle')?.focus();}}
+    if(e.key==='Escape'){if(this.state.loginOpen)this.closeAuth();else if(this.state.sidebarOpen){this.setState({sidebarOpen:false});document.getElementById('sidebar-toggle')?.focus();}}
     const dialog=document.querySelector(this.state.loginOpen?'.auth-modal':'.sidebar-open .sidebar');
     if(e.key==='Tab' && dialog){const controls=Array.from(dialog.querySelectorAll<HTMLElement>('button:not(:disabled),input,select,a[href],summary')).filter(el=>el.getClientRects().length>0);const first=controls[0],last=controls[controls.length-1];if(e.shiftKey&&document.activeElement===first){e.preventDefault();last?.focus()}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first?.focus()}}
   };
   componentDidUpdate(_previousProps:any, previous:State) {
     if(previous.user?.id===this.state.user?.id && previous.tutorialCircleId===this.state.tutorialCircleId && previous.profileId===this.state.profileId && previous.chatMessages!==this.state.chatMessages){try{sessionStorage.setItem(this.historyKey(this.state.user,this.state.tutorialCircleId,this.state.profileId),JSON.stringify(this.state.chatMessages.slice(-30)))}catch(_e){}}
-    if(!previous.loginOpen&&this.state.loginOpen){this.authFocusReturn=document.activeElement as HTMLElement;requestAnimationFrame(()=>document.getElementById('auth-email')?.focus())}
+    if(!previous.loginOpen&&this.state.loginOpen){this.authFocusReturn=document.activeElement as HTMLElement;requestAnimationFrame(()=>(document.getElementById('auth-email')||document.getElementById('auth-password'))?.focus())}
+    if(previous.authMode!==this.state.authMode&&this.state.loginOpen)requestAnimationFrame(()=>(document.getElementById('auth-email')||document.getElementById('auth-password'))?.focus());
     if(previous.loginOpen&&!this.state.loginOpen){this.authFocusReturn?.focus()}
     if(!previous.sidebarOpen&&this.state.sidebarOpen){requestAnimationFrame(()=>document.querySelector<HTMLElement>('.sidebar-close')?.focus())}
     document.body.style.overflow=this.state.loginOpen||this.state.sidebarOpen?'hidden':'';
   }
-  componentWillUnmount(){window.removeEventListener('resize',this.viewportChange);window.removeEventListener('keydown',this.keyboardNavigation);window.removeEventListener('pageshow',this.restoreFromProvider);document.body.style.overflow=''}
+  componentWillUnmount(){window.removeEventListener('resize',this.viewportChange);window.removeEventListener('keydown',this.keyboardNavigation);window.removeEventListener('pageshow',this.restoreFromProvider);window.removeEventListener('hashchange',this.consumeResetFragment);document.body.style.overflow=''}
   async componentDidMount() {
-    window.addEventListener('resize',this.viewportChange);window.addEventListener('keydown',this.keyboardNavigation);window.addEventListener('pageshow',this.restoreFromProvider);
+    this.consumeResetFragment();
+    window.addEventListener('resize',this.viewportChange);window.addEventListener('keydown',this.keyboardNavigation);window.addEventListener('pageshow',this.restoreFromProvider);window.addEventListener('hashchange',this.consumeResetFragment);
     await this.refreshPublic();
     try {const authProviders=await api<AuthProviders>('/auth/providers');this.setState({authProviders})}catch(_e){}
     const params=new URLSearchParams(window.location.search);
@@ -343,10 +359,22 @@ class App extends React.Component {
     this.setState({user:result.user,loginOpen:false,authPassword:'',authEmail:'',authError:'',busy:false,view:'overview',tutorialCircleId:null,profileId:'',chatMessages:this.loadHistory(result.user,null,'')});
     await this.refreshPrivate(result.user);this.showToast('Welcome, '+result.user.name+'!');
   }
-  socialSignIn(provider:'google'|'apple'){
+  socialSignIn(provider:'google'){
     if(this.state.busy)return;
     if(!this.state.authProviders[provider].enabled){this.setState({authError:'Social sign-in is currently unavailable. Please use email.'});return}
     this.setState({busy:true,authError:''});window.location.assign('/api/auth/'+provider+'/start');
+  }
+  closeAuth(){this.setState({loginOpen:false,authMode:'login',authPassword:'',confirmPassword:'',resetToken:'',authError:'',authInfo:''})}
+  async recoverPassword(){
+    if(this.state.busy)return;
+    const resetting=this.state.authMode==='reset';
+    if(resetting&&this.state.authPassword!==this.state.confirmPassword){this.setState({authError:'Passwords do not match.'});return}
+    this.setState({busy:true,authError:'',authInfo:''});
+    try{
+      const result=await api<{message:string}>(resetting?'/auth/reset-password':'/auth/forgot-password','POST',resetting?{token:this.state.resetToken,password:this.state.authPassword}:{email:this.state.authEmail.trim()});
+      if(resetting){localStorage.removeItem('carebridge_token');this.setState({user:null,circles:[],activeCircleId:null,tutorialCircleId:null,profileId:'',chatMessages:[],chatQuestion:'',authMode:'login',resetToken:'',authPassword:'',confirmPassword:'',busy:false,authInfo:result.message})}
+      else this.setState({busy:false,authInfo:result.message});
+    }catch(err:any){this.setState({busy:false,authError:err.message})}
   }
   async auth(email?:string, password?:string) {
     const isRegister=this.state.authMode==='register' && !email;
@@ -437,7 +465,7 @@ class App extends React.Component {
   renderResources():any {const {resources,options,search,city,resourceType,stageFilter}=this.state;
     const filtered=resources.filter(r=>(!search || (r.name+' '+r.description+' '+r.type+' '+r.city).toLowerCase().includes(search.toLowerCase()))&&(!city||r.city===city)&&(!resourceType||r.type===resourceType)&&(!stageFilter||r.stage===stageFilter||r.stage==='All stages'));
     return <div className="page"><Heading eyebrow="RESOURCE DIRECTORY" title="Find the right support" subtitle="Explore facilities, community services, and support options by need and location." action={<Badge variant="demo">{filtered.length} sample resources</Badge>}/>
-      <div className="filter-panel"><div className="search-large"><Icon name="search" size={20}/><input placeholder="Search services, locations, care types..." value={search} onChange={(e:any)=>this.setState({search:e.target.value})}/></div><div className="filters"><label><span>LOCATION</span><select value={city} onChange={(e:any)=>this.setState({city:e.target.value})}><option value="">All locations</option>{options.cities.map(v=><option key={v}>{v}</option>)}</select></label><label><span>SUPPORT TYPE</span><select value={resourceType} onChange={(e:any)=>this.setState({resourceType:e.target.value})}><option value="">All types</option>{options.types.map(v=><option key={v}>{v}</option>)}</select></label><label><span>CARE STAGE</span><select value={stageFilter} onChange={(e:any)=>this.setState({stageFilter:e.target.value})}><option value="">All stages</option>{STAGES.map(v=><option key={v}>{v}</option>)}</select></label><button className="reset-btn" onClick={()=>this.setState({search:'',city:'',resourceType:'',stageFilter:''})}>Clear filters</button></div></div>
+      <CollapsiblePanel id="resource-filters" title="Search and filters" className="filter-panel"><div className="search-large"><Icon name="search" size={20}/><input placeholder="Search services, locations, care types..." value={search} onChange={(e:any)=>this.setState({search:e.target.value})}/></div><div className="filters"><label><span>LOCATION</span><select value={city} onChange={(e:any)=>this.setState({city:e.target.value})}><option value="">All locations</option>{options.cities.map(v=><option key={v}>{v}</option>)}</select></label><label><span>SUPPORT TYPE</span><select value={resourceType} onChange={(e:any)=>this.setState({resourceType:e.target.value})}><option value="">All types</option>{options.types.map(v=><option key={v}>{v}</option>)}</select></label><label><span>CARE STAGE</span><select value={stageFilter} onChange={(e:any)=>this.setState({stageFilter:e.target.value})}><option value="">All stages</option>{STAGES.map(v=><option key={v}>{v}</option>)}</select></label><button className="reset-btn" onClick={()=>this.setState({search:'',city:'',resourceType:'',stageFilter:''})}>Clear filters</button></div></CollapsiblePanel>
       <div className="result-heading"><div><h2>Available resources</h2><p>{filtered.length} matching sample listings</p></div><Badge variant="neutral">Malaysia · Demo</Badge></div>
       <div className="resource-grid">{filtered.map(r=><ResourceTile key={r.id} r={r} open={(a)=>this.setState({resourceDetail:a})}/>)}</div>{!filtered.length&&<Empty title="No matching resources" detail="Try changing the city, support type, or search terms."/>}
       <Notice kind="warning">All preloaded facilities are fictional placeholders, not real clinics or providers. Replace with independently checked sources and contact information before public use.</Notice>
@@ -449,7 +477,7 @@ class App extends React.Component {
       <Notice>This is guided browsing, not diagnosis, clinical staging or emergency triage. Care stages are based on professional evaluation.</Notice>
     </div>}
   renderKnowledge():any {const {knowledge,chatMessages,chatQuestion,chatLoading}=this.state;return <div className="page"><Heading eyebrow="CAREGIVING KNOWLEDGE" title="Knowledge assistant" subtitle="Ask a question and explore source-linked information from the caregiving document library."/>
-      <div className="panel mock-profile"><p>The assistant automatically uses your authorized care profile and recent records when relevant. Conversation history and saved summaries provide context.</p><p>If your account has multiple care recipients, include the person's name when asking about their care. Your question, recent messages, saved summary and retrieved tutorial excerpts may be sent to the AI provider. When you explicitly request translation of a dated care record, its displayed fields are sent to the configured AI for translation.</p></div><div className="knowledge-layout"><div className="panel library-panel"><div className="library-head"><div className="quick-icon violet"><Icon name="book" size={24}/></div><h3>Knowledge library</h3><p>Start with practical caregiving topics.</p></div><div className="topic-list">{knowledge.map(g=><button className="topic-item" key={g.id} onClick={()=>this.ask('Tell me about '+g.title.toLowerCase(),'tutorial',g.id)}><div className="topic-icon"><Icon name="file" size={17}/></div><span><strong>{g.title}</strong><small>{g.topic} · {g.stage}</small></span><Icon name="chevron" size={15}/></button>)}</div><div className="tutorial-sources"><strong>Research tutorials · original papers</strong>{knowledge.filter(g=>/^https:\/\//.test(g.source)).map(g=><div key={g.id}><p>{g.title}</p><a href={g.source} target="_blank" rel="noopener noreferrer">Read original paper ↗</a></div>)}</div><div className="library-note"><Icon name="shield" size={17}/><span>Starter library contains demonstration documents that have not received clinical review.</span></div></div>
+      <div className="panel mock-profile"><p>The assistant automatically uses your authorized care profile and recent records when relevant. Conversation history and saved summaries provide context.</p><p>If your account has multiple care recipients, include the person's name when asking about their care. Your question, recent messages, saved summary and retrieved tutorial excerpts may be sent to the AI provider. When you explicitly request translation of a dated care record, its displayed fields are sent to the configured AI for translation.</p></div><div className="knowledge-layout"><CollapsiblePanel id="knowledge-library" title="Knowledge library" className="library-panel"><div className="library-head"><div className="quick-icon violet"><Icon name="book" size={24}/></div><p>Start with practical caregiving topics.</p></div><div className="topic-list">{knowledge.map(g=><button className="topic-item" key={g.id} onClick={()=>this.ask('Tell me about '+g.title.toLowerCase(),'tutorial',g.id)}><div className="topic-icon"><Icon name="file" size={17}/></div><span><strong>{g.title}</strong><small>{g.topic} · {g.stage}</small></span><Icon name="chevron" size={15}/></button>)}</div><div className="tutorial-sources"><strong>Research tutorials · original papers</strong>{knowledge.filter(g=>/^https:\/\//.test(g.source)).map(g=><div key={g.id}><p>{g.title}</p><a href={g.source} target="_blank" rel="noopener noreferrer">Read original paper ↗</a></div>)}</div><div className="library-note"><Icon name="shield" size={17}/><span>Starter library contains demonstration documents that have not received clinical review.</span></div></CollapsiblePanel>
       <div className="panel chat-panel"><div className="chat-top"><div className="chat-avatar"><Icon name="sparkles" size={23}/></div><div><strong>CareBridge Knowledge Assistant</strong><span><i/> Care guidance and conversation</span></div><Badge variant="neutral">AI assistant</Badge><button className="btn btn-outline micro" disabled={chatLoading} onClick={()=>this.setState({clearChatConfirm:!this.state.clearChatConfirm})}>Clear chat</button></div>{this.state.clearChatConfirm&&<div className="chat-clear-confirm"><span>Clear this chat? Your saved long-term summary will remain.</span><button className="btn btn-primary micro" disabled={chatLoading} onClick={()=>this.clearChat()}>Confirm clear</button><button className="btn btn-outline micro" onClick={()=>this.setState({clearChatConfirm:false})}>Cancel</button></div>}<div className="chat-history">{chatMessages.map((m,i)=><div key={i} className={'chat-row '+m.who}><div className="chat-speaker">{m.who==='assistant'?<Icon name="sparkles" size={16}/>:this.state.user?.name.charAt(0)||'U'}</div><div className="chat-bubble"><div className="chat-text">{m.text}</div>{m.who==='user'&&this.state.user&&<button className="btn btn-outline micro" onClick={()=>this.draftFromMessage(m.text)}>Prepare care record</button>}{m.log_draft&&<CareLogDraftCard draft={m.log_draft} onRefresh={()=>this.refreshPrivate()}/> }{m.tool_result&&<ChatToolResult result={m.tool_result} language={m.tool_language||this.state.language} onRefresh={()=>this.refreshPrivate()}/ >}{m.documents&&m.documents.length>0&&<details className="knowledge-documents"><summary>View knowledge document text</summary>{m.documents.map(d=><div key={d.id} className="knowledge-document"><strong>{d.title}</strong>{d.demo&&<p>Demonstration document, not clinically reviewed.</p>}<p>{d.body}</p></div>)}</details>}{m.mode==='clarification'&&m.clarification_step&&<div className="retrieval-note"><span>Follow-up</span> {m.clarification_step}/3</div>}{m.translated_previous&&<div className="retrieval-note">Translated from the previous answer; sources shown are carried over.</div>}{m.memory_saved===true&&<div className="retrieval-note">Long-term summary saved</div>}{m.memory_saved===false&&<div className="retrieval-note">Could not save long-term summary</div>}{m.context&&<div className="retrieval-note">{m.context.recipient_name&&<span>{m.context.recipient_name} · </span>}Care stage: {m.context.stage} · <span>Recent logs used:</span> {m.context.log_count} {m.context.log_dates.join(', ')}</div>}{m.citations && m.citations.length>0 && <div className="citation-list"><div className="citation-title">RETRIEVED SOURCES</div>{m.citations.map(c=><span className="citation-chip" key={c.id}><Icon name="book" size={12}/> [{c.id}] {c.title} {c.demo?'(demo)':''}{/^https:\/\//.test(c.source)&&<a href={c.source} target="_blank" rel="noopener noreferrer"> Read original source</a>}</span>)}<span className="retrieval-note">{m.mode==='translation_llm'?'Sources from the previous answer':m.mode==='knowledge_search_llm'?'LLM generated from knowledge database documents':m.mode==='knowledge_search'?'Knowledge database document text':m.mode==='rag_llm'?'LLM generated with retrieved context':m.mode==='embedding_retrieval'?'Local BGE-M3 semantic retrieval':'Offline retrieval excerpts (LLM not configured)'}</span></div>}</div></div>)}{chatLoading&&<div className="chat-row assistant"><div className="chat-speaker"><Icon name="sparkles" size={16}/></div><div className="chat-bubble thinking">Thinking <span className="dots">● ● ●</span></div></div>}</div><div className="chat-quick">{this.activeCircle()?.patient?.synthetic&&DEMO_QUESTIONS[this.activeCircle()?.patient?.needs||'']&&<button onClick={()=>this.ask(DEMO_QUESTIONS[this.activeCircle()?.patient?.needs||''])} disabled={chatLoading}>Try the family care question</button>}{['How can I improve home safety?','Tips for repeated questions','How can caregivers avoid burnout?'].map(q=><button key={q} onClick={()=>this.ask(q,'tutorial')} disabled={chatLoading}>{q}</button>)}</div><form className="chat-compose" onSubmit={(e:any)=>{e.preventDefault();this.ask()}}><input placeholder="Ask a caregiving question..." value={chatQuestion} onChange={(e:any)=>this.setState({chatQuestion:e.target.value})} /><button type="submit" disabled={chatLoading||!chatQuestion.trim()} aria-label="Send"><Icon name="arrow" size={19}/></button></form><div className="chat-disclaimer">Information only · No diagnosis or prescriptions · Seek professional help for urgent concerns</div></div></div>
     </div>}
   activeCircle():Circle|null {return this.state.circles.find(c=>c.id===this.state.activeCircleId) || null}
@@ -472,11 +500,13 @@ class App extends React.Component {
     </div>}
     </div>}
   renderLogin():any {
-    const {authMode,authName,authEmail,authPassword,authError,showPassword,busy}=this.state;
-    const close=()=>this.setState({loginOpen:false,authPassword:'',authError:''});
-    return <div className="modal-backdrop auth-backdrop" onClick={close}>
+    const {authMode,authName,authEmail,authPassword,authError,authInfo,showPassword,confirmPassword,resetToken,busy}=this.state;
+    const recovery=authMode==='forgot'||authMode==='reset';
+    const titles={login:'Welcome back',register:'A little more support starts here',forgot:'Forgot your password?',reset:'Choose a new password'};
+    const descriptions={login:'Sign in to your space for shared care.',register:'Create an account and bring your care team together.',forgot:'Enter your email and we will send you a reset link.',reset:'Choose a strong password to keep your care space secure.'};
+    return <div className="modal-backdrop auth-backdrop" onClick={()=>this.closeAuth()}>
       <section className="auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-title" aria-describedby="auth-description" onClick={(e:any)=>e.stopPropagation()}>
-        <button className="modal-x" aria-label="Close sign-in" onClick={close}><Icon name="close"/></button>
+        <button className="modal-x" aria-label="Close sign-in" onClick={()=>this.closeAuth()}><Icon name="close"/></button>
         <aside className="auth-story" aria-label="Welcome to CareBridge">
           <div className="auth-story-brand"><div className="brand-logo"><Icon name="heart" size={24}/></div><strong>CareBridge</strong></div>
           <div className="auth-story-art" aria-hidden="true"><div className="auth-orbit orbit-one"/><div className="auth-orbit orbit-two"/><div className="auth-glass-heart"><Icon name="heart" size={70}/></div><span className="auth-art-spark"><Icon name="sparkles" size={22}/></span></div>
@@ -486,19 +516,21 @@ class App extends React.Component {
         </aside>
         <div className="auth-content">
           <span className="auth-welcome eyebrow">YOUR CARE COMPANION</span>
-          <h2 id="auth-title">{authMode==='login'?'Welcome back':'A little more support starts here'}</h2>
-          <p id="auth-description">{authMode==='login'?'Sign in to your space for shared care.':'Create an account and bring your care team together.'}</p>
-          <div className="auth-tabs" role="group" aria-label="Account access"><button type="button" aria-pressed={authMode==='login'} className={authMode==='login'?'active':''} onClick={()=>this.setState({authMode:'login',authError:''})}>Sign in</button><button type="button" aria-pressed={authMode==='register'} className={authMode==='register'?'active':''} onClick={()=>this.setState({authMode:'register',authError:''})}>Register</button></div>
-          <div className="social-sign-in"><button type="button" className="social-btn google-btn" disabled={busy} onClick={()=>this.socialSignIn('google')}><ProviderIcon provider="google"/>Continue with Google</button><button type="button" className="social-btn apple-btn" disabled={busy} onClick={()=>this.socialSignIn('apple')}><ProviderIcon provider="apple"/>Continue with Apple</button></div>
-          <div className="auth-divider"><span>or continue with email</span></div>
+          <h2 id="auth-title">{titles[authMode]}</h2><p id="auth-description">{descriptions[authMode]}</p>
+          {!recovery&&<div className="auth-tabs" role="group" aria-label="Account access"><button type="button" disabled={busy} aria-pressed={authMode==='login'} className={authMode==='login'?'active':''} onClick={()=>this.setState({authMode:'login',authError:'',authInfo:''})}>Sign in</button><button type="button" disabled={busy} aria-pressed={authMode==='register'} className={authMode==='register'?'active':''} onClick={()=>this.setState({authMode:'register',authError:'',authInfo:''})}>Register</button></div>}
           {authError&&<div className="auth-error" role="alert"><Icon name="info" size={17}/><span>{authError}</span></div>}
-          <form onSubmit={(e:any)=>{e.preventDefault();this.auth()}} aria-busy={busy}>
+          {authInfo&&<div className="auth-info" role="status"><Icon name="check" size={17}/><span>{authInfo}</span></div>}
+          <form onSubmit={(e:any)=>{e.preventDefault();recovery?this.recoverPassword():this.auth()}} aria-busy={busy}>
             {authMode==='register'&&<Field label="Full name"><input required autoComplete="name" maxLength={100} minLength={2} value={authName} onChange={(e:any)=>this.setState({authName:e.target.value})} placeholder="Your name"/></Field>}
-            <Field label="Email address"><input id="auth-email" required type="email" autoComplete="email" maxLength={200} value={authEmail} onChange={(e:any)=>this.setState({authEmail:e.target.value})} placeholder="you@example.com"/></Field>
-            <Field label="Password"><div className="password-input"><input required type={showPassword?'text':'password'} autoComplete={authMode==='register'?'new-password':'current-password'} value={authPassword} onChange={(e:any)=>this.setState({authPassword:e.target.value})} placeholder={authMode==='register'?'At least 8 characters':'Enter password'} minLength={authMode==='register'?8:1}/><button type="button" className="icon-btn" aria-label={showPassword?'Hide password':'Show password'} aria-pressed={showPassword} onClick={()=>this.setState({showPassword:!showPassword})}><Icon name="eye" size={18}/></button></div></Field>
-            <button className="btn btn-primary wide auth-submit" type="submit" disabled={busy}>{busy?'Please wait...':authMode==='login'?'Sign in':'Create account'}<Icon name="arrow" size={17}/></button>
+            {authMode!=='reset'&&<Field label="Email address"><input id="auth-email" required type="email" autoComplete="email" maxLength={200} value={authEmail} onChange={(e:any)=>this.setState({authEmail:e.target.value})} placeholder="you@example.com"/></Field>}
+            {authMode!=='forgot'&&<Field label={authMode==='reset'?'New password':'Password'}><div className="password-input"><input id="auth-password" required type={showPassword?'text':'password'} autoComplete={authMode==='register'||authMode==='reset'?'new-password':'current-password'} value={authPassword} onChange={(e:any)=>this.setState({authPassword:e.target.value})} placeholder={authMode==='login'?'Enter password':'At least 8 characters'} minLength={authMode==='login'?1:8} maxLength={authMode==='reset'?128:undefined}/><button type="button" className="icon-btn" aria-label={showPassword?'Hide password':'Show password'} aria-pressed={showPassword} onClick={()=>this.setState({showPassword:!showPassword})}><Icon name="eye" size={18}/></button></div></Field>}
+            {authMode==='reset'&&<Field label="Confirm new password"><input required id="auth-confirm-password" type={showPassword?'text':'password'} autoComplete="new-password" minLength={8} maxLength={128} value={confirmPassword} onChange={(e:any)=>this.setState({confirmPassword:e.target.value})} placeholder="Enter your new password again"/></Field>}
+            {authMode==='login'&&<button type="button" className="forgot-password-link" disabled={busy} onClick={()=>this.setState({authMode:'forgot',authPassword:'',authError:'',authInfo:''})}>Forgot password?</button>}
+            <button className="btn btn-primary wide auth-submit" type="submit" disabled={busy||(authMode==='reset'&&!resetToken)}>{busy?'Please wait...':authMode==='forgot'?'Send reset link':authMode==='reset'?'Reset password':authMode==='login'?'Sign in':'Create account'}<Icon name="arrow" size={17}/></button>
           </form>
-          <details className="demo-login"><summary>Just exploring? Try a demo account</summary><div className="demo-account-list">{[['Caregiver demo','caregiver@demo.local'],['Admin demo','admin@demo.local'],['Sleep care family demo','family.sleep@demo.local'],['Bathing care family demo','family.bathing@demo.local'],['Repetition care family demo','family.repetition@demo.local']].map(([label,email])=><button key={email} disabled={busy} onClick={()=>this.auth(email,'Demo12345!')}>{label}<Icon name="arrow" size={14}/></button>)}</div></details>
+          {!recovery&&<div className="google-login-section"><div className="auth-divider"><span>or continue with Google</span></div><button type="button" className="social-btn google-btn" disabled={busy} onClick={()=>this.socialSignIn('google')}><GoogleIcon/>Continue with Google</button></div>}
+          {recovery&&<button type="button" className="auth-back-link" disabled={busy} onClick={()=>this.setState({authMode:authMode==='reset'?'forgot':'login',authPassword:'',confirmPassword:'',authError:'',authInfo:'',resetToken:''})}>{authMode==='reset'?'Request a new link':'Back to sign in'}</button>}
+          {!recovery&&<details className="demo-login"><summary>Just exploring? Try a demo account</summary><div className="demo-account-list">{[['Caregiver demo','caregiver@demo.local'],['Admin demo','admin@demo.local'],['Sleep care family demo','family.sleep@demo.local'],['Bathing care family demo','family.bathing@demo.local'],['Repetition care family demo','family.repetition@demo.local']].map(([label,email])=><button key={email} disabled={busy} onClick={()=>this.auth(email,'Demo12345!')}>{label}<Icon name="arrow" size={14}/></button>)}</div></details>}
           <div className="modal-fineprint"><Icon name="shield" size={13}/><span>For Capstone demonstration only. Do not upload real patient data.</span></div>
         </div>
       </section>

@@ -85,7 +85,6 @@ translations.push(
   ['Sign in to your space for shared care.','Log masuk ke ruang penjagaan bersama anda.','登录您的协作照护空间。'],
   ['Create an account and bring your care team together.','Cipta akaun dan satukan pasukan penjagaan anda.','创建账号，让照护团队相聚。'],
   ['Continue with Google','Teruskan dengan Google','使用 Google 继续'],
-  ['Continue with Apple','Teruskan dengan Apple','使用 Apple 继续'],
   ['or continue with email','atau teruskan dengan e-mel','或使用邮箱继续'],
   ['Hide password','Sembunyikan kata laluan','隐藏密码'],
   ['Show password','Tunjukkan kata laluan','显示密码'],
@@ -101,5 +100,32 @@ translations.push(
   ['This email already has an account. Please sign in with your existing method.','E-mel ini sudah mempunyai akaun. Sila log masuk menggunakan kaedah sedia ada.','此邮箱已有账号，请使用原有方式登录。'],
   ['Please verify your email with your sign-in provider first.','Sila sahkan e-mel anda dengan penyedia log masuk dahulu.','请先在登录服务商处验证您的邮箱。'],
   ['Sign-in was cancelled or could not be completed. Please try again.','Log masuk dibatalkan atau tidak dapat diselesaikan. Sila cuba lagi.','登录已取消或未能完成，请重试。']
+);
+for (const [en, ms, zh] of translations) dictionary[en] = {ms, zh};
+
+// Email-first login, recovery, and panel controls.
+translations.push(
+ ['Forgot password?','Lupa kata laluan?','忘记密码？'],
+ ['Forgot your password?','Lupa kata laluan anda?','忘记您的密码？'],
+ ['Choose a new password','Pilih kata laluan baharu','设置新密码'],
+ ['Enter your email and we will send you a reset link.','Masukkan e-mel anda dan kami akan menghantar pautan tetapan semula.','输入邮箱，我们将向您发送密码重置链接。'],
+ ['Choose a strong password to keep your care space secure.','Pilih kata laluan yang kukuh untuk melindungi ruang penjagaan anda.','设置强密码，保护您的照护空间。'],
+ ['New password','Kata laluan baharu','新密码'],
+ ['Confirm new password','Sahkan kata laluan baharu','确认新密码'],
+ ['Enter your new password again','Masukkan kata laluan baharu sekali lagi','再次输入新密码'],
+ ['Send reset link','Hantar pautan tetapan semula','发送重置链接'],
+ ['Reset password','Tetapkan semula kata laluan','重置密码'],
+ ['Back to sign in','Kembali ke log masuk','返回登录'],
+ ['Request a new link','Minta pautan baharu','获取新链接'],
+ ['Passwords do not match.','Kata laluan tidak sepadan.','两次输入的密码不一致。'],
+ ['or continue with Google','atau teruskan dengan Google','或使用 Google 继续'],
+ ['If an email/password account exists for this address, you will receive a password reset link.','Jika akaun e-mel/kata laluan wujud untuk alamat ini, anda akan menerima pautan tetapan semula.','如果此邮箱已注册邮箱密码账号，您将收到密码重置链接。'],
+ ['Your password has been reset. Please sign in with your new password.','Kata laluan telah ditetapkan semula. Sila log masuk menggunakan kata laluan baharu.','密码已重置，请使用新密码登录。'],
+ ['This reset link is invalid or has expired. Request a new link.','Pautan ini tidak sah atau telah tamat tempoh. Minta pautan baharu.','此重置链接无效或已过期，请获取新链接。'],
+ ['Password reset email is currently unavailable. Please try again later.','E-mel tetapan semula tidak tersedia buat masa ini. Sila cuba lagi kemudian.','密码重置邮件暂不可用，请稍后重试。'],
+ ['Too many reset requests. Please try again later.','Terlalu banyak permintaan. Sila cuba lagi kemudian.','重置请求过多，请稍后重试。'],
+ ['Search and filters','Carian dan penapis','搜索与筛选'],
+ ['Expand panel','Kembangkan panel','展开面板'],
+ ['Collapse panel','Kecilkan panel','收起面板']
 );
 for (const [en, ms, zh] of translations) dictionary[en] = {ms, zh};

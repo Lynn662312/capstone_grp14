@@ -71,6 +71,8 @@ const ICON_PATHS = {
     sparkles: ['m12 3 1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2L12 3z', 'M19 19l1 2 1-2-1-2-1 2z'],
     bell: ['M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9', 'M10 21h4'],
     menu: ['M3 6h18', 'M3 12h18', 'M3 18h18'],
+    panel: ['M3 3h18v18H3z', 'M9 3v18', 'm15 9-3 3 3 3'],
+    eye: ['M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12', 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6'],
     logout: ['M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4', 'm16 17 5-5-5-5', 'M21 12H9'],
     settings: ['M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6', 'M19.4 15a2 2 0 0 0 .4 2.2l-2.6 2.6A2 2 0 0 0 15 19.4a2 2 0 0 0-6 0 2 2 0 0 0-2.2.4l-2.6-2.6A2 2 0 0 0 4.6 15a2 2 0 0 0 0-6 2 2 0 0 0-.4-2.2l2.6-2.6A2 2 0 0 0 9 4.6a2 2 0 0 0 6 0 2 2 0 0 0 2.2-.4l2.6 2.6A2 2 0 0 0 19.4 9a2 2 0 0 0 0 6'],
     file: ['M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z', 'M14 2v6h6', 'M8 13h8', 'M8 17h8'],
@@ -82,6 +84,14 @@ const ICON_PATHS = {
 };
 function Icon(p) {
     return h("svg", { className: p.className || '', width: p.size || 19, height: p.size || 19, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "1.8", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true" }, (ICON_PATHS[p.name] || ICON_PATHS.grid).map((d, i) => h("path", { key: i, d: d })));
+}
+function ProviderIcon(p) {
+    return p.provider === 'google' ? h("svg", { width: "20", height: "20", viewBox: "0 0 24 24", "aria-hidden": "true" },
+        h("path", { fill: "#4285F4", d: "M21.6 12.23c0-.71-.06-1.39-.18-2.05H12v3.88h5.38a4.6 4.6 0 0 1-2 3.02v2.51h3.24c1.9-1.75 2.98-4.33 2.98-7.36z" }),
+        h("path", { fill: "#34A853", d: "M12 22c2.7 0 4.96-.9 6.62-2.41l-3.24-2.51c-.9.6-2.05.97-3.38.97-2.6 0-4.8-1.76-5.59-4.12H3.07v2.59A10 10 0 0 0 12 22z" }),
+        h("path", { fill: "#FBBC05", d: "M6.41 13.93a6 6 0 0 1 0-3.86V7.48H3.07a10 10 0 0 0 0 9.04z" }),
+        h("path", { fill: "#EA4335", d: "M12 5.95c1.47 0 2.79.5 3.83 1.51l2.87-2.87A9.6 9.6 0 0 0 12 2a10 10 0 0 0-8.93 5.48l3.34 2.59C7.2 7.71 9.4 5.95 12 5.95z" })) : h("svg", { width: "20", height: "20", viewBox: "0 0 24 24", fill: "currentColor", "aria-hidden": "true" },
+        h("path", { d: "M17.05 12.54c.03 3.13 2.75 4.17 2.78 4.18-.02.07-.44 1.49-1.44 2.95-.86 1.26-1.76 2.52-3.16 2.55-1.38.03-1.82-.82-3.4-.82-1.58 0-2.08.79-3.39.85-1.35.05-2.38-1.37-3.25-2.62-1.77-2.56-3.12-7.23-1.31-10.39a5.05 5.05 0 0 1 4.28-2.59c1.34-.03 2.6.91 3.41.91.82 0 2.35-1.12 3.96-.95.67.03 2.56.27 3.77 2.04-.1.07-2.25 1.31-2.23 3.89zM14.46 4.88c.72-.87 1.2-2.08 1.07-3.28-1.04.04-2.3.69-3.05 1.56-.67.77-1.26 2.01-1.1 3.19 1.16.09 2.35-.59 3.08-1.47z" }));
 }
 function Notice(p) { return h("div", { className: 'notice ' + (p.kind || '') },
     h(Icon, { name: "info", size: 18 }),
@@ -547,6 +557,8 @@ class App extends React.Component {
         this.state = {
             profiles: [], profileId: '', tutorialCircleId: null, useLlm: true, conversationMode: 'auto', view: 'overview', user: null, resources: [], knowledge: [], circles: [], activeCircleId: null,
             options: { cities: [], types: [] }, busy: false, loginOpen: false, authMode: 'login', authName: '', authEmail: '', authPassword: '',
+            authProviders: { google: { enabled: false }, apple: { enabled: false } }, authError: '', showPassword: false,
+            sidebarCollapsed: localStorage.getItem('carebridge_sidebar_collapsed') === 'true', sidebarOpen: false, isMobile: window.matchMedia('(max-width:650px)').matches,
             search: '', city: '', resourceType: '', stageFilter: '', resourceDetail: null,
             navStage: 'Mild', navNeed: 'General support', navResult: null,
             chatQuestion: '', chatMessages: [{ who: 'assistant', text: 'Hello! I can help you find relevant information from the caregiving knowledge base. Ask about daily routines, home safety, communication or caregiver support.' }], chatLoading: false, clearChatConfirm: false,
@@ -556,6 +568,34 @@ class App extends React.Component {
             adminOverview: null, toast: null, language: localStorage.getItem('carebridge_language') || 'en'
         };
         this.chatSessions = {};
+        this.authFocusReturn = null;
+        this.viewportChange = () => this.setState({ isMobile: window.matchMedia('(max-width:650px)').matches, sidebarOpen: false });
+        this.restoreFromProvider = (e) => { if (e.persisted)
+            this.setState({ busy: false }); };
+        this.keyboardNavigation = (e) => {
+            var _a;
+            if (e.key === 'Escape') {
+                if (this.state.loginOpen)
+                    this.setState({ loginOpen: false, authPassword: '', authError: '' });
+                else if (this.state.sidebarOpen) {
+                    this.setState({ sidebarOpen: false });
+                    (_a = document.getElementById('sidebar-toggle')) === null || _a === void 0 ? void 0 : _a.focus();
+                }
+            }
+            const dialog = document.querySelector(this.state.loginOpen ? '.auth-modal' : '.sidebar-open .sidebar');
+            if (e.key === 'Tab' && dialog) {
+                const controls = Array.from(dialog.querySelectorAll('button:not(:disabled),input,select,a[href],summary')).filter(el => el.getClientRects().length > 0);
+                const first = controls[0], last = controls[controls.length - 1];
+                if (e.shiftKey && document.activeElement === first) {
+                    e.preventDefault();
+                    last === null || last === void 0 ? void 0 : last.focus();
+                }
+                else if (!e.shiftKey && document.activeElement === last) {
+                    e.preventDefault();
+                    first === null || first === void 0 ? void 0 : first.focus();
+                }
+            }
+        };
     }
     historyKey(user, circleId, profileId) { return 'carebridge_history_' + (user ? user.id : 'guest') + '_' + (circleId ? 'circle_' + circleId : profileId ? 'demo_' + profileId : 'general'); }
     conversationId() {
@@ -610,14 +650,57 @@ class App extends React.Component {
     catch (_e) {
         return [];
     } }
-    componentDidUpdate(_previousProps, previous) { var _a, _b; if (((_a = previous.user) === null || _a === void 0 ? void 0 : _a.id) === ((_b = this.state.user) === null || _b === void 0 ? void 0 : _b.id) && previous.tutorialCircleId === this.state.tutorialCircleId && previous.profileId === this.state.profileId && previous.chatMessages !== this.state.chatMessages) {
+    componentDidUpdate(_previousProps, previous) {
+        var _a, _b, _c;
+        if (((_a = previous.user) === null || _a === void 0 ? void 0 : _a.id) === ((_b = this.state.user) === null || _b === void 0 ? void 0 : _b.id) && previous.tutorialCircleId === this.state.tutorialCircleId && previous.profileId === this.state.profileId && previous.chatMessages !== this.state.chatMessages) {
+            try {
+                sessionStorage.setItem(this.historyKey(this.state.user, this.state.tutorialCircleId, this.state.profileId), JSON.stringify(this.state.chatMessages.slice(-30)));
+            }
+            catch (_e) { }
+        }
+        if (!previous.loginOpen && this.state.loginOpen) {
+            this.authFocusReturn = document.activeElement;
+            requestAnimationFrame(() => { var _a; return (_a = document.getElementById('auth-email')) === null || _a === void 0 ? void 0 : _a.focus(); });
+        }
+        if (previous.loginOpen && !this.state.loginOpen) {
+            (_c = this.authFocusReturn) === null || _c === void 0 ? void 0 : _c.focus();
+        }
+        if (!previous.sidebarOpen && this.state.sidebarOpen) {
+            requestAnimationFrame(() => { var _a; return (_a = document.querySelector('.sidebar-close')) === null || _a === void 0 ? void 0 : _a.focus(); });
+        }
+        document.body.style.overflow = this.state.loginOpen || this.state.sidebarOpen ? 'hidden' : '';
+    }
+    componentWillUnmount() { window.removeEventListener('resize', this.viewportChange); window.removeEventListener('keydown', this.keyboardNavigation); window.removeEventListener('pageshow', this.restoreFromProvider); document.body.style.overflow = ''; }
+    async componentDidMount() {
+        window.addEventListener('resize', this.viewportChange);
+        window.addEventListener('keydown', this.keyboardNavigation);
+        window.addEventListener('pageshow', this.restoreFromProvider);
+        await this.refreshPublic();
         try {
-            sessionStorage.setItem(this.historyKey(this.state.user, this.state.tutorialCircleId, this.state.profileId), JSON.stringify(this.state.chatMessages.slice(-30)));
+            const authProviders = await api('/auth/providers');
+            this.setState({ authProviders });
         }
         catch (_e) { }
-    } }
-    async componentDidMount() {
-        await this.refreshPublic();
+        const params = new URLSearchParams(window.location.search);
+        const authResult = params.get('auth'), authError = params.get('auth_error');
+        if (authResult || authError) {
+            params.delete('auth');
+            params.delete('auth_error');
+            const query = params.toString();
+            window.history.replaceState({}, '', window.location.pathname + (query ? '?' + query : '') + window.location.hash);
+        }
+        if (authResult === 'success') {
+            try {
+                await this.acceptSession(await api('/auth/social/session', 'POST', {}));
+            }
+            catch (_e) {
+                this.setState({ loginOpen: true, authError: 'Sign-in has expired. Please try again.' });
+            }
+        }
+        else if (authError) {
+            const messages = { unavailable: 'Social sign-in is currently unavailable. Please use email.', account_exists: 'This email already has an account. Please sign in with your existing method.', unverified_email: 'Please verify your email with your sign-in provider first.', provider_failed: 'Sign-in was cancelled or could not be completed. Please try again.' };
+            this.setState({ loginOpen: true, authError: messages[authError] || messages.provider_failed });
+        }
         try {
             const profiles = await api('/mock-profiles');
             this.setState({ profiles });
@@ -666,8 +749,29 @@ class App extends React.Component {
             this.showToast(err.message, 'error');
         }
     }
-    changeView(view) { this.setState({ view, resourceDetail: null }); window.scrollTo({ top: 0, behavior: 'smooth' }); if (view === 'navigator' && !this.state.navResult)
+    changeView(view) { const closeDrawer = this.state.sidebarOpen; this.setState({ view, resourceDetail: null, sidebarOpen: false }, () => { var _a; if (closeDrawer)
+        (_a = document.getElementById('sidebar-toggle')) === null || _a === void 0 ? void 0 : _a.focus(); }); window.scrollTo({ top: 0, behavior: 'smooth' }); if (view === 'navigator' && !this.state.navResult)
         this.runNavigation(); }
+    toggleSidebar() { if (this.state.isMobile) {
+        this.setState({ sidebarOpen: !this.state.sidebarOpen });
+        return;
+    } const sidebarCollapsed = !this.state.sidebarCollapsed; localStorage.setItem('carebridge_sidebar_collapsed', String(sidebarCollapsed)); this.setState({ sidebarCollapsed }); }
+    async acceptSession(result) {
+        localStorage.setItem('carebridge_token', result.token);
+        this.setState({ user: result.user, loginOpen: false, authPassword: '', authEmail: '', authError: '', busy: false, view: 'overview', tutorialCircleId: null, profileId: '', chatMessages: this.loadHistory(result.user, null, '') });
+        await this.refreshPrivate(result.user);
+        this.showToast('Welcome, ' + result.user.name + '!');
+    }
+    socialSignIn(provider) {
+        if (this.state.busy)
+            return;
+        if (!this.state.authProviders[provider].enabled) {
+            this.setState({ authError: 'Social sign-in is currently unavailable. Please use email.' });
+            return;
+        }
+        this.setState({ busy: true, authError: '' });
+        window.location.assign('/api/auth/' + provider + '/start');
+    }
     async auth(email, password) {
         const isRegister = this.state.authMode === 'register' && !email;
         const address = (email || this.state.authEmail).trim();
@@ -676,17 +780,15 @@ class App extends React.Component {
             this.showToast('Enter your email and password.', 'error');
             return;
         }
-        this.setState({ busy: true });
+        if (this.state.busy)
+            return;
+        this.setState({ busy: true, authError: '' });
         try {
             const result = await api(isRegister ? '/auth/register' : '/auth/login', 'POST', isRegister ? { name: this.state.authName, email: address, password: secret } : { email: address, password: secret });
-            localStorage.setItem('carebridge_token', result.token);
-            this.setState({ user: result.user, loginOpen: false, authPassword: '', authEmail: '', busy: false, view: 'overview', tutorialCircleId: null, profileId: '', chatMessages: this.loadHistory(result.user, null, '') });
-            await this.refreshPrivate(result.user);
-            this.showToast('Welcome, ' + result.user.name + '!');
+            await this.acceptSession(result);
         }
         catch (err) {
-            this.setState({ busy: false });
-            this.showToast(err.message, 'error');
+            this.setState({ busy: false, authError: err.message });
         }
     }
     logout() { localStorage.removeItem('carebridge_token'); this.setState({ user: null, circles: [], activeCircleId: null, tutorialCircleId: null, profileId: '', chatQuestion: '', chatMessages: this.loadHistory(null, null, ''), chatLoading: false, clearChatConfirm: false, view: 'overview' }); this.showToast('Signed out.'); }
@@ -853,23 +955,25 @@ class App extends React.Component {
         }
     }
     renderSidebar() {
-        const { view, user } = this.state;
-        return h("aside", { className: "sidebar" },
+        const { view, user, isMobile, sidebarOpen, loginOpen } = this.state;
+        return h("aside", { id: "main-sidebar", className: "sidebar", "aria-label": "Workspace navigation", "aria-hidden": loginOpen || (isMobile && !sidebarOpen) ? true : undefined },
             h("div", { className: "brand" },
                 h("div", { className: "brand-logo" },
                     h(Icon, { name: "heart", size: 23 })),
-                h("div", null,
+                h("div", { className: "brand-name" },
                     h("strong", null, "CareBridge"),
-                    h("small", null, "DEMENTIA CARE SUPPORT"))),
+                    h("small", null, "DEMENTIA CARE SUPPORT")),
+                h("button", { className: "icon-btn sidebar-close", "aria-label": "Close navigation", onClick: () => { var _a; this.setState({ sidebarOpen: false }); (_a = document.getElementById('sidebar-toggle')) === null || _a === void 0 ? void 0 : _a.focus(); } },
+                    h(Icon, { name: "close" }))),
             h("div", { className: "sidebar-label" }, "WORKSPACE"),
             h("nav", { className: "nav-list", "aria-label": "Main navigation" },
-                NAV.map(item => h("button", { key: item.view, className: 'nav-item ' + (view === item.view ? 'selected' : ''), onClick: () => this.changeView(item.view) },
+                NAV.map(item => h("button", { key: item.view, className: 'nav-item ' + (view === item.view ? 'selected' : ''), title: item.title, "aria-label": item.title, "aria-current": view === item.view ? 'page' : undefined, onClick: () => this.changeView(item.view) },
                     h(Icon, { name: item.icon, size: 19 }),
                     h("span", { className: "nav-copy" },
                         h("strong", null, item.title),
                         h("small", null, item.subtitle)),
                     view === item.view && h("span", { className: "nav-selection-dot" }))),
-                (user === null || user === void 0 ? void 0 : user.role) === 'admin' && h("button", { className: 'nav-item ' + (view === 'admin' ? 'selected' : ''), onClick: () => this.changeView('admin') },
+                (user === null || user === void 0 ? void 0 : user.role) === 'admin' && h("button", { className: 'nav-item ' + (view === 'admin' ? 'selected' : ''), title: "Admin Console", "aria-label": "Admin Console", "aria-current": view === 'admin' ? 'page' : undefined, onClick: () => this.changeView('admin') },
                     h(Icon, { name: "settings", size: 19 }),
                     h("span", { className: "nav-copy" },
                         h("strong", null, "Admin Console"),
@@ -887,11 +991,14 @@ class App extends React.Component {
                     "CAPSTONE MVP ",
                     h("span", null, "v0.1"))));
     }
-    renderTopbar() { var _a; const { user, language } = this.state; return h("header", { className: "topbar" },
-        h("div", { className: "breadcrumbs" },
-            "CareBridge ",
-            h(Icon, { name: "chevron", size: 13 }),
-            h("b", null, ((_a = NAV.find(i => i.view === this.state.view)) === null || _a === void 0 ? void 0 : _a.title) || 'Admin Console')),
+    renderTopbar() { var _a; const { user, language, isMobile, sidebarOpen, sidebarCollapsed } = this.state; const expanded = isMobile ? sidebarOpen : !sidebarCollapsed; return h("header", { className: "topbar" },
+        h("div", { className: "topbar-leading" },
+            h("button", { id: "sidebar-toggle", className: "icon-btn sidebar-toggle", "aria-controls": "main-sidebar", "aria-expanded": expanded, "aria-label": expanded ? 'Collapse sidebar' : 'Expand sidebar', title: expanded ? 'Collapse sidebar' : 'Expand sidebar', onClick: () => this.toggleSidebar() },
+                h(Icon, { name: isMobile ? 'menu' : 'panel', size: 20 })),
+            h("div", { className: "breadcrumbs" },
+                "CareBridge ",
+                h(Icon, { name: "chevron", size: 13 }),
+                h("b", null, ((_a = NAV.find(i => i.view === this.state.view)) === null || _a === void 0 ? void 0 : _a.title) || 'Admin Console'))),
         h("div", { className: "top-actions" },
             h("label", { className: "language-picker" },
                 h("span", { className: "sr-only" }, "Language / Bahasa / \u8BED\u8A00"),
@@ -1412,46 +1519,78 @@ class App extends React.Component {
                         h(Icon, { name: "plus", size: 16 }),
                         " Add document"))));
     }
-    renderLogin() { const { authMode, authName, authEmail, authPassword, busy } = this.state; return h("div", { className: "modal-backdrop", onClick: () => this.setState({ loginOpen: false }) },
-        h("div", { className: "auth-modal", onClick: (e) => e.stopPropagation() },
-            h("button", { className: "modal-x", onClick: () => this.setState({ loginOpen: false }) },
-                h(Icon, { name: "close" })),
-            h("div", { className: "auth-icon" },
-                h(Icon, { name: "heart", size: 30 })),
-            h("h2", null, authMode === 'login' ? 'Welcome to CareBridge' : 'Create your account'),
-            h("p", null, "Keep your care team organized and supported."),
-            h("div", { className: "auth-tabs" },
-                h("button", { className: authMode === 'login' ? 'active' : '', onClick: () => this.setState({ authMode: 'login' }) }, "Sign in"),
-                h("button", { className: authMode === 'register' ? 'active' : '', onClick: () => this.setState({ authMode: 'register' }) }, "Register")),
-            h("form", { onSubmit: (e) => { e.preventDefault(); this.auth(); } },
-                authMode === 'register' && h(Field, { label: "Full name" },
-                    h("input", { required: true, value: authName, onChange: (e) => this.setState({ authName: e.target.value }), placeholder: "Your name" })),
-                h(Field, { label: "Email address" },
-                    h("input", { required: true, type: "email", value: authEmail, onChange: (e) => this.setState({ authEmail: e.target.value }), placeholder: "you@example.com" })),
-                h(Field, { label: "Password" },
-                    h("input", { required: true, type: "password", value: authPassword, onChange: (e) => this.setState({ authPassword: e.target.value }), placeholder: authMode === 'register' ? 'At least 8 characters' : 'Enter password', minLength: authMode === 'register' ? 8 : 1 })),
-                h("button", { className: "btn btn-primary wide", type: "submit", disabled: busy },
-                    busy ? 'Please wait...' : authMode === 'login' ? 'Sign in' : 'Create account',
-                    " ",
-                    h(Icon, { name: "arrow", size: 17 }))),
-            h("div", { className: "demo-login" },
-                h("div", { className: "divider-text" }, "OR EXPLORE AS DEMO"),
-                h("button", { onClick: () => this.auth('caregiver@demo.local', 'Demo12345!') },
-                    "Caregiver demo ",
-                    h(Icon, { name: "arrow", size: 14 })),
-                h("button", { onClick: () => this.auth('admin@demo.local', 'Demo12345!') },
-                    "Admin demo ",
-                    h(Icon, { name: "arrow", size: 14 })),
-                h("button", { onClick: () => this.auth('family.sleep@demo.local', 'Demo12345!') },
-                    "Sleep care family demo ",
-                    h(Icon, { name: "arrow", size: 14 })),
-                h("button", { onClick: () => this.auth('family.bathing@demo.local', 'Demo12345!') },
-                    "Bathing care family demo ",
-                    h(Icon, { name: "arrow", size: 14 })),
-                h("button", { onClick: () => this.auth('family.repetition@demo.local', 'Demo12345!') },
-                    "Repetition care family demo ",
-                    h(Icon, { name: "arrow", size: 14 }))),
-            h("div", { className: "modal-fineprint" }, "For Capstone demonstration only. Do not upload real patient data."))); }
+    renderLogin() {
+        const { authMode, authName, authEmail, authPassword, authError, showPassword, busy } = this.state;
+        const close = () => this.setState({ loginOpen: false, authPassword: '', authError: '' });
+        return h("div", { className: "modal-backdrop auth-backdrop", onClick: close },
+            h("section", { className: "auth-modal", role: "dialog", "aria-modal": "true", "aria-labelledby": "auth-title", "aria-describedby": "auth-description", onClick: (e) => e.stopPropagation() },
+                h("button", { className: "modal-x", "aria-label": "Close sign-in", onClick: close },
+                    h(Icon, { name: "close" })),
+                h("aside", { className: "auth-story", "aria-label": "Welcome to CareBridge" },
+                    h("div", { className: "auth-story-brand" },
+                        h("div", { className: "brand-logo" },
+                            h(Icon, { name: "heart", size: 24 })),
+                        h("strong", null, "CareBridge")),
+                    h("div", { className: "auth-story-art", "aria-hidden": "true" },
+                        h("div", { className: "auth-orbit orbit-one" }),
+                        h("div", { className: "auth-orbit orbit-two" }),
+                        h("div", { className: "auth-glass-heart" },
+                            h(Icon, { name: "heart", size: 70 })),
+                        h("span", { className: "auth-art-spark" },
+                            h(Icon, { name: "sparkles", size: 22 }))),
+                    h("div", { className: "eyebrow" }, "A LITTLE SUPPORT, EVERY DAY"),
+                    h("h2", null,
+                        "Care feels better,",
+                        h("br", null),
+                        "together."),
+                    h("p", null, "A calmer space to find guidance, share the little things, and care as a team."),
+                    h("div", { className: "auth-story-note" },
+                        h(Icon, { name: "users", size: 20 }),
+                        h("span", null,
+                            "Your care circle.",
+                            h("br", null),
+                            h("strong", null, "One place to feel supported.")))),
+                h("div", { className: "auth-content" },
+                    h("span", { className: "auth-welcome eyebrow" }, "YOUR CARE COMPANION"),
+                    h("h2", { id: "auth-title" }, authMode === 'login' ? 'Welcome back' : 'A little more support starts here'),
+                    h("p", { id: "auth-description" }, authMode === 'login' ? 'Sign in to your space for shared care.' : 'Create an account and bring your care team together.'),
+                    h("div", { className: "auth-tabs", role: "group", "aria-label": "Account access" },
+                        h("button", { type: "button", "aria-pressed": authMode === 'login', className: authMode === 'login' ? 'active' : '', onClick: () => this.setState({ authMode: 'login', authError: '' }) }, "Sign in"),
+                        h("button", { type: "button", "aria-pressed": authMode === 'register', className: authMode === 'register' ? 'active' : '', onClick: () => this.setState({ authMode: 'register', authError: '' }) }, "Register")),
+                    h("div", { className: "social-sign-in" },
+                        h("button", { type: "button", className: "social-btn google-btn", disabled: busy, onClick: () => this.socialSignIn('google') },
+                            h(ProviderIcon, { provider: "google" }),
+                            "Continue with Google"),
+                        h("button", { type: "button", className: "social-btn apple-btn", disabled: busy, onClick: () => this.socialSignIn('apple') },
+                            h(ProviderIcon, { provider: "apple" }),
+                            "Continue with Apple")),
+                    h("div", { className: "auth-divider" },
+                        h("span", null, "or continue with email")),
+                    authError && h("div", { className: "auth-error", role: "alert" },
+                        h(Icon, { name: "info", size: 17 }),
+                        h("span", null, authError)),
+                    h("form", { onSubmit: (e) => { e.preventDefault(); this.auth(); }, "aria-busy": busy },
+                        authMode === 'register' && h(Field, { label: "Full name" },
+                            h("input", { required: true, autoComplete: "name", maxLength: 100, minLength: 2, value: authName, onChange: (e) => this.setState({ authName: e.target.value }), placeholder: "Your name" })),
+                        h(Field, { label: "Email address" },
+                            h("input", { id: "auth-email", required: true, type: "email", autoComplete: "email", maxLength: 200, value: authEmail, onChange: (e) => this.setState({ authEmail: e.target.value }), placeholder: "you@example.com" })),
+                        h(Field, { label: "Password" },
+                            h("div", { className: "password-input" },
+                                h("input", { required: true, type: showPassword ? 'text' : 'password', autoComplete: authMode === 'register' ? 'new-password' : 'current-password', value: authPassword, onChange: (e) => this.setState({ authPassword: e.target.value }), placeholder: authMode === 'register' ? 'At least 8 characters' : 'Enter password', minLength: authMode === 'register' ? 8 : 1 }),
+                                h("button", { type: "button", className: "icon-btn", "aria-label": showPassword ? 'Hide password' : 'Show password', "aria-pressed": showPassword, onClick: () => this.setState({ showPassword: !showPassword }) },
+                                    h(Icon, { name: "eye", size: 18 })))),
+                        h("button", { className: "btn btn-primary wide auth-submit", type: "submit", disabled: busy },
+                            busy ? 'Please wait...' : authMode === 'login' ? 'Sign in' : 'Create account',
+                            h(Icon, { name: "arrow", size: 17 }))),
+                    h("details", { className: "demo-login" },
+                        h("summary", null, "Just exploring? Try a demo account"),
+                        h("div", { className: "demo-account-list" }, [['Caregiver demo', 'caregiver@demo.local'], ['Admin demo', 'admin@demo.local'], ['Sleep care family demo', 'family.sleep@demo.local'], ['Bathing care family demo', 'family.bathing@demo.local'], ['Repetition care family demo', 'family.repetition@demo.local']].map(([label, email]) => h("button", { key: email, disabled: busy, onClick: () => this.auth(email, 'Demo12345!') },
+                            label,
+                            h(Icon, { name: "arrow", size: 14 }))))),
+                    h("div", { className: "modal-fineprint" },
+                        h(Icon, { name: "shield", size: 13 }),
+                        h("span", null, "For Capstone demonstration only. Do not upload real patient data.")))));
+    }
     renderDetail() { const r = this.state.resourceDetail; if (!r)
         return null; return h("div", { className: "modal-backdrop", onClick: () => this.setState({ resourceDetail: null }) },
         h("div", { className: "detail-modal", onClick: (e) => e.stopPropagation() },
@@ -1480,9 +1619,10 @@ class App extends React.Component {
                     h("span", null, r.source || 'Source not supplied'))),
             h(Notice, { kind: "warning" }, "Demo information is not a real referral. Verify official contact details independently before contacting a service."),
             h("button", { className: "btn btn-primary wide", onClick: () => this.setState({ resourceDetail: null }) }, "Close details"))); }
-    render() { return h("div", { className: "app-shell" },
+    render() { return h("div", { className: 'app-shell ' + (this.state.sidebarCollapsed ? 'sidebar-collapsed ' : '') + (this.state.sidebarOpen ? 'sidebar-open' : '') },
+        this.state.sidebarOpen && h("button", { className: "sidebar-scrim", "aria-label": "Close navigation", onClick: () => { var _a; this.setState({ sidebarOpen: false }); (_a = document.getElementById('sidebar-toggle')) === null || _a === void 0 ? void 0 : _a.focus(); } }),
         this.renderSidebar(),
-        h("div", { className: "main-area" },
+        h("div", { className: "main-area", "aria-hidden": this.state.loginOpen || this.state.sidebarOpen ? true : undefined },
             this.renderTopbar(),
             this.state.view === 'agent' && h(AgentPanel, { user: this.state.user, circles: this.state.circles, onLogin: () => this.setState({ loginOpen: true }), onRefresh: () => this.refreshPrivate() }),
             " ",

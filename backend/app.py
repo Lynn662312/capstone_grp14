@@ -30,12 +30,13 @@ from fastapi.responses import Response
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, create_engine, func, select, or_, update
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, create_engine, delete, func, select, or_, update
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, sessionmaker, Session
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from backend.observability import tracer, operation, requests, request_duration, metrics_payload, log
 from opentelemetry import trace
+from backend.social_auth import AccountExistsError, UnverifiedEmailError, install_social_auth
 import json
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -61,6 +62,22 @@ class User(Base):
     email: Mapped[str] = mapped_column(String(200), unique=True, index=True)
     password_hash: Mapped[str] = mapped_column(String(300))
     role: Mapped[str] = mapped_column(String(30), default='caregiver')
+
+
+class SocialIdentity(Base):
+    __tablename__ = 'social_identities'
+    __table_args__ = (UniqueConstraint('provider', 'subject', name='uq_social_identity'),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    provider: Mapped[str] = mapped_column(String(16))
+    subject: Mapped[str] = mapped_column(String(255))
+    user_id: Mapped[int] = mapped_column(ForeignKey('users.id'), index=True)
+
+
+class SocialLoginHandoff(Base):
+    __tablename__ = 'social_login_handoffs'
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey('users.id'))
+    expires_at: Mapped[int] = mapped_column(Integer, index=True)
 
 class Resource(Base):
     __tablename__ = 'resources'
@@ -372,6 +389,58 @@ def pass_ok(password: str, saved: str) -> bool:
 
 def token_for(user: User):
     return jwt.encode({'sub': str(user.id), 'exp': datetime.now(timezone.utc) + timedelta(days=7)}, SESSION_SECRET, algorithm='HS256')
+
+
+def create_social_handoff(provider: str, claims: dict) -> str:
+    subject = str(claims['sub'])
+    if provider not in ('google', 'apple') or not subject or len(subject) > 255:
+        raise ValueError('Invalid social identity')
+    with SessionLocal() as db:
+        identity = db.scalar(select(SocialIdentity).where(SocialIdentity.provider == provider, SocialIdentity.subject == subject))
+        if identity:
+            user = db.get(User, identity.user_id)
+            if not user:
+                raise ValueError('Account no longer exists')
+        else:
+            email = str(claims.get('email', '')).strip().lower()
+            verified = claims.get('email_verified')
+            if not (verified is True or verified == 'true') or len(email) > 200 or not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+', email):
+                raise UnverifiedEmailError()
+            if db.scalar(select(User).where(User.email == email)):
+                # Existing local accounts have not verified their email. Do not
+                # silently merge identities or grant access to their care circles.
+                raise AccountExistsError()
+            name = str(claims.get('name') or 'CareBridge member').strip()[:100] or 'CareBridge member'
+            user = User(name=name, email=email, password_hash='!social-login-only!', role='caregiver')
+            db.add(user)
+            try:
+                db.flush()
+                db.add(SocialIdentity(provider=provider, subject=subject, user_id=user.id))
+                db.flush()
+            except IntegrityError:
+                db.rollback()
+                raise AccountExistsError() from None
+        ticket = secrets.token_urlsafe(32)
+        db.execute(delete(SocialLoginHandoff).where(SocialLoginHandoff.expires_at < int(time.time())))
+        db.add(SocialLoginHandoff(id=hashlib.sha256(ticket.encode()).hexdigest(), user_id=user.id, expires_at=int(time.time()) + 60))
+        db.commit()
+        return ticket
+
+
+def consume_social_handoff(ticket: str) -> dict:
+    with SessionLocal() as db:
+        user_id = db.execute(delete(SocialLoginHandoff).where(
+            SocialLoginHandoff.id == hashlib.sha256(ticket.encode()).hexdigest(),
+            SocialLoginHandoff.expires_at > int(time.time())
+        ).returning(SocialLoginHandoff.user_id)).scalar_one_or_none()
+        db.commit()
+        user = db.get(User, user_id) if user_id else None
+        if not user:
+            raise HTTPException(401, 'Sign-in has expired. Please try again.')
+        return {'user': user_out(user), 'token': token_for(user)}
+
+
+social_oauth = install_social_auth(app, SESSION_SECRET, create_social_handoff, consume_social_handoff)
 
 
 def current_user(credentials: HTTPAuthorizationCredentials | None = Depends(security), db: Session = Depends(db_session)):

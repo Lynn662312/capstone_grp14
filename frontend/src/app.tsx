@@ -18,6 +18,8 @@ const h: (...args: any[]) => any = (type: any, props: any, ...children: any[]) =
 type View = 'agent' | 'overview' | 'resources' | 'navigator' | 'knowledge' | 'circles' | 'logs' | 'admin';
 type Role = 'caregiver' | 'admin';
 interface User { id: number; name: string; email: string; role: Role }
+interface AuthSession { user: User; token: string }
+interface AuthProviders { google: {enabled: boolean}; apple: {enabled: boolean} }
 interface Resource { id: number; name: string; type: string; city: string; address: string; description: string; phone: string; stage: string; verified: boolean; demo: boolean; source: string }
 interface Guide { id: number; title: string; topic: string; stage: string; body: string; source: string; reviewed: boolean; demo: boolean }
 interface CareTask { id: number; title: string; due_date: string; assigned_to: number | null; done: boolean }
@@ -51,6 +53,8 @@ interface State {
   profiles: DemoProfile[]; profileId: string; tutorialCircleId: number | null; useLlm: boolean; conversationMode: 'auto' | 'chat' | 'tutorial'; view: View; user: User | null; resources: Resource[]; knowledge: Guide[]; circles: Circle[];
   activeCircleId: number | null; options: { cities: string[]; types: string[] }; busy: boolean;
   loginOpen: boolean; authMode: 'login' | 'register'; authName: string; authEmail: string; authPassword: string;
+  authProviders: AuthProviders; authError: string; showPassword: boolean;
+  sidebarCollapsed: boolean; sidebarOpen: boolean; isMobile: boolean;
   search: string; city: string; resourceType: string; stageFilter: string; resourceDetail: Resource | null;
   navStage: string; navNeed: string; navResult: Navigation | null;
   chatQuestion: string; chatMessages: ChatMessage[]; chatLoading: boolean; clearChatConfirm: boolean;
@@ -96,6 +100,8 @@ const ICON_PATHS: Record<string, string[]> = {
   sparkles:['m12 3 1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2L12 3z','M19 19l1 2 1-2-1-2-1 2z'],
   bell:['M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9','M10 21h4'],
   menu:['M3 6h18','M3 12h18','M3 18h18'],
+  panel:['M3 3h18v18H3z','M9 3v18','m15 9-3 3 3 3'],
+  eye:['M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12','M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6'],
   logout:['M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4','m16 17 5-5-5-5','M21 12H9'],
   settings:['M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6','M19.4 15a2 2 0 0 0 .4 2.2l-2.6 2.6A2 2 0 0 0 15 19.4a2 2 0 0 0-6 0 2 2 0 0 0-2.2.4l-2.6-2.6A2 2 0 0 0 4.6 15a2 2 0 0 0 0-6 2 2 0 0 0-.4-2.2l2.6-2.6A2 2 0 0 0 9 4.6a2 2 0 0 0 6 0 2 2 0 0 0 2.2-.4l2.6 2.6A2 2 0 0 0 19.4 9a2 2 0 0 0 0 6'],
   file:['M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z','M14 2v6h6','M8 13h8','M8 17h8'],
@@ -107,6 +113,9 @@ const ICON_PATHS: Record<string, string[]> = {
 };
 function Icon(p: { name: string; size?: number; className?: string }): any {
   return <svg className={p.className || ''} width={p.size || 19} height={p.size || 19} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{(ICON_PATHS[p.name] || ICON_PATHS.grid).map((d, i) => <path key={i} d={d} />)}</svg>;
+}
+function ProviderIcon(p: {provider: 'google' | 'apple'}): any {
+  return p.provider==='google'?<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M21.6 12.23c0-.71-.06-1.39-.18-2.05H12v3.88h5.38a4.6 4.6 0 0 1-2 3.02v2.51h3.24c1.9-1.75 2.98-4.33 2.98-7.36z"/><path fill="#34A853" d="M12 22c2.7 0 4.96-.9 6.62-2.41l-3.24-2.51c-.9.6-2.05.97-3.38.97-2.6 0-4.8-1.76-5.59-4.12H3.07v2.59A10 10 0 0 0 12 22z"/><path fill="#FBBC05" d="M6.41 13.93a6 6 0 0 1 0-3.86V7.48H3.07a10 10 0 0 0 0 9.04z"/><path fill="#EA4335" d="M12 5.95c1.47 0 2.79.5 3.83 1.51l2.87-2.87A9.6 9.6 0 0 0 12 2a10 10 0 0 0-8.93 5.48l3.34 2.59C7.2 7.71 9.4 5.95 12 5.95z"/></svg>:<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17.05 12.54c.03 3.13 2.75 4.17 2.78 4.18-.02.07-.44 1.49-1.44 2.95-.86 1.26-1.76 2.52-3.16 2.55-1.38.03-1.82-.82-3.4-.82-1.58 0-2.08.79-3.39.85-1.35.05-2.38-1.37-3.25-2.62-1.77-2.56-3.12-7.23-1.31-10.39a5.05 5.05 0 0 1 4.28-2.59c1.34-.03 2.6.91 3.41.91.82 0 2.35-1.12 3.96-.95.67.03 2.56.27 3.77 2.04-.1.07-2.25 1.31-2.23 3.89zM14.46 4.88c.72-.87 1.2-2.08 1.07-3.28-1.04.04-2.3.69-3.05 1.56-.67.77-1.26 2.01-1.1 3.19 1.16.09 2.35-.59 3.08-1.47z"/></svg>;
 }
 function Notice(p: { children: any; kind?: string }): any { return <div className={'notice '+(p.kind || '')}><Icon name="info" size={18}/><div>{p.children}</div></div> }
 function Badge(p: { children: any; variant?: string }): any {return <span className={'badge '+(p.variant || '')}>{p.children}</span>}
@@ -247,6 +256,8 @@ class App extends React.Component {
   state: State = {
     profiles:[], profileId:'', tutorialCircleId:null, useLlm:true, conversationMode:'auto', view:'overview', user:null, resources:[], knowledge:[], circles:[], activeCircleId:null,
     options:{cities:[],types:[]}, busy:false, loginOpen:false, authMode:'login', authName:'', authEmail:'', authPassword:'',
+    authProviders:{google:{enabled:false},apple:{enabled:false}}, authError:'', showPassword:false,
+    sidebarCollapsed:localStorage.getItem('carebridge_sidebar_collapsed')==='true', sidebarOpen:false, isMobile:window.matchMedia('(max-width:650px)').matches,
     search:'',city:'',resourceType:'',stageFilter:'',resourceDetail:null,
     navStage:'Mild',navNeed:'General support',navResult:null,
     chatQuestion:'',chatMessages:[{who:'assistant',text:'Hello! I can help you find relevant information from the caregiving knowledge base. Ask about daily routines, home safety, communication or caregiver support.'}],chatLoading:false,clearChatConfirm:false,
@@ -277,9 +288,33 @@ class App extends React.Component {
     }catch(e:any){this.setState({chatLoading:false});this.showToast(e.message,'error')}
   }
   loadHistory(user:User|null,circleId:number|null,profileId:string):ChatMessage[] { try {const raw=sessionStorage.getItem(this.historyKey(user,circleId,profileId));const data=raw?JSON.parse(raw):[];return Array.isArray(data)?data.filter((m:any)=>m && (m.who==='user'||m.who==='assistant') && typeof m.text==='string').slice(-30):[]} catch(_e){return []} }
-  componentDidUpdate(_previousProps:any, previous:State) { if(previous.user?.id===this.state.user?.id && previous.tutorialCircleId===this.state.tutorialCircleId && previous.profileId===this.state.profileId && previous.chatMessages!==this.state.chatMessages){try{sessionStorage.setItem(this.historyKey(this.state.user,this.state.tutorialCircleId,this.state.profileId),JSON.stringify(this.state.chatMessages.slice(-30)))}catch(_e){}} }
+  private authFocusReturn: HTMLElement | null = null;
+  private viewportChange = () => this.setState({isMobile:window.matchMedia('(max-width:650px)').matches,sidebarOpen:false});
+  private restoreFromProvider = (e:PageTransitionEvent) => {if(e.persisted)this.setState({busy:false})};
+  private keyboardNavigation = (e:KeyboardEvent) => {
+    if(e.key==='Escape'){if(this.state.loginOpen)this.setState({loginOpen:false,authPassword:'',authError:''});else if(this.state.sidebarOpen){this.setState({sidebarOpen:false});document.getElementById('sidebar-toggle')?.focus();}}
+    const dialog=document.querySelector(this.state.loginOpen?'.auth-modal':'.sidebar-open .sidebar');
+    if(e.key==='Tab' && dialog){const controls=Array.from(dialog.querySelectorAll<HTMLElement>('button:not(:disabled),input,select,a[href],summary')).filter(el=>el.getClientRects().length>0);const first=controls[0],last=controls[controls.length-1];if(e.shiftKey&&document.activeElement===first){e.preventDefault();last?.focus()}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first?.focus()}}
+  };
+  componentDidUpdate(_previousProps:any, previous:State) {
+    if(previous.user?.id===this.state.user?.id && previous.tutorialCircleId===this.state.tutorialCircleId && previous.profileId===this.state.profileId && previous.chatMessages!==this.state.chatMessages){try{sessionStorage.setItem(this.historyKey(this.state.user,this.state.tutorialCircleId,this.state.profileId),JSON.stringify(this.state.chatMessages.slice(-30)))}catch(_e){}}
+    if(!previous.loginOpen&&this.state.loginOpen){this.authFocusReturn=document.activeElement as HTMLElement;requestAnimationFrame(()=>document.getElementById('auth-email')?.focus())}
+    if(previous.loginOpen&&!this.state.loginOpen){this.authFocusReturn?.focus()}
+    if(!previous.sidebarOpen&&this.state.sidebarOpen){requestAnimationFrame(()=>document.querySelector<HTMLElement>('.sidebar-close')?.focus())}
+    document.body.style.overflow=this.state.loginOpen||this.state.sidebarOpen?'hidden':'';
+  }
+  componentWillUnmount(){window.removeEventListener('resize',this.viewportChange);window.removeEventListener('keydown',this.keyboardNavigation);window.removeEventListener('pageshow',this.restoreFromProvider);document.body.style.overflow=''}
   async componentDidMount() {
+    window.addEventListener('resize',this.viewportChange);window.addEventListener('keydown',this.keyboardNavigation);window.addEventListener('pageshow',this.restoreFromProvider);
     await this.refreshPublic();
+    try {const authProviders=await api<AuthProviders>('/auth/providers');this.setState({authProviders})}catch(_e){}
+    const params=new URLSearchParams(window.location.search);
+    const authResult=params.get('auth'),authError=params.get('auth_error');
+    if(authResult||authError){params.delete('auth');params.delete('auth_error');const query=params.toString();window.history.replaceState({},'',window.location.pathname+(query?'?'+query:'')+window.location.hash)}
+    if(authResult==='success'){
+      try{await this.acceptSession(await api<AuthSession>('/auth/social/session','POST',{}))}
+      catch(_e){this.setState({loginOpen:true,authError:'Sign-in has expired. Please try again.'})}
+    }else if(authError){const messages:Record<string,string>={unavailable:'Social sign-in is currently unavailable. Please use email.',account_exists:'This email already has an account. Please sign in with your existing method.',unverified_email:'Please verify your email with your sign-in provider first.',provider_failed:'Sign-in was cancelled or could not be completed. Please try again.'};this.setState({loginOpen:true,authError:messages[authError]||messages.provider_failed})}
     try {const profiles=await api<DemoProfile[]>('/mock-profiles'); this.setState({profiles});} catch(_e) {}
     if (localStorage.getItem('carebridge_token')) {
       try { const user=await api<User>('/auth/me'); this.setState({user,chatMessages:this.loadHistory(user,null,'')}); await this.refreshPrivate(user); }
@@ -301,19 +336,28 @@ class App extends React.Component {
       if(who.role==='admin'){const adminOverview=await api('/admin/overview');this.setState({adminOverview});}
     }catch(err:any){this.showToast(err.message,'error')}
   }
-  changeView(view:View){this.setState({view,resourceDetail:null});window.scrollTo({top:0,behavior:'smooth'}); if(view==='navigator'&&!this.state.navResult)this.runNavigation();}
+  changeView(view:View){const closeDrawer=this.state.sidebarOpen;this.setState({view,resourceDetail:null,sidebarOpen:false},()=>{if(closeDrawer)document.getElementById('sidebar-toggle')?.focus()});window.scrollTo({top:0,behavior:'smooth'}); if(view==='navigator'&&!this.state.navResult)this.runNavigation();}
+  toggleSidebar(){if(this.state.isMobile){this.setState({sidebarOpen:!this.state.sidebarOpen});return}const sidebarCollapsed=!this.state.sidebarCollapsed;localStorage.setItem('carebridge_sidebar_collapsed',String(sidebarCollapsed));this.setState({sidebarCollapsed})}
+  async acceptSession(result:AuthSession){
+    localStorage.setItem('carebridge_token',result.token);
+    this.setState({user:result.user,loginOpen:false,authPassword:'',authEmail:'',authError:'',busy:false,view:'overview',tutorialCircleId:null,profileId:'',chatMessages:this.loadHistory(result.user,null,'')});
+    await this.refreshPrivate(result.user);this.showToast('Welcome, '+result.user.name+'!');
+  }
+  socialSignIn(provider:'google'|'apple'){
+    if(this.state.busy)return;
+    if(!this.state.authProviders[provider].enabled){this.setState({authError:'Social sign-in is currently unavailable. Please use email.'});return}
+    this.setState({busy:true,authError:''});window.location.assign('/api/auth/'+provider+'/start');
+  }
   async auth(email?:string, password?:string) {
     const isRegister=this.state.authMode==='register' && !email;
     const address=(email || this.state.authEmail).trim();const secret=password || this.state.authPassword;
     if(!address || !secret){this.showToast('Enter your email and password.','error');return}
-    this.setState({busy:true});
+    if(this.state.busy)return;
+    this.setState({busy:true,authError:''});
     try {
-      const result=await api<{user:User;token:string}>(isRegister?'/auth/register':'/auth/login','POST',isRegister?{name:this.state.authName,email:address,password:secret}:{email:address,password:secret});
-      localStorage.setItem('carebridge_token',result.token);
-      this.setState({user:result.user,loginOpen:false,authPassword:'',authEmail:'',busy:false,view:'overview',tutorialCircleId:null,profileId:'',chatMessages:this.loadHistory(result.user,null,'')});
-      await this.refreshPrivate(result.user);
-      this.showToast('Welcome, '+result.user.name+'!');
-    }catch(err:any){this.setState({busy:false});this.showToast(err.message,'error')}
+      const result=await api<AuthSession>(isRegister?'/auth/register':'/auth/login','POST',isRegister?{name:this.state.authName,email:address,password:secret}:{email:address,password:secret});
+      await this.acceptSession(result);
+    }catch(err:any){this.setState({busy:false,authError:err.message})}
   }
   logout(){localStorage.removeItem('carebridge_token');this.setState({user:null,circles:[],activeCircleId:null,tutorialCircleId:null,profileId:'',chatQuestion:'',chatMessages:this.loadHistory(null,null,''),chatLoading:false,clearChatConfirm:false,view:'overview'});this.showToast('Signed out.')}
   async runNavigation() {
@@ -376,13 +420,13 @@ class App extends React.Component {
   async createGuide(){try {await api('/admin/knowledge','POST',{title:this.state.newGuideTitle,topic:this.state.newGuideTopic,body:this.state.newGuideBody});this.setState({newGuideTitle:'',newGuideBody:''});await this.refreshPublic();await this.refreshPrivate();this.showToast('Knowledge document added. Source review is still required.')}
     catch(err:any){this.showToast(err.message,'error')}
   }
-  renderSidebar():any {const {view,user}=this.state;return <aside className="sidebar">
-    <div className="brand"><div className="brand-logo"><Icon name="heart" size={23}/></div><div><strong>CareBridge</strong><small>DEMENTIA CARE SUPPORT</small></div></div>
-    <div className="sidebar-label">WORKSPACE</div><nav className="nav-list" aria-label="Main navigation">{NAV.map(item=><button key={item.view} className={'nav-item '+(view===item.view?'selected':'')} onClick={()=>this.changeView(item.view)}><Icon name={item.icon} size={19}/><span className="nav-copy"><strong>{item.title}</strong><small>{item.subtitle}</small></span>{view===item.view && <span className="nav-selection-dot"/>}</button>)}
-      {user?.role==='admin'&&<button className={'nav-item '+(view==='admin'?'selected':'')} onClick={()=>this.changeView('admin')}><Icon name="settings" size={19}/><span className="nav-copy"><strong>Admin Console</strong><small>Manage resources and guides</small></span></button>}
+  renderSidebar():any {const {view,user,isMobile,sidebarOpen,loginOpen}=this.state;return <aside id="main-sidebar" className="sidebar" aria-label="Workspace navigation" aria-hidden={loginOpen||(isMobile&&!sidebarOpen)?true:undefined}>
+    <div className="brand"><div className="brand-logo"><Icon name="heart" size={23}/></div><div className="brand-name"><strong>CareBridge</strong><small>DEMENTIA CARE SUPPORT</small></div><button className="icon-btn sidebar-close" aria-label="Close navigation" onClick={()=>{this.setState({sidebarOpen:false});document.getElementById('sidebar-toggle')?.focus()}}><Icon name="close"/></button></div>
+    <div className="sidebar-label">WORKSPACE</div><nav className="nav-list" aria-label="Main navigation">{NAV.map(item=><button key={item.view} className={'nav-item '+(view===item.view?'selected':'')} title={item.title} aria-label={item.title} aria-current={view===item.view?'page':undefined} onClick={()=>this.changeView(item.view)}><Icon name={item.icon} size={19}/><span className="nav-copy"><strong>{item.title}</strong><small>{item.subtitle}</small></span>{view===item.view && <span className="nav-selection-dot"/>}</button>)}
+      {user?.role==='admin'&&<button className={'nav-item '+(view==='admin'?'selected':'')} title="Admin Console" aria-label="Admin Console" aria-current={view==='admin'?'page':undefined} onClick={()=>this.changeView('admin')}><Icon name="settings" size={19}/><span className="nav-copy"><strong>Admin Console</strong><small>Manage resources and guides</small></span></button>}
     </nav><div className="sidebar-bottom"><div className="side-help"><div className="help-spark"><Icon name="sparkles" size={21}/></div><strong>You're not alone.</strong><p>Find resources, share care responsibilities, and feel supported.</p><button onClick={()=>this.changeView('knowledge')}>Explore knowledge <Icon name="arrow" size={14}/></button></div><div className="side-footer">CAPSTONE MVP <span>v0.1</span></div></div>
   </aside>}
-  renderTopbar():any {const {user,language}=this.state;return <header className="topbar"><div className="breadcrumbs">CareBridge <Icon name="chevron" size={13}/><b>{NAV.find(i=>i.view===this.state.view)?.title || 'Admin Console'}</b></div><div className="top-actions"><label className="language-picker"><span className="sr-only">Language / Bahasa / 语言</span><select aria-label="Language / Bahasa / 语言" value={language} onChange={(e:any)=>{const language=e.target.value;localStorage.setItem('carebridge_language',language);document.documentElement.lang=language==='zh'?'zh-Hans':language;this.setState({language})}}><option value="en">English</option><option value="ms">Bahasa Melayu</option><option value="zh">中文</option></select></label><span className="demo-pill"><span/> DEMO ENVIRONMENT</span>{user?<div className="profile"><div className="avatar">{user.name.charAt(0)}</div><span><strong>{user.name}</strong><small>{user.role==='admin'?'Administrator':'Caregiver'}</small></span><button className="icon-btn" title="Sign out" onClick={()=>this.logout()}><Icon name="logout"/></button></div>:<button className="btn btn-primary small" onClick={()=>this.setState({loginOpen:true})}>Sign in <Icon name="arrow" size={15}/></button>}</div></header>}
+  renderTopbar():any {const {user,language,isMobile,sidebarOpen,sidebarCollapsed}=this.state;const expanded=isMobile?sidebarOpen:!sidebarCollapsed;return <header className="topbar"><div className="topbar-leading"><button id="sidebar-toggle" className="icon-btn sidebar-toggle" aria-controls="main-sidebar" aria-expanded={expanded} aria-label={expanded?'Collapse sidebar':'Expand sidebar'} title={expanded?'Collapse sidebar':'Expand sidebar'} onClick={()=>this.toggleSidebar()}><Icon name={isMobile?'menu':'panel'} size={20}/></button><div className="breadcrumbs">CareBridge <Icon name="chevron" size={13}/><b>{NAV.find(i=>i.view===this.state.view)?.title || 'Admin Console'}</b></div></div><div className="top-actions"><label className="language-picker"><span className="sr-only">Language / Bahasa / 语言</span><select aria-label="Language / Bahasa / 语言" value={language} onChange={(e:any)=>{const language=e.target.value;localStorage.setItem('carebridge_language',language);document.documentElement.lang=language==='zh'?'zh-Hans':language;this.setState({language})}}><option value="en">English</option><option value="ms">Bahasa Melayu</option><option value="zh">中文</option></select></label><span className="demo-pill"><span/> DEMO ENVIRONMENT</span>{user?<div className="profile"><div className="avatar">{user.name.charAt(0)}</div><span><strong>{user.name}</strong><small>{user.role==='admin'?'Administrator':'Caregiver'}</small></span><button className="icon-btn" title="Sign out" onClick={()=>this.logout()}><Icon name="logout"/></button></div>:<button className="btn btn-primary small" onClick={()=>this.setState({loginOpen:true})}>Sign in <Icon name="arrow" size={15}/></button>}</div></header>}
   renderOverview():any {const {resources,knowledge,user,circles}=this.state; const done=circles.reduce((n,c)=>n+c.tasks.filter(t=>t.done).length,0);return <div className="page">
     <Heading eyebrow="YOUR CARE COMPANION" title={user?'Welcome back, '+user.name.split(' ')[0]:'Better care begins with better support.'} subtitle="One place for reliable navigation, caregiving knowledge, and shared daily care." />
     <div className="hero"><div className="hero-text"><span className="hero-kicker"><Icon name="sparkles" size={15}/> CARE WITH CONFIDENCE</span><h2>Every small act of care<br/>makes a difference.</h2><p>Explore support services, find practical information, and stay connected with your care team — all in one place.</p><div className="hero-ctas"><button className="btn btn-white" onClick={()=>this.changeView('resources')}>Explore resources <Icon name="arrow" size={17}/></button><button className="hero-link" onClick={()=>this.changeView('navigator')}>Find guided support <Icon name="chevron" size={16}/></button></div></div><div className="hero-art" aria-hidden="true"><div className="halo halo-one"/><div className="halo halo-two"/><div className="hero-heart"><Icon name="heart" size={94}/></div><span className="art-bubble a">✦</span><span className="art-bubble b">♡</span><span className="art-bubble c">+</span></div></div>
@@ -427,9 +471,42 @@ class App extends React.Component {
     <div className="panel knowledge-admin"><SectionTitle title="Add a knowledge document" label="Documents remain unreviewed until a separate clinical/source review process is completed."/><div className="form-grid-two"><Field label="Document title"><input value={newGuideTitle} onChange={(e:any)=>this.setState({newGuideTitle:e.target.value})} placeholder="Caregiving guide title"/></Field><Field label="Topic"><select value={newGuideTopic} onChange={(e:any)=>this.setState({newGuideTopic:e.target.value})}>{['General','Communication','Safety','Sleep','Support','Planning'].map(v=><option key={v}>{v}</option>)}</select></Field></div><Field label="Content"><textarea rows={3} value={newGuideBody} onChange={(e:any)=>this.setState({newGuideBody:e.target.value})} placeholder="Paste reviewed source material; include bibliographic details in your final system."/></Field><button className="btn btn-primary" onClick={()=>this.createGuide()} disabled={!newGuideTitle.trim()||newGuideBody.length<20}><Icon name="plus" size={16}/> Add document</button></div>
     </div>}
     </div>}
-  renderLogin():any {const {authMode,authName,authEmail,authPassword,busy}=this.state;return <div className="modal-backdrop" onClick={()=>this.setState({loginOpen:false})}><div className="auth-modal" onClick={(e:any)=>e.stopPropagation()}><button className="modal-x" onClick={()=>this.setState({loginOpen:false})}><Icon name="close"/></button><div className="auth-icon"><Icon name="heart" size={30}/></div><h2>{authMode==='login'?'Welcome to CareBridge':'Create your account'}</h2><p>Keep your care team organized and supported.</p><div className="auth-tabs"><button className={authMode==='login'?'active':''} onClick={()=>this.setState({authMode:'login'})}>Sign in</button><button className={authMode==='register'?'active':''} onClick={()=>this.setState({authMode:'register'})}>Register</button></div><form onSubmit={(e:any)=>{e.preventDefault();this.auth()}}>{authMode==='register'&&<Field label="Full name"><input required value={authName} onChange={(e:any)=>this.setState({authName:e.target.value})} placeholder="Your name"/></Field>}<Field label="Email address"><input required type="email" value={authEmail} onChange={(e:any)=>this.setState({authEmail:e.target.value})} placeholder="you@example.com"/></Field><Field label="Password"><input required type="password" value={authPassword} onChange={(e:any)=>this.setState({authPassword:e.target.value})} placeholder={authMode==='register'?'At least 8 characters':'Enter password'} minLength={authMode==='register'?8:1}/></Field><button className="btn btn-primary wide" type="submit" disabled={busy}>{busy?'Please wait...':authMode==='login'?'Sign in':'Create account'} <Icon name="arrow" size={17}/></button></form><div className="demo-login"><div className="divider-text">OR EXPLORE AS DEMO</div><button onClick={()=>this.auth('caregiver@demo.local','Demo12345!')}>Caregiver demo <Icon name="arrow" size={14}/></button><button onClick={()=>this.auth('admin@demo.local','Demo12345!')}>Admin demo <Icon name="arrow" size={14}/></button><button onClick={()=>this.auth('family.sleep@demo.local','Demo12345!')}>Sleep care family demo <Icon name="arrow" size={14}/></button><button onClick={()=>this.auth('family.bathing@demo.local','Demo12345!')}>Bathing care family demo <Icon name="arrow" size={14}/></button><button onClick={()=>this.auth('family.repetition@demo.local','Demo12345!')}>Repetition care family demo <Icon name="arrow" size={14}/></button></div><div className="modal-fineprint">For Capstone demonstration only. Do not upload real patient data.</div></div></div>}
+  renderLogin():any {
+    const {authMode,authName,authEmail,authPassword,authError,showPassword,busy}=this.state;
+    const close=()=>this.setState({loginOpen:false,authPassword:'',authError:''});
+    return <div className="modal-backdrop auth-backdrop" onClick={close}>
+      <section className="auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-title" aria-describedby="auth-description" onClick={(e:any)=>e.stopPropagation()}>
+        <button className="modal-x" aria-label="Close sign-in" onClick={close}><Icon name="close"/></button>
+        <aside className="auth-story" aria-label="Welcome to CareBridge">
+          <div className="auth-story-brand"><div className="brand-logo"><Icon name="heart" size={24}/></div><strong>CareBridge</strong></div>
+          <div className="auth-story-art" aria-hidden="true"><div className="auth-orbit orbit-one"/><div className="auth-orbit orbit-two"/><div className="auth-glass-heart"><Icon name="heart" size={70}/></div><span className="auth-art-spark"><Icon name="sparkles" size={22}/></span></div>
+          <div className="eyebrow">A LITTLE SUPPORT, EVERY DAY</div><h2>Care feels better,<br/>together.</h2>
+          <p>A calmer space to find guidance, share the little things, and care as a team.</p>
+          <div className="auth-story-note"><Icon name="users" size={20}/><span>Your care circle.<br/><strong>One place to feel supported.</strong></span></div>
+        </aside>
+        <div className="auth-content">
+          <span className="auth-welcome eyebrow">YOUR CARE COMPANION</span>
+          <h2 id="auth-title">{authMode==='login'?'Welcome back':'A little more support starts here'}</h2>
+          <p id="auth-description">{authMode==='login'?'Sign in to your space for shared care.':'Create an account and bring your care team together.'}</p>
+          <div className="auth-tabs" role="group" aria-label="Account access"><button type="button" aria-pressed={authMode==='login'} className={authMode==='login'?'active':''} onClick={()=>this.setState({authMode:'login',authError:''})}>Sign in</button><button type="button" aria-pressed={authMode==='register'} className={authMode==='register'?'active':''} onClick={()=>this.setState({authMode:'register',authError:''})}>Register</button></div>
+          <div className="social-sign-in"><button type="button" className="social-btn google-btn" disabled={busy} onClick={()=>this.socialSignIn('google')}><ProviderIcon provider="google"/>Continue with Google</button><button type="button" className="social-btn apple-btn" disabled={busy} onClick={()=>this.socialSignIn('apple')}><ProviderIcon provider="apple"/>Continue with Apple</button></div>
+          <div className="auth-divider"><span>or continue with email</span></div>
+          {authError&&<div className="auth-error" role="alert"><Icon name="info" size={17}/><span>{authError}</span></div>}
+          <form onSubmit={(e:any)=>{e.preventDefault();this.auth()}} aria-busy={busy}>
+            {authMode==='register'&&<Field label="Full name"><input required autoComplete="name" maxLength={100} minLength={2} value={authName} onChange={(e:any)=>this.setState({authName:e.target.value})} placeholder="Your name"/></Field>}
+            <Field label="Email address"><input id="auth-email" required type="email" autoComplete="email" maxLength={200} value={authEmail} onChange={(e:any)=>this.setState({authEmail:e.target.value})} placeholder="you@example.com"/></Field>
+            <Field label="Password"><div className="password-input"><input required type={showPassword?'text':'password'} autoComplete={authMode==='register'?'new-password':'current-password'} value={authPassword} onChange={(e:any)=>this.setState({authPassword:e.target.value})} placeholder={authMode==='register'?'At least 8 characters':'Enter password'} minLength={authMode==='register'?8:1}/><button type="button" className="icon-btn" aria-label={showPassword?'Hide password':'Show password'} aria-pressed={showPassword} onClick={()=>this.setState({showPassword:!showPassword})}><Icon name="eye" size={18}/></button></div></Field>
+            <button className="btn btn-primary wide auth-submit" type="submit" disabled={busy}>{busy?'Please wait...':authMode==='login'?'Sign in':'Create account'}<Icon name="arrow" size={17}/></button>
+          </form>
+          <details className="demo-login"><summary>Just exploring? Try a demo account</summary><div className="demo-account-list">{[['Caregiver demo','caregiver@demo.local'],['Admin demo','admin@demo.local'],['Sleep care family demo','family.sleep@demo.local'],['Bathing care family demo','family.bathing@demo.local'],['Repetition care family demo','family.repetition@demo.local']].map(([label,email])=><button key={email} disabled={busy} onClick={()=>this.auth(email,'Demo12345!')}>{label}<Icon name="arrow" size={14}/></button>)}</div></details>
+          <div className="modal-fineprint"><Icon name="shield" size={13}/><span>For Capstone demonstration only. Do not upload real patient data.</span></div>
+        </div>
+      </section>
+    </div>
+  }
+
   renderDetail():any {const r=this.state.resourceDetail;if(!r)return null;return <div className="modal-backdrop" onClick={()=>this.setState({resourceDetail:null})}><div className="detail-modal" onClick={(e:any)=>e.stopPropagation()}><button className="modal-x" onClick={()=>this.setState({resourceDetail:null})}><Icon name="close"/></button><div className="resource-icon large"><Icon name="building" size={28}/></div><Badge variant={r.verified?'verified':'demo'}>{r.demo?'Fictional sample listing':r.verified?'Admin verified':'Verification pending'}</Badge><h2>{r.name}</h2><p>{r.description}</p><div className="detail-lines"><div><Icon name="pin" size={17}/><span>{r.city} · {r.address||'Address not provided'}</span></div><div><Icon name="heart" size={17}/><span>{r.type} · {r.stage}</span></div><div><Icon name="file" size={17}/><span>{r.source||'Source not supplied'}</span></div></div><Notice kind="warning">Demo information is not a real referral. Verify official contact details independently before contacting a service.</Notice><button className="btn btn-primary wide" onClick={()=>this.setState({resourceDetail:null})}>Close details</button></div></div>}
-  render():any {return <div className="app-shell">{this.renderSidebar()}<div className="main-area">{this.renderTopbar()}{this.state.view==='agent'&&<AgentPanel user={this.state.user} circles={this.state.circles} onLogin={()=>this.setState({loginOpen:true})} onRefresh={()=>this.refreshPrivate()}/>} {this.state.view==='overview'&&this.renderOverview()}{this.state.view==='resources'&&this.renderResources()}{this.state.view==='navigator'&&this.renderNavigator()}{this.state.view==='knowledge'&&this.renderKnowledge()}{this.state.view==='circles'&&this.renderCircles()}{this.state.view==='logs'&&this.renderLogs()}{this.state.view==='admin'&&this.renderAdmin()}<div className="language-note">Language changes the interface. Resource descriptions, knowledge documents, user entries and assistant answers remain in their original language.</div><footer className="footer">© 2026 CareBridge Academic Prototype <span>Designed for dementia care support · Not a medical device</span></footer></div>{this.state.loginOpen&&this.renderLogin()}{this.renderDetail()}{this.state.toast&&<div className={'toast '+this.state.toast.type} role="alert">{this.state.toast.type==='error'?<Icon name="info" size={18}/>:<Icon name="check" size={18}/>}<span>{this.state.toast.message}</span><button onClick={()=>this.setState({toast:null})}><Icon name="close" size={15}/></button></div>}</div>}
+  render():any {return <div className={'app-shell '+(this.state.sidebarCollapsed?'sidebar-collapsed ':'')+(this.state.sidebarOpen?'sidebar-open':'')}>{this.state.sidebarOpen&&<button className="sidebar-scrim" aria-label="Close navigation" onClick={()=>{this.setState({sidebarOpen:false});document.getElementById('sidebar-toggle')?.focus()}}/>}{this.renderSidebar()}<div className="main-area" aria-hidden={this.state.loginOpen||this.state.sidebarOpen?true:undefined}>{this.renderTopbar()}{this.state.view==='agent'&&<AgentPanel user={this.state.user} circles={this.state.circles} onLogin={()=>this.setState({loginOpen:true})} onRefresh={()=>this.refreshPrivate()}/>} {this.state.view==='overview'&&this.renderOverview()}{this.state.view==='resources'&&this.renderResources()}{this.state.view==='navigator'&&this.renderNavigator()}{this.state.view==='knowledge'&&this.renderKnowledge()}{this.state.view==='circles'&&this.renderCircles()}{this.state.view==='logs'&&this.renderLogs()}{this.state.view==='admin'&&this.renderAdmin()}<div className="language-note">Language changes the interface. Resource descriptions, knowledge documents, user entries and assistant answers remain in their original language.</div><footer className="footer">© 2026 CareBridge Academic Prototype <span>Designed for dementia care support · Not a medical device</span></footer></div>{this.state.loginOpen&&this.renderLogin()}{this.renderDetail()}{this.state.toast&&<div className={'toast '+this.state.toast.type} role="alert">{this.state.toast.type==='error'?<Icon name="info" size={18}/>:<Icon name="check" size={18}/>}<span>{this.state.toast.message}</span><button onClick={()=>this.setState({toast:null})}><Icon name="close" size={15}/></button></div>}</div>}
 }
 
 ReactDOM.render(<App />,document.getElementById('root'));

@@ -67,6 +67,8 @@ python -m uvicorn backend.app:app --reload --host 127.0.0.1 --port 8000
 
 基础演示账号：`caregiver@demo.local` / `Demo12345!`。三位可登录的虚构患者家属及其护理历史，请按 [FAMILY_DEMO.md](FAMILY_DEMO.md) 导入并使用；这些公开密码仅供本机演示。
 
+Google / Apple 登录及注册的 OAuth 配置见 [SOCIAL_LOGIN.md](SOCIAL_LOGIN.md)。未配置提供商凭据时，仍可使用邮箱及演示账号登录。
+
 ## 配置 DeepSeek 与语义检索
 
 将 `.env.example` 复制为项目根目录下的 `.env`，自行填写可用的模型名称和密钥；真实密钥不要提交 Git：

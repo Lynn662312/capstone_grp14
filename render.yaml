@@ -15,7 +15,7 @@ services:
       - key: SESSION_SECRET
         generateValue: true
       - key: DATABASE_URL
-        value: sqlite:////tmp/carebridge-demo.db
+        sync: false
       - key: DEMO_SEED
         value: "true"
       - key: EMBEDDING_SEARCH

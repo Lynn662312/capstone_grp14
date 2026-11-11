@@ -67,7 +67,9 @@ python -m uvicorn backend.app:app --reload --host 127.0.0.1 --port 8000
 
 基础演示账号：`caregiver@demo.local` / `Demo12345!`。三位可登录的虚构患者家属及其护理历史，请按 [FAMILY_DEMO.md](FAMILY_DEMO.md) 导入并使用；这些公开密码仅供本机演示。
 
-Google / Apple 登录及注册的 OAuth 配置见 [SOCIAL_LOGIN.md](SOCIAL_LOGIN.md)。未配置提供商凭据时，仍可使用邮箱及演示账号登录。
+Google 登录和邮箱密码重置配置见 [认证配置](docs/setup/AUTHENTICATION.md)。Google 选项位于邮箱表单下方；Apple 登录已移除。未配置提供商凭据时，仍可使用邮箱及演示账号登录。
+
+项目文档入口：[docs/README.md](docs/README.md)，包含当前 API、架构、里程碑，以及上传文档与当前实现的[冲突检查](docs/reviews/ATTACHMENT_REVIEW.md)。原始规划文档单独保存在参考目录，不会被当作已实现功能。
 
 ## 配置 DeepSeek 与语义检索
 
@@ -97,7 +99,7 @@ LLM_API_KEY=你的密钥
 ## 开发与测试
 
 ```bash
-python -m pip install pytest
+python -m pip install pytest "numpy>=1.26,<3"
 python -m pytest -q backend/tests
 ```
 

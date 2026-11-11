@@ -1,6 +1,5 @@
 """OIDC flow tests use signed test tokens and mocked provider HTTP, no accounts."""
 import hashlib
-import json
 import time
 from urllib.parse import parse_qs, urlsplit
 
@@ -23,7 +22,7 @@ def social(tmp_path, monkeypatch):
     module.Base.metadata.create_all(engine)
     monkeypatch.setattr(module, 'SessionLocal', sessionmaker(bind=engine))
     monkeypatch.setenv('PUBLIC_BASE_URL', 'https://carebridge.example')
-    for provider in ('GOOGLE', 'APPLE'):
+    for provider in ('GOOGLE',):
         monkeypatch.setenv(provider + '_CLIENT_ID', provider.lower() + '-test-client')
         monkeypatch.setenv(provider + '_CLIENT_SECRET', 'test-provider-secret-do-not-log')
     app = FastAPI()
@@ -34,8 +33,8 @@ def social(tmp_path, monkeypatch):
     context = {'nonce': {}, 'claims': {}, 'exchange_count': 0, 'wrong_key': False}
 
     def provider_http(request):
-        provider = 'apple' if request.url.host == 'appleid.apple.com' else 'google'
-        origin = 'https://appleid.apple.com' if provider == 'apple' else 'https://accounts.google.com'
+        provider = 'google'
+        origin = 'https://accounts.google.com'
         if request.url.path.endswith('openid-configuration'):
             return httpx.Response(200, json={'issuer': origin, 'authorization_endpoint': origin + '/authorize',
                 'token_endpoint': origin + '/token', 'jwks_uri': origin + '/keys',
@@ -54,13 +53,13 @@ def social(tmp_path, monkeypatch):
         now = int(time.time())
         claims = {'iss': origin, 'sub': provider + '-subject', 'aud': provider + '-test-client', 'iat': now,
                   'exp': now + 300, 'nonce': context['nonce'][provider], 'email': provider + '@example.test',
-                  'email_verified': 'true' if provider == 'apple' else True, 'name': 'Test Caregiver'}
+                  'email_verified': True, 'name': 'Test Caregiver'}
         claims.update(context['claims'])
         signing_key = rsa.generate_private_key(public_exponent=65537, key_size=2048) if context['wrong_key'] else key
         token = jwt.encode(claims, signing_key, algorithm='RS256', headers={'kid': 'test-key'})
         return httpx.Response(200, json={'access_token': 'provider-access-token', 'token_type': 'Bearer', 'id_token': token})
 
-    for provider in ('google', 'apple'):
+    for provider in ('google',):
         oauth.create_client(provider).client_kwargs['transport'] = httpx.MockTransport(provider_http)
     with TestClient(app, base_url='https://carebridge.example', follow_redirects=False) as client:
         def start(provider):
@@ -71,24 +70,20 @@ def social(tmp_path, monkeypatch):
             if provider == 'google':
                 assert query['code_challenge_method'] == ['S256']
                 context['challenge'] = query['code_challenge'][0]
-            else:
-                assert query['response_mode'] == ['form_post']
-                assert 'httponly' in response.headers['set-cookie'].lower()
-                assert 'secure' in response.headers['set-cookie'].lower()
-                assert 'samesite=none' in response.headers['set-cookie'].lower()
+            assert 'httponly' in response.headers['set-cookie'].lower()
+            assert 'samesite=lax' in response.headers['set-cookie'].lower()
             return query['state'][0]
         yield client, module, context, start
     engine.dispose()
 
 
-@pytest.mark.parametrize('provider', ['google', 'apple'])
+@pytest.mark.parametrize('provider', ['google'])
 def test_social_registration_login_and_single_use_session(social, provider):
     client, module, context, start = social
     assert all(value['enabled'] for value in client.get('/api/auth/providers').json().values())
     state = start(provider)
     path = '/api/auth/' + provider + '/callback'
-    response = client.post(path, data={'code': 'valid-code', 'state': state,
-        'user': json.dumps({'name': {'firstName': 'Apple', 'lastName': 'Caregiver'}, 'email': 'forged@example.test'})}) if provider == 'apple' else client.get(path, params={'code': 'valid-code', 'state': state})
+    response = client.get(path, params={'code': 'valid-code', 'state': state})
     assert response.headers['location'] == '/?auth=success'
     assert 'token' not in response.headers['location']
     # A saved copy of the handoff cookie cannot be used a second time.
@@ -111,7 +106,7 @@ def test_social_registration_login_and_single_use_session(social, provider):
     assert repeat['user']['id'] == payload['user']['id']
 
 
-@pytest.mark.parametrize('provider', ['google', 'apple'])
+@pytest.mark.parametrize('provider', ['google'])
 @pytest.mark.parametrize('bad_claim', [
     {'nonce': 'wrong'}, {'aud': 'other-client'}, {'iss': 'https://attacker.example'},
     {'exp': 1}, {'sub': ''}, {'email_verified': False}, {'email_verified': 'false'},
@@ -121,7 +116,7 @@ def test_invalid_identity_claims_never_authenticate(social, bad_claim, provider)
     state = start(provider)
     context['claims'].update(bad_claim)
     path = '/api/auth/' + provider + '/callback'
-    response = client.post(path, data={'code': 'invalid-claims', 'state': state}) if provider == 'apple' else client.get(path, params={'code': 'invalid-claims', 'state': state})
+    response = client.get(path, params={'code': 'invalid-claims', 'state': state})
     assert response.headers['location'].startswith('/?auth_error=')
     assert client.post('/api/auth/social/session').status_code == 401
     with module.SessionLocal() as db:
@@ -175,15 +170,17 @@ def test_handoff_expiry_and_cross_origin_exchange(social):
 def test_unconfigured_providers_and_safe_origins(monkeypatch):
     from backend.social_auth import public_origin
     monkeypatch.setenv('PUBLIC_BASE_URL', 'https://carebridge.example')
-    for provider in ('GOOGLE', 'APPLE'):
+    for provider in ('GOOGLE',):
         monkeypatch.delenv(provider + '_CLIENT_ID', raising=False)
         monkeypatch.delenv(provider + '_CLIENT_SECRET', raising=False)
     app = FastAPI()
     install_social_auth(app, 'a-session-secret-longer-than-32-characters', lambda *_: None, lambda *_: None)
     with TestClient(app, follow_redirects=False) as client:
-        assert client.get('/api/auth/providers').json() == {'google': {'enabled': False}, 'apple': {'enabled': False}}
+        assert client.get('/api/auth/providers').json() == {'google': {'enabled': False}}
         assert client.get('/api/auth/google/start').headers['location'] == '/?auth_error=unavailable'
         assert client.get('/api/auth/unknown/start').status_code == 404
+        assert client.get('/api/auth/apple/start').status_code == 404
+        assert client.get('/api/auth/apple/callback').status_code == 404
     for origin in ('https://user:password@example.com', 'https://example.com/path', 'https://example.com?redirect=evil', 'http://example.com'):
         monkeypatch.setenv('PUBLIC_BASE_URL', origin)
         assert public_origin() == ''

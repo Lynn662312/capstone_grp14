@@ -74,6 +74,12 @@ for (const [en, ms, zh] of translations) dictionary[en] = {ms, zh};
 
 // Account access and responsive navigation.
 translations.push(
+  ['Navigation','Navigasi','导航'],
+  ['YOUR CARE','PENJAGAAN ANDA','您的照护'],
+  ['MANAGE','PENGURUSAN','管理'],
+  ['Dark mode','Mod gelap','深色模式'],
+  ['Toggle dark mode','Tukar mod gelap','切换深色模式'],
+  ['Help & guidance','Bantuan dan panduan','帮助与指引'],
   ['Workspace navigation','Navigasi ruang kerja','工作区导航'],
   ['Collapse sidebar','Kecilkan bar sisi','收起侧边栏'],
   ['Expand sidebar','Kembangkan bar sisi','展开侧边栏'],

@@ -682,7 +682,7 @@ class App extends React.Component {
             (_c = this.authFocusReturn) === null || _c === void 0 ? void 0 : _c.focus();
         }
         if (!previous.sidebarOpen && this.state.sidebarOpen) {
-            requestAnimationFrame(() => { var _a; return (_a = document.querySelector('.sidebar-close')) === null || _a === void 0 ? void 0 : _a.focus(); });
+            requestAnimationFrame(() => { var _a; return (_a = document.getElementById('sidebar-toggle')) === null || _a === void 0 ? void 0 : _a.focus(); });
         }
         document.body.style.overflow = this.state.loginOpen || this.state.sidebarOpen ? 'hidden' : '';
     }
@@ -996,16 +996,18 @@ class App extends React.Component {
         }
     }
     renderSidebar() {
-        const { view, user, isMobile, sidebarOpen, loginOpen } = this.state;
-        return h("aside", { id: "main-sidebar", className: "sidebar", "aria-label": "Workspace navigation", "aria-hidden": loginOpen || (isMobile && !sidebarOpen) ? true : undefined },
+        const { view, user, isMobile, sidebarOpen, sidebarCollapsed, loginOpen } = this.state;
+        const expanded = isMobile ? sidebarOpen : !sidebarCollapsed;
+        return h("aside", { id: "main-sidebar", className: "sidebar", "aria-label": "Workspace navigation", "aria-hidden": loginOpen ? true : undefined },
+            h("div", { className: "sidebar-controls" },
+                h("button", { type: "button", id: "sidebar-toggle", className: "icon-btn sidebar-toggle", "aria-controls": "main-sidebar", "aria-expanded": expanded, "aria-label": expanded ? 'Collapse sidebar' : 'Expand sidebar', title: expanded ? 'Collapse sidebar' : 'Expand sidebar', onClick: () => this.toggleSidebar() },
+                    h(Icon, { name: "panel", size: 20 }))),
             h("div", { className: "brand" },
                 h("div", { className: "brand-logo" },
                     h(Icon, { name: "heart", size: 23 })),
                 h("div", { className: "brand-name" },
                     h("strong", null, "CareBridge"),
-                    h("small", null, "DEMENTIA CARE SUPPORT")),
-                h("button", { className: "icon-btn sidebar-close", "aria-label": "Close navigation", onClick: () => { var _a; this.setState({ sidebarOpen: false }); (_a = document.getElementById('sidebar-toggle')) === null || _a === void 0 ? void 0 : _a.focus(); } },
-                    h(Icon, { name: "close" }))),
+                    h("small", null, "DEMENTIA CARE SUPPORT"))),
             h("div", { className: "sidebar-label" }, "WORKSPACE"),
             h("nav", { className: "nav-list", "aria-label": "Main navigation" },
                 NAV.map(item => h("button", { key: item.view, className: 'nav-item ' + (view === item.view ? 'selected' : ''), title: item.title, "aria-label": item.title, "aria-current": view === item.view ? 'page' : undefined, onClick: () => this.changeView(item.view) },
@@ -1032,14 +1034,11 @@ class App extends React.Component {
                     "CAPSTONE MVP ",
                     h("span", null, "v0.1"))));
     }
-    renderTopbar() { var _a; const { user, language, isMobile, sidebarOpen, sidebarCollapsed } = this.state; const expanded = isMobile ? sidebarOpen : !sidebarCollapsed; return h("header", { className: "topbar" },
-        h("div", { className: "topbar-leading" },
-            h("button", { id: "sidebar-toggle", className: "icon-btn sidebar-toggle", "aria-controls": "main-sidebar", "aria-expanded": expanded, "aria-label": expanded ? 'Collapse sidebar' : 'Expand sidebar', title: expanded ? 'Collapse sidebar' : 'Expand sidebar', onClick: () => this.toggleSidebar() },
-                h(Icon, { name: isMobile ? 'menu' : 'panel', size: 20 })),
-            h("div", { className: "breadcrumbs" },
-                "CareBridge ",
-                h(Icon, { name: "chevron", size: 13 }),
-                h("b", null, ((_a = NAV.find(i => i.view === this.state.view)) === null || _a === void 0 ? void 0 : _a.title) || 'Admin Console'))),
+    renderTopbar() { var _a; const { user, language } = this.state; return h("header", { className: "topbar" },
+        h("div", { className: "breadcrumbs" },
+            "CareBridge ",
+            h(Icon, { name: "chevron", size: 13 }),
+            h("b", null, ((_a = NAV.find(i => i.view === this.state.view)) === null || _a === void 0 ? void 0 : _a.title) || 'Admin Console')),
         h("div", { className: "top-actions" },
             h("label", { className: "language-picker" },
                 h("span", { className: "sr-only" }, "Language / Bahasa / \u8BED\u8A00"),

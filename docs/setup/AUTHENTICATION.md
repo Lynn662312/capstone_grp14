@@ -1,5 +1,8 @@
 # Google login and password recovery
 
+Role 4 owns authentication/security implementation and verification. Role 5
+applies the required configuration to the deployment environment.
+
 Apple login/registration is removed. Email/password and Google remain; Google
 appears below the email form. Google-only accounts should continue with Google,
 not enter their Google password into CareBridge's email form.
@@ -8,6 +11,13 @@ not enter their Google password into CareBridge's email form.
 
 Copy `.env.example` to the ignored `.env` locally, or use the Render service's
 **Environment** settings. Restart/redeploy after changes.
+
+The checked-in `.env.example` currently contains a proposed Gmail delivery
+configuration. The implemented `backend/password_reset.py` uses Resend and does
+not read the Gmail delivery variables. Use the supported variables below for
+the current code; Role 4 defines the supported adapter requirements and Role 5
+reconciles hosted configuration and the template before release. See the
+[deployment handoff](../DEPLOYMENT_HANDOFF.md).
 
 | Variable | Purpose |
 | --- | --- |
@@ -70,5 +80,6 @@ egress must allow that host and Google OIDC destinations for live tests.
   invalidated. Check provider delivery logs if no message arrives.
 - Tests use signed Google test tokens and captured/mock email, not your live
   external accounts. Real credentials and a verified sender are still needed.
-- Free Render SQLite can reset on restart. Retained accounts need persistent
-  storage configured separately.
+- If temporary SQLite is selected, accounts can be lost on restart/redeploy.
+  The current Blueprint asks for `DATABASE_URL` separately; verify the selected
+  storage rather than assuming the older SQLite setup is still in use.

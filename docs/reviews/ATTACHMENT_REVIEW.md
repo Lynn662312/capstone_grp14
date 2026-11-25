@@ -1,5 +1,59 @@
 # Uploaded document compatibility review
 
+## Scheduling branch follow-up on 25 November 2026
+
+The original review below covered `roles` at `a469337`, not the scheduling
+branch. The follow-up reviewed `feature/carebridge-agent-scheduling` at
+`dc498ef` without switching or merging branches. See the
+[branch inventory](SCHEDULING_BRANCH_REVIEW.md) for implemented scheduling,
+memory, patient status, facility maps and the unified assistant, as well as
+auth/theme/deployment work present only on roles. Completed work is skipped
+for new implementation and preserved for later integration.
+
+The [file structure plan](../FILE_STRUCTURE_PLAN.md) preserves source paths.
+The [team handout](../TEAM_SHARING_PACK.md) has editable Word and shareable PDF
+exports under `docs/share/`. This update changes documentation only.
+
+## Role allocation update on 25 November 2026
+
+The requested team split supersedes the earlier decision below to omit role
+documents. Reviewed `Role_Selection_and_Kickoff_v1.docx` and
+`Team_Roles_and_Responsibilities.docx` (version 2.3) against the `roles` checkout
+at commit `a469337`. The source documents remain references; their instructions
+are not independent requests to change code or deploy services.
+
+The revised [role allocation](../TEAM_ROLES_AND_RESPONSIBILITIES.md) follows the
+user's correction: Role 4 is **Security, Authentication and Privacy Engineer**;
+Role 5 is **Deployment, Operations and Integration Engineer**. Care-log/task UI
+moves to Role 1 and its APIs/storage to Role 2. Release gates are in the
+[deployment handoff](../DEPLOYMENT_HANDOFF.md). The current
+[kickoff sheet](../ROLE_SELECTION_AND_KICKOFF.md) records Kean Fong, Eian, PF,
+James and Lynn as the five primary owners. Backup reviewers and dates remain
+unassigned.
+
+Community-circle creation is outside the required scope. The local checkout
+contains private care-circle code (`create_circle`, `renderCircles` and related
+storage), but this does not establish a separate community feature on the
+website. Circle creation/invitation has been removed from required role demos;
+existing care APIs can be demonstrated with fictional fixtures. No application
+code is changed by this allocation.
+
+The repository review covered the first-party backend/frontend, tests, data and
+evaluation scripts, startup/configuration files, current docs and archived
+planning documents. JSON/JSONL datasets, vectors, OpenAPI and reports were
+inspected for structure, counts and role relevance. The compiled frontend and
+vendored React are deployment artifacts/dependencies. Local `.env`, databases,
+virtual environments and model caches are not sources for team role assignments.
+
+The deployment handoff records branch/database guide drift, unsupported Gmail
+delivery settings, the current UI's LLM requirement, vector provisioning and
+family seeding. Stored reports include 150 retrieval cases, a six-case answer
+sample with one error, and 15 routing attempts with one error. Both stored
+human-review CSVs have empty rating fields. These are historical artifacts,
+not newly run tests or verified release evidence.
+
+## Original review on 11 November 2026
+
 Reviewed on 11 November 2026 against `login_ui_update`, based on main commit
 `5f975cc`, social-login commit `a03719f`, and this branch's Google-only login
 and password recovery changes.

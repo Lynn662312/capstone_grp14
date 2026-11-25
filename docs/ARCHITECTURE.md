@@ -8,6 +8,17 @@ are adapted to the existing project as features are developed; they do not
 require a restructuring of working code. Planned enhancements are listed in
 the [roadmap](ROADMAP.md).
 
+The [current five-role allocation](TEAM_ROLES_AND_RESPONSIBILITIES.md) assigns
+domains inside these shared files. It does not introduce separate services.
+Role 4 owns security, authentication and privacy; Role 5 owns the hosted release,
+operations and integration. Roles 1 and 2 own care UI and APIs respectively;
+Role 3 owns AI. Community-circle creation is outside the required scope.
+
+The local code still contains private care-circle models/routes and a create
+form. This is existing care-record organization, not a separate public community
+feature or a required new feature for the role allocation. Documentation-only
+scope changes do not remove those runtime dependencies.
+
 ```mermaid
 flowchart LR
   Browser[React / TypeScript browser UI] --> API[FastAPI application]
@@ -20,6 +31,14 @@ flowchart LR
 ```
 
 ## Implemented layout
+
+The detailed auth/theme layout below describes `roles` at `a469337`.
+The separately reviewed scheduling branch `dc498ef` adds `backend/assistant.py`,
+`care_memory.py`, `care_schedule.py`, `patient_status.py`,
+`facility_directory.py`, `frontend/src/assistant.tsx`, its browser bundle and
+map assets. It does not yet contain roles' Google/reset/theme/deployment changes.
+See the [branch review](reviews/SCHEDULING_BRANCH_REVIEW.md) before treating
+these components as one integrated release. Preserve existing file paths.
 
 - `frontend/src/app.tsx`: navigation, account/recovery forms, care workflows
   and assistant presentation. `frontend/app.js` is its committed browser build.
@@ -64,9 +83,15 @@ also requires the setup in [EMBEDDING.md](../EMBEDDING.md). Existing startup
 `Base.metadata.create_all` adds missing auth/recovery/security tables without
 altering existing user columns. This is not a general migration system.
 
-The free Render setup stores SQLite on a temporary filesystem. Persistent
-accounts/records require a separately configured database or persistent disk.
+The current Render Blueprint requires a separately supplied `DATABASE_URL`.
+The older deployment guide describes temporary SQLite, which does not establish
+the current hosted storage choice. Persistent accounts/records require durable
+storage and a restart/redeploy check; see the
+[deployment handoff](DEPLOYMENT_HANDOFF.md).
 
 The API uses `/api`. Demo data is not clinically verified production content.
 Professional verification, safety-checklist CRUD and scheduled reminders from
-the draft are not implemented. See the [review](reviews/ATTACHMENT_REVIEW.md).
+the draft are not implemented. Caregiver shift scheduling is already implemented
+on the scheduling branch and is separate from reminder delivery. That branch
+also upgrades the medication/incident columns during initialization. See the
+[review](reviews/ATTACHMENT_REVIEW.md).

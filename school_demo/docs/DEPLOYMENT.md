@@ -1,5 +1,14 @@
 # TDS deployment
 
+## Live service
+
+- Website: https://memora-school-demo-lnoi.onrender.com
+- Render service: https://dashboard.render.com/web/srv-dc3us12jnfac73avqhsg
+- Supabase database: https://supabase.com/dashboard/project/oztgsjxllgaoisejxirw
+- First verified deployment: `eb64304` from `TDS` (26 November 2026).
+
+TDS users should open the website, click the profile icon, and register their own accounts. Login on another device restores their profile, saved items, chats and care-search history. Website data is separate from CareBridge. Changes to the local website do not publish until the TDS branch is pushed and the school Render service is manually deployed.
+
 The school app deploys from **TDS**, using **render.school.yaml**, to its own Render service. The main CareBridge service remains on main.
 
 - Build: `pip install -r school_demo/requirements.txt`

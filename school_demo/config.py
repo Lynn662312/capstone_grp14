@@ -49,4 +49,4 @@ def configure():
     os.environ['DEMO_SEED'] = os.getenv('SCHOOL_DEMO_SEED', 'false' if hosted else 'true')
     os.environ['EMBEDDING_SEARCH'] = 'false'
     for key in ('LLM_API_KEY', 'LLM_BASE_URL', 'LLM_MODEL'):
-        os.environ[key] = os.getenv('SCHOOL_' + key, '')
+        os.environ[key] = ''  # TDS chat is mock-only, even if keys exist in the environment.

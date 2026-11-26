@@ -46,7 +46,7 @@ The optional **Use the demo account** button signs in through that same API usin
 
 By default, accounts are stored in `school_demo/runtime/school.db`. A generated signing secret is saved alongside it, so accounts and sessions survive local server restarts. This folder is ignored by Git. The older experimental `memora-school.db` is not migrated automatically.
 
-Optional configuration: copy `school_demo/.env.example` to `school_demo/.env`, then edit it. The repository-root `.env` is intentionally ignored by this app. Set `SCHOOL_DATABASE_URL` for a dedicated hosted database. Set `SCHOOL_LLM_API_KEY`, `SCHOOL_LLM_BASE_URL`, and `SCHOOL_LLM_MODEL` together to enable the existing external AI integration; otherwise the assistant uses the backend's offline retrieval/fallback behavior. Restart after configuration changes.
+Optional configuration: copy `school_demo/.env.example` to `school_demo/.env`, then edit it. The repository-root `.env` is intentionally ignored by this app. Set `SCHOOL_DATABASE_URL` for a dedicated hosted database. Care Assistant uses prepared mock answers in the browser. No AI API key is needed or used. Restart after configuration changes.
 
 ## What is implemented?
 
@@ -54,8 +54,8 @@ Optional configuration: copy `school_demo/.env.example` to `school_demo/.env`, t
 | --- | --- |
 | Home and navigation | School design, three main sections, language selector for navigation |
 | Account registration/login | Real shared backend, separate school database |
-| New assistant questions | Real shared knowledge API, recent conversation context and source results; optional configured external AI |
-| Example chats | Fixed design examples, separate from new API responses |
+| New assistant questions | Prepared mock answers selected by topic; no external AI or knowledge API requests |
+| Example chats | Fixed design examples using the same mock content |
 | Care profile | Saved to the signed-in account database; autofills financial form |
 | Find Care | Illustrated map, fixed listings/distances/prices, search history and comparison; not live geocoding or provider matching |
 | Financial Assistance | Demo programmes, categories, form, fixed potential matches and application walkthrough; not a real eligibility decision |
@@ -82,7 +82,7 @@ school_demo/
     index.html              Page shell
     styles.css              School styling
     js/app.js               UI rendering and interactions
-    js/api.js               Adapter to existing knowledge API
+    mocks/chat.js           Mock chat selection and follow-up behavior
     mocks/data.js           Design examples and mock content
     assets/                 Images from the design
   docs/                     Requirements and deployment/merge guidance

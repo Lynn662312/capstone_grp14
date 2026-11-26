@@ -21,7 +21,7 @@ The school app deploys from **TDS**, using **render.school.yaml**, to its own Re
 
 Set `SCHOOL_HOSTED=true`, `SCHOOL_DEMO_SEED=false`, a stable generated `SCHOOL_SESSION_SECRET`, and the secret `SCHOOL_DATABASE_URL` (PostgreSQL session-pooler connection with SSL). These values belong in Render's environment settings, never in Git. The Blueprint prompts for the database URL and generates the signing secret. The app converts plain PostgreSQL URLs to the psycopg SQLAlchemy driver.
 
-The app refuses hosted startup with SQLite or a missing signing secret. Accounts, profiles, saved items, chats and search histories persist in PostgreSQL across Render restarts. Database schema initialization is idempotent. It imports the existing knowledge content without creating publicly known demo accounts.
+The app refuses hosted startup with SQLite or a missing signing secret. Accounts, profiles, saved items, chats and search histories persist in PostgreSQL across Render restarts. Database schema initialization is idempotent. Care Assistant uses browser-side mock answers. External AI keys are ignored, and the knowledge API is not exposed. Publicly known demo accounts are disabled.
 
 Use a dedicated database login with USAGE and CREATE permissions on `school_private`. Keep that schema out of Supabase Data API exposed schemas. All app authorization is performed by FastAPI using the existing signed account tokens. Clients never receive the database password.
 

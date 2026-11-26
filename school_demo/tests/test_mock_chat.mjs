@@ -1,0 +1,12 @@
+﻿import assert from 'node:assert/strict';
+import { askMock } from '../frontend/mocks/chat.js';
+globalThis.fetch = () => { throw new Error('Mock chat must not make network requests'); };
+const response = await askMock('Why does my mother refuse to bathe?');
+assert.equal(response.mock_topic, 'bathing');
+assert.ok(response.answer.includes('What can you do?'));
+assert.ok(response.citations.length);
+assert.equal((await askMock('Tell me more', [{response}])).mock_topic, 'bathing');
+assert.equal((await askMock('How can I improve communication?')).mock_topic, 'communication');
+assert.equal((await askMock('What is the weather?')).mock_topic, undefined);
+assert.equal((await askMock('What is the weather?')).mode, 'mock');
+console.log('Mock chat selection, follow-up, fallback and no-network checks passed.');

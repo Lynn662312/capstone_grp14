@@ -9,7 +9,7 @@ os.environ['SCHOOL_DATABASE_URL'] = 'sqlite:///' + (Path(_runtime.name) / 'test.
 os.environ['DATABASE_URL'] = 'invalid-main-database://must-not-be-used'
 os.environ['SCHOOL_SESSION_SECRET'] = 'school-tests-only-secret-with-at-least-32-characters'
 os.environ['SCHOOL_DEMO_SEED'] = 'true'
-os.environ['SCHOOL_LLM_API_KEY'] = ''
+os.environ['SCHOOL_LLM_API_KEY'] = 'must-not-enable-external-ai'
 from fastapi.testclient import TestClient
 from school_demo.app import app
 from backend.app import DATABASE_URL, engine
@@ -25,7 +25,7 @@ class SchoolTests(unittest.TestCase):
         with TestClient(app) as client:
             self.assertEqual(client.get('/api/health').status_code, 200)
             self.assertEqual(client.get('/api/admin/overview').status_code, 404)
-            for path in ('/', '/school-assets/js/app.js', '/school-assets/js/api.js', '/school-assets/mocks/data.js', '/school-assets/styles.css', '/school-assets/assets/map.webp'):
+            for path in ('/', '/school-assets/js/app.js', '/school-assets/mocks/chat.js', '/school-assets/mocks/data.js', '/school-assets/styles.css', '/school-assets/assets/map.webp'):
                 self.assertEqual(client.get(path).status_code, 200, path)
 
     def test_real_registration_login_and_restart(self):
@@ -65,12 +65,11 @@ class SchoolTests(unittest.TestCase):
             bad = {**document, 'revision':1, 'chats':[{'id':'broken'}]}
             self.assertEqual(restarted.put('/api/school/workspace', headers=alice, json=bad).status_code, 422)
 
-    def test_shared_knowledge_without_external_ai(self):
+    def test_school_chat_cannot_call_external_ai(self):
         with TestClient(app) as client:
-            response = client.post('/api/knowledge/ask', json={'question':'How can I help with bathing?', 'use_llm':client.get('/api/school/config').json()['external_ai']})
-            self.assertEqual(response.status_code, 200, response.text)
-            self.assertTrue(response.json()['answer'])
-            self.assertIn('citations', response.json())
+            self.assertFalse(client.get('/api/school/config').json()['external_ai'])
+            self.assertEqual(os.environ['LLM_API_KEY'], '')
+            self.assertEqual(client.post('/api/knowledge/ask', json={'question':'Bathing?', 'use_llm':True}).status_code, 404)
 
 if __name__ == '__main__':
     unittest.main()

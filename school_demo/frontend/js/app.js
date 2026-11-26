@@ -2,7 +2,7 @@ import {
   sections, topics, suggestedQuestions, sampleChats, answers, carePrompt, facilities,
   financeGroups, programmes, sampleProfile, asset,
 } from '../mocks/data.js';
-import { askKnowledge } from './api.js';
+import { askMock } from '../mocks/chat.js';
 
 const $ = selector => document.querySelector(selector);
 const content = $('#content');
@@ -183,8 +183,8 @@ function home() {
 }
 
 function answerBlock(turn, index, controls = true) {
-  const response = answers[turn.answer];
-  if (turn.response) {
+  const response = answers[turn.response?.mock_topic || turn.answer];
+  if (turn.response && !response) {
     return '<article class="turn"><div class="bubble question">' + esc(turn.question) +
       (controls ? button('Edit', 'edit-question', index, 'icon', 'aria-label="Edit question"') : '') + '</div><div class="bubble response">' +
       '<h3>Care guidance</h3><p style="white-space:pre-wrap">' + esc(turn.response.answer) + '</p><h3>Related Sources</h3><ul>' +
@@ -203,7 +203,7 @@ function answerBlock(turn, index, controls = true) {
 
 function assistant() {
   const questions = topics[state.topic] || suggestedQuestions;
-  const landing = '<section class="assistant-intro"><span aria-hidden="true">✧</span><h2>How can I help you today?</h2><p>Ask anything about dementia caregiving.</p></section>' +
+  const landing = '<section class="assistant-intro"><span aria-hidden="true">✧</span><h2>How can I help you today?</h2><p>Explore prepared dementia caregiving examples.</p></section>' +
     '<div class="suggestions"><h3>' + (state.topic ? esc(state.topic) : 'Suggested questions') + '</h3>' +
     questions.map(question => button(esc(question), 'ask', question, 'prompt')).join('') + '</div>';
   return '<div class="workspace assistant"><aside class="sidebar"><h2>' + button('Explore Topics <span>' + (state.topicsOpen ? '−' : '+') + '</span>', 'toggle', 'topicsOpen', 'side-heading', 'aria-expanded="' + state.topicsOpen + '"') + '</h2>' +
@@ -213,7 +213,7 @@ function assistant() {
     (state.turns.length ? button('+ New chat', 'new-chat', '', 'outline new-chat') : '') + '</aside>' +
     '<section class="work-panel chat-panel"><header class="panel-title"><h1>Smart Care Assistant</h1>' + button('⇧', 'share', 'Smart Care Assistant', 'icon', 'aria-label="Share conversation"') + '</header>' +
     '<div class="chat-scroll">' + (state.turns.length ? state.turns.map((turn, index) => answerBlock(turn, index)).join('') : landing) + '</div>' +
-    '<div class="composer-wrap">' + (state.attachment ? '<p class="attachment">' + esc(state.attachment) + ' ' + button('×', 'remove-attachment', '', 'icon', 'aria-label="Remove attachment"') + '</p>' : '') +
+    '<div class="composer-wrap"><small>Demo chat: prepared answers, no external AI.</small>' + (state.attachment ? '<p class="attachment">' + esc(state.attachment) + ' ' + button('×', 'remove-attachment', '', 'icon', 'aria-label="Remove attachment"') + '</p>' : '') +
     (state.editing === null ? '' : '<p class="attachment">Editing question ' + (state.editing + 1) + ' ' +
       button('×', 'cancel-edit', '', 'icon', 'aria-label="Cancel editing"') + '</p>') +
     composer('assistant', 'Ask about dementia caregiving…') + '</div></section></div>';
@@ -229,7 +229,7 @@ async function ask(question) {
   toast('Finding care guidance...');
   let response;
   try {
-    response = await askKnowledge(text, state.turns, state.token, state.language);
+    response = await askMock(text, state.turns);
     if (state.chatId !== originalChat || state.turns !== originalTurns) return;
   } catch (error) {
     toast(error.message);

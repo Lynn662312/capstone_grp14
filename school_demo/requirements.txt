@@ -1,0 +1,3 @@
+-r ../backend/requirements.txt
+# Required to disable loading the main site's .env in the shared backend.
+python-dotenv>=1.2,<2

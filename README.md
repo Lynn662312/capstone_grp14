@@ -1,3 +1,5 @@
+> **TDS branch - Taylor's Design School / Memora:** run `.\start_school.bat` from this folder, then open http://127.0.0.1:8765. See [school setup and folder guide](school_demo/README.md). The documentation below describes the shared CareBridge project.
+
 # CareBridge — Dementia Care Digital Support & Resource Navigation Platform
 
 CareBridge 是一个为失智症患者家属设计的 Capstone 项目原型。它结合护理记录、护理教程、服务机构目录和 AI 护理助手，帮助家属查找照护信息、整理日常观察及准备就医问题。前端使用 React + TypeScript，后端使用 Python FastAPI 和 SQLAlchemy，支持 SQLite 与 PostgreSQL。

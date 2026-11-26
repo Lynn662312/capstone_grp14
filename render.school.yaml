@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: memora-school-demo
+    runtime: python
+    plan: free
+    region: singapore
+    branch: TDS
+    autoDeployTrigger: "off"
+    buildCommand: pip install -r school_demo/requirements.txt
+    startCommand: uvicorn school_demo.app:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.14"
+      - key: SCHOOL_SESSION_SECRET
+        generateValue: true
+      - key: SCHOOL_DATABASE_URL
+        sync: false
+      - key: SCHOOL_HOSTED
+        value: "true"
+      - key: SCHOOL_DEMO_SEED
+        value: "false"

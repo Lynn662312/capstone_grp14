@@ -31,7 +31,7 @@ def configure():
             with bootstrap.begin() as connection:
                 if not connection.scalar(text("SELECT to_regnamespace('school_private')")):
                     connection.execute(text('CREATE SCHEMA school_private'))
-                connection.execute(text('REVOKE ALL ON SCHEMA school_private FROM PUBLIC'))
+                    connection.execute(text('REVOKE ALL ON SCHEMA school_private FROM PUBLIC'))
         finally:
             bootstrap.dispose()
         url = make_url(database_url)

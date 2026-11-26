@@ -14,7 +14,7 @@ Set `SCHOOL_HOSTED=true`, `SCHOOL_DEMO_SEED=false`, a stable generated `SCHOOL_S
 
 The app refuses hosted startup with SQLite or a missing signing secret. Accounts, profiles, saved items, chats and search histories persist in PostgreSQL across Render restarts. Database schema initialization is idempotent. It imports the existing knowledge content without creating publicly known demo accounts.
 
-Use a dedicated database login that owns `school_private`. Keep that schema out of Supabase Data API exposed schemas. All app authorization is performed by FastAPI using the existing signed account tokens. Clients never receive the database password.
+Use a dedicated database login with USAGE and CREATE permissions on `school_private`. Keep that schema out of Supabase Data API exposed schemas. All app authorization is performed by FastAPI using the existing signed account tokens. Clients never receive the database password.
 
 Free hosting can sleep and has account-wide usage limits; the database can pause for inactivity. These limits can temporarily make the website unavailable. Do not substitute Render's temporary free Postgres database for long-term storage without considering its expiry. No paid upgrade is authorized.
 

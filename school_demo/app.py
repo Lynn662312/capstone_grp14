@@ -13,9 +13,21 @@ from school_demo.config import configure
 configure()
 
 from backend.app import app as carebridge
-from backend.app import seed_demo, SessionLocal, Knowledge, TUTORIALS
+from backend.app import seed_demo, SessionLocal, Knowledge, TUTORIALS, engine
 from school_demo.storage import router as storage_router
-from sqlalchemy import select
+from sqlalchemy import select, event
+
+# Session poolers may ignore startup options. Set the schema on each connection.
+if engine.dialect.name == 'postgresql':
+    @event.listens_for(engine, 'connect')
+    def set_school_schema(connection, _record):
+        previous = connection.autocommit
+        connection.autocommit = True
+        try:
+            with connection.cursor() as cursor:
+                cursor.execute('SET search_path TO school_private')
+        finally:
+            connection.autocommit = previous
 
 STATIC = Path(__file__).resolve().parent / "frontend"
 AUTH_PATHS = {"/api/auth/login", "/api/auth/register", "/api/auth/me"}

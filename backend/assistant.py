@@ -8,10 +8,11 @@ from typing import Literal
 from fastapi import Depends, HTTPException
 from fastapi.encoders import jsonable_encoder
 from pydantic import BaseModel, Field, ValidationError, field_validator
-from sqlalchemy import ForeignKey, String, Text, select, update
+from sqlalchemy import ForeignKey, String, Text, select
 from sqlalchemy.orm import Mapped, mapped_column
 
 from backend import patient_status
+from backend.transactions import locked_row, write_transaction
 from backend.care_memory import append_turn, load_memory, prepare_preference, set_summary
 from backend.care_schedule import AvailabilityIn, AvailabilityPreviewIn, PlanPreviewIn
 from backend.facility_directory import FacilitySearch, infer_facility_filters, looks_like_facility_search, search_facilities
@@ -361,51 +362,44 @@ def register_assistant(app, core, schedule) -> None:
     @app.post('/api/assistant/availability/{workflow_id}/confirm')
     def confirm_workflow(workflow_id: str, data: AvailabilityIn, db=Depends(core.db_session),
                          user=Depends(core.current_user)):
-        workflow = db.scalar(select(AvailabilityWorkflow).where(
-            AvailabilityWorkflow.id == workflow_id,
-            AvailabilityWorkflow.user_id == user.id,
-        ).with_for_update())
-        if workflow is None:
-            raise HTTPException(404, 'Availability draft not found')
-        circle = core.agent_member(db, workflow.circle_id, user)
-        if workflow.receipt:
-            return json.loads(workflow.receipt)
-        if datetime.utcnow() - workflow.created_at > timedelta(minutes=30):
-            raise HTTPException(410, 'Availability draft expired. Prepare a new one.')
-        claim = db.execute(update(AvailabilityWorkflow).where(
-            AvailabilityWorkflow.id == workflow_id, AvailabilityWorkflow.receipt.is_(None),
-        ).values(receipt='{}'))
-        if claim.rowcount != 1:
-            db.rollback()
-            stored = db.get(AvailabilityWorkflow, workflow_id)
-            if stored and stored.receipt:
-                return json.loads(stored.receipt)
-            raise HTTPException(409, 'Availability draft changed. Please try again.')
-        context = json.loads(workflow.context)
-        draft_days = {date.fromisoformat(day) for day in context.get('draft_days', [])}
-        touched_days = {day for day in draft_days if data.start <= day <= data.end} | {block.date for block in data.blocks}
-        if not touched_days:
-            raise HTTPException(422, 'Add an unavailable time or submit an empty day using the schedule page.')
-        confirmed = schedule.confirm_availability(db, circle, user, data, commit=False, touched_days=touched_days)
-        response = {'availability': confirmed, 'followup': context['followup'], 'circle_id': circle.id}
-        if context['followup']['plan']:
-            try:
-                window = replacement_window(schedule, db, circle, user, data, context['window'])
-                if window:
-                    response['schedule_preview'] = schedule.preview_plan(db, circle, user, plan_input(window))
-                else:
-                    response['schedule_notice'] = localized(context['language'],
-                        'These times do not overlap any of your published shifts.',
-                        '这些没空时段没有与你已发布的班次冲突。',
-                        'Waktu ini tidak bertindih dengan syif anda yang diterbitkan.')
-            except HTTPException as exc:
-                response['schedule_error'] = exc.detail
-        if context['followup']['handover']:
-            response['handover'] = schedule.handover(db, circle, user, language=context['language'])
-        payload = jsonable_encoder(response)
-        workflow.receipt = json.dumps(payload, ensure_ascii=False)
-        db.commit()
-        return payload
+        with write_transaction(db):
+            workflow = locked_row(db, AvailabilityWorkflow,
+                AvailabilityWorkflow.id == workflow_id,
+                AvailabilityWorkflow.user_id == user.id,
+            )
+            if workflow is None:
+                raise HTTPException(404, 'Availability draft not found')
+            circle = core.agent_member(db, workflow.circle_id, user)
+            if workflow.receipt:
+                return json.loads(workflow.receipt)
+            if datetime.utcnow() - workflow.created_at > timedelta(minutes=30):
+                raise HTTPException(410, 'Availability draft expired. Prepare a new one.')
+            context = json.loads(workflow.context)
+            draft_days = {date.fromisoformat(day) for day in context.get('draft_days', [])}
+            touched_days = {day for day in draft_days if data.start <= day <= data.end} | {block.date for block in data.blocks}
+            if not touched_days:
+                raise HTTPException(422, 'Add an unavailable time or submit an empty day using the schedule page.')
+            confirmed = schedule.confirm_availability(
+                db, circle, user, data, touched_days=touched_days, reviewed_blocks=context.get('reviewed_blocks'),
+            )
+            response = {'availability': confirmed, 'followup': context['followup'], 'circle_id': circle.id}
+            if context['followup']['plan']:
+                try:
+                    window = replacement_window(schedule, db, circle, user, data, context['window'])
+                    if window:
+                        response['schedule_preview'] = schedule.preview_plan(db, circle, user, plan_input(window))
+                    else:
+                        response['schedule_notice'] = localized(context['language'],
+                            'These times do not overlap any of your published shifts.',
+                            '这些没空时段没有与你已发布的班次冲突。',
+                            'Waktu ini tidak bertindih dengan syif anda yang diterbitkan.')
+                except HTTPException as exc:
+                    response['schedule_error'] = exc.detail
+            if context['followup']['handover']:
+                response['handover'] = schedule.handover(db, circle, user, language=context['language'])
+            payload = jsonable_encoder(response)
+            workflow.receipt = json.dumps(payload, ensure_ascii=False)
+            return payload
 
     @app.post('/api/assistant/chat')
     async def assistant_chat(data: AssistantInput, db=Depends(core.db_session), credentials=Depends(core.security)):
@@ -458,7 +452,7 @@ def register_assistant(app, core, schedule) -> None:
         elif intent == 'preference':
             changes = preference_changes(question)
             if user and changes:
-                drafts = [prepare_preference(db, user.id, key, value) for key, value in changes.items()]
+                drafts = [prepare_preference(db, user.id, key, value, commit=False) for key, value in changes.items()]
                 result = {'answer': localized(language,
                     'Review and confirm what you want me to remember.',
                     '请检查下面的偏好，确认后会长期保存。',
@@ -486,10 +480,13 @@ def register_assistant(app, core, schedule) -> None:
                 draft['blocks'] = [combined[key] for key in sorted(combined)]
                 followup = {'plan': bool(PLAN.search(question)), 'handover': bool(HANDOVER.search(question))}
                 workflow_id = secrets.token_hex(16)
+                workflow_context = {
+                    'followup': followup, 'language': language, 'window': window,
+                    'draft_days': sorted(draft_days),
+                    'reviewed_blocks': {day: blocks for (_, day), blocks in existing.items()},
+                }
                 db.add(AvailabilityWorkflow(id=workflow_id, user_id=user.id, circle_id=circle.id,
-                    context=json.dumps(jsonable_encoder({'followup': followup, 'language': language, 'window': window,
-                                                         'draft_days': sorted(draft_days)}))))
-                db.commit()
+                                            context=json.dumps(jsonable_encoder(workflow_context))))
                 result = {'answer': localized(language,
                     'Review and confirm your unavailable times. You can edit the table first.',
                     '请检查没空时段。你可以先编辑表格，再确认。',
@@ -512,7 +509,7 @@ def register_assistant(app, core, schedule) -> None:
                     'handover': handover, 'circle_id': circle.id}
         else:
             try:
-                result = await core.ask(core.AskInput(
+                result = await core.answer_knowledge(core.AskInput(
                     question=question, knowledge_id=data.knowledge_id, circle_id=circle_id,
                     use_llm=data.use_ai, response_language=language,
                     history=[core.ChatTurn(**turn) for turn in history],
@@ -521,10 +518,14 @@ def register_assistant(app, core, schedule) -> None:
             except HTTPException as exc:
                 if exc.status_code not in (502, 503) or not data.use_ai:
                     raise
+                db.rollback()
                 result = {'answer': localized(language,
                     'The AI provider is unavailable. You can still query records, browse facilities and plan shifts.',
                     '外部 AI 暂不可用，仍可查询护理记录、筛选机构和排班。',
                     'AI tidak tersedia. Rekod, carian pusat dan jadual masih boleh digunakan.')}
+            else:
+                if not user:
+                    db.commit()  # Guest follow-up questions have a saved clarification count.
             if result.get('mode') == 'chat_unavailable':
                 result['answer'] = localized(language,
                     'Ask me to check records, prepare a log, find a care facility, or plan shifts.',
@@ -532,30 +533,37 @@ def register_assistant(app, core, schedule) -> None:
                     'Minta saya menyemak rekod, menyediakan log, mencari pusat penjagaan atau menjadualkan syif.')
 
         if user:
+            memory_question, memory_answer = question, result['answer']
+            summary = None
             if intent == 'facilities':
                 # Keep reusable public search filters without preserving arbitrary text
                 # that may have included a person's symptoms or identifying details.
                 filters = result['tool_result']['facility_filters']
-                safe_question = FACILITY_QUERY + json.dumps(filters, ensure_ascii=False)
-                append_turn(db, user.id, thread_id, circle_id, safe_question, FACILITY_STATUS)
-                set_summary(db, user.id, circle_id, FACILITY_SUMMARY + json.dumps(filters, ensure_ascii=False))
+                safe_filters = json.dumps(filters, ensure_ascii=False)
+                memory_question, memory_answer = FACILITY_QUERY + safe_filters, FACILITY_STATUS
+                summary = FACILITY_SUMMARY + safe_filters
             elif intent == 'status' and status_lookup and status_lookup[0] != 'other':
                 start = result['status']['start_date']
                 end = result['status']['end_date']
                 topic = {'medications': 'medications', 'incidents': 'incidents', 'overview': 'care records'}[status_lookup[0]]
-                append_turn(db, user.id, thread_id, circle_id, f'Show {topic} from {start} to {end}.',
-                            'A patient record query was shown.')
+                memory_question = f'Show {topic} from {start} to {end}.'
+                memory_answer = 'A patient record query was shown.'
+                private = False
             elif intent == 'knowledge' and result.get('mode') == 'chat_llm' and not circle:
-                append_turn(db, user.id, thread_id, circle_id, question, result['answer'])
-            elif private:
-                append_turn(db, user.id, thread_id, circle_id, question, result['answer'], private_result=True)
-            else:
-                append_turn(db, user.id, thread_id, circle_id, 'A preference was discussed.', 'A preference response was shown.')
+                private = False
+            elif not private:
+                memory_question, memory_answer = 'A preference was discussed.', 'A preference response was shown.'
             if intent in ('log_draft', 'status', 'availability', 'plan', 'handover') and circle and not memory['summary']:
-                set_summary(db, user.id, circle_id, 'Recent assistant topic: ' + {
+                summary = 'Recent assistant topic: ' + {
                     'log_draft': 'reviewing a care log draft', 'status': 'viewing recent care records',
                     'availability': 'reviewing caregiver availability', 'plan': 'planning the care roster',
                     'handover': 'reviewing a shift handover',
-                }[intent])
+                }[intent]
+            append_turn(db, user.id, thread_id, circle_id, memory_question, memory_answer,
+                        private_result=private, commit=False)
+            if summary:
+                set_summary(db, user.id, circle_id, summary, commit=False)
+            # The turn, its summary and any drafts returned with the reply become visible together.
+            db.commit()
         return {**result, 'intent': intent, 'thread_id': thread_id,
                 'response_language': result.get('response_language') or language}

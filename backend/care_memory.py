@@ -123,7 +123,7 @@ def load_memory(db: Session, user_id: int, thread_id: str | None = None,
 
 
 def append_turn(db: Session, user_id: int, thread_id: str, circle_id: int | None,
-                question: str, answer: str, *, private_result: bool = False) -> None:
+                question: str, answer: str, *, private_result: bool = False, commit: bool = True) -> None:
     """Record one exchange. Replace sensitive tool turns with context placeholders."""
     _validate_thread(thread_id)
     scope = _scope(circle_id)
@@ -140,7 +140,8 @@ def append_turn(db: Session, user_id: int, thread_id: str, circle_id: int | None
     db.execute(delete(thread_turns).where(*current_thread, thread_turns.c.id.not_in(latest_ids)))
     db.execute(delete(thread_turns).where(thread_turns.c.user_id == user_id,
                                           thread_turns.c.created_at < now - THREAD_TTL))
-    db.commit()
+    if commit:
+        db.commit()
 
 
 def _write_row(db: Session, table: Table, identity: dict, fields: dict) -> None:
@@ -156,7 +157,7 @@ def _write_row(db: Session, table: Table, identity: dict, fields: dict) -> None:
             raise
 
 
-def set_summary(db: Session, user_id: int, circle_id: int | None, summary: str) -> None:
+def set_summary(db: Session, user_id: int, circle_id: int | None, summary: str, *, commit: bool = True) -> None:
     """Save a bounded summary of eligible conversation content, with a 30-day lifetime."""
     bounded = summary.strip()[:MAX_SUMMARY]
     if not bounded:
@@ -166,7 +167,8 @@ def set_summary(db: Session, user_id: int, circle_id: int | None, summary: str) 
                {'summary': bounded, 'updated_at': now})
     db.execute(delete(summaries).where(summaries.c.user_id == user_id,
                                         summaries.c.updated_at < now - SUMMARY_TTL))
-    db.commit()
+    if commit:
+        db.commit()
 
 
 def _preference_value(key: str, value: PreferenceValue) -> PreferenceValue:
@@ -193,7 +195,7 @@ def _preference_value(key: str, value: PreferenceValue) -> PreferenceValue:
     raise HTTPException(422, 'Unsupported assistant preference or value')
 
 
-def prepare_preference(db: Session, user_id: int, key: str, value: PreferenceValue) -> dict:
+def prepare_preference(db: Session, user_id: int, key: str, value: PreferenceValue, *, commit: bool = True) -> dict:
     """Create an expiring confirmation draft without changing saved preferences."""
     valid_value = _preference_value(key, value)
     now = _now()
@@ -201,22 +203,24 @@ def prepare_preference(db: Session, user_id: int, key: str, value: PreferenceVal
     db.execute(delete(preference_drafts).where(preference_drafts.c.user_id == user_id,
                                                 preference_drafts.c.expires_at <= now))
     db.execute(insert(preference_drafts).values(**draft, user_id=user_id, expires_at=now + DRAFT_TTL))
-    db.commit()
+    if commit:
+        db.commit()
     return draft
 
 
 def confirm_preference(db: Session, user_id: int, draft_id: str) -> dict:
     filters = (preference_drafts.c.id == draft_id, preference_drafts.c.user_id == user_id)
-    draft = db.execute(select(preference_drafts).where(*filters)).mappings().one_or_none()
-    if draft is None:
-        raise HTTPException(404, 'Preference draft not found')
     now = _now()
-    if draft['expires_at'] <= now:
-        raise HTTPException(410, 'Preference draft expired')
-    fields = {'key': draft['key'], 'value': draft['value']}
+    # Claim before reading: expiry cleanup or a concurrent confirmation may have won.
     claimed = db.execute(update(preference_drafts).where(
         *filters, preference_drafts.c.confirmed_at.is_(None), preference_drafts.c.expires_at > now,
     ).values(confirmed_at=now))
+    draft = db.execute(select(preference_drafts).where(*filters)).mappings().one_or_none()
+    if draft is None:
+        raise HTTPException(404, 'Preference draft not found')
+    if draft['expires_at'] <= now:
+        raise HTTPException(410, 'Preference draft expired')
+    fields = {'key': draft['key'], 'value': draft['value']}
     if claimed.rowcount:
         _write_row(db, preferences, {'user_id': user_id, 'key': fields['key']},
                    {'value': fields['value'], 'updated_at': now})

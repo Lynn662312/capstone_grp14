@@ -30,6 +30,18 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/database.ps1 stop
 
 关闭网站窗口不会删除数据，也不会停止数据库。重启电脑后，双击启动脚本即可重新启动；当前不注册 Windows 服务或开机自启。
 
+## 业务操作的事务
+
+护理圈和圈主成员关系在同一次事务中创建。确认一份护理记录或任务草稿时，系统先锁住这份草稿，再写入正式记录，并在草稿上保存正式记录的编号。两次同时确认同一草稿时，后到的请求返回已保存的编号。如果数据库拒绝最后一步，前面写入的正式记录也会回滚，家属可以重新确认。
+
+照护者通过助手确认多天的不可用时间时，系统一起保存每天的时段和确认结果。确认前若有人改过相关时段，且新旧安排冲突，系统会要求重新核对。护理圈发布班表时也会锁定本圈并重新检查安排。助手在同一轮生成的草稿、近期对话和相关摘要在操作完成时一起提交。
+
+上述修改使用现有表。重新启动后端后即生效，无需迁移已有患者资料。在项目根目录可运行以下回归测试，测试数据库使用临时文件。
+
+```powershell
+.venv/Scripts/python.exe -m pytest -q backend/tests/test_core_transactions.py backend/tests/test_schedule_transactions.py backend/tests/test_memory_transactions.py
+```
+
 ## 文件位置
 
 - PostgreSQL 程序：`../.local/server/pgsql`

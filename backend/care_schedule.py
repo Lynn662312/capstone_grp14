@@ -9,8 +9,10 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, model_validator
-from sqlalchemy import ForeignKey, JSON, String, UniqueConstraint, or_, select, update
+from sqlalchemy import ForeignKey, JSON, String, UniqueConstraint, or_, select
 from sqlalchemy.orm import Mapped, mapped_column
+
+from backend.transactions import locked_row, write_transaction
 
 
 TIMEZONE = 'Asia/Kuala_Lumpur'
@@ -307,17 +309,14 @@ class ScheduleService:
 
     def lock_circle(self, db, circle):
         Circle = self.backend.Circle
-        if db.get_bind().dialect.name == 'sqlite':
-            # SQLite has no SELECT FOR UPDATE. Acquire its write lock before reading schedule rows.
-            db.execute(update(Circle).where(Circle.id == circle.id).values(name=Circle.name))
-        else:
-            db.execute(select(Circle.id).where(Circle.id == circle.id).with_for_update()).scalar_one()
+        if locked_row(db, Circle, Circle.id == circle.id) is None:
+            raise HTTPException(404, 'Care circle not found.')
 
     def preview_availability(self, db, circle, user, data):
         self.backend.agent_member(db, circle.id, user)
         return parse_availability(data)
 
-    def confirm_availability(self, db, circle, user, data, *, commit=True, touched_days=None):
+    def confirm_availability(self, db, circle, user, data, *, touched_days=None, reviewed_blocks=None):
         self.backend.agent_member(db, circle.id, user)
         self.lock_circle(db, circle)
         by_day = defaultdict(set)
@@ -330,15 +329,15 @@ class ScheduleService:
             key = day.isoformat()
             blocks = [{'date': key, 'start_time': start, 'end_time': end} for start, end in sorted(by_day[day])]
             current = db.get(Day, (circle.id, user.id, key))
+            saved_blocks = current.blocks if current is not None else None
+            if reviewed_blocks is not None and saved_blocks != reviewed_blocks.get(key) and saved_blocks != blocks:
+                raise HTTPException(409, 'Your availability changed after this draft was prepared. Review the latest hours and prepare a new draft.')
             if current is None:
                 db.add(Day(circle_id=circle.id, member_id=user.id, day=key, blocks=blocks))
             elif current.blocks != blocks:
                 current.blocks = blocks
             confirmed.append({'date': key, 'member_id': user.id, 'blocks': blocks})
-        if commit:
-            db.commit()
-        else:
-            db.flush()
+        db.flush()
         return {'timezone': TIMEZONE, 'start': data.start.isoformat(), 'end': data.end.isoformat(),
                 'availability': confirmed}
 
@@ -466,7 +465,7 @@ class ScheduleService:
                     base_plan_id=data.base_plan_id, replan_dates=replanned, content_key=key,
                     created_at=datetime.now(LOCAL_TZ).isoformat())
         db.add(plan)
-        db.commit()
+        db.flush()
         return self.published_result(plan, members, availability)
 
     def overview(self, db, circle, user, start, end):
@@ -544,7 +543,8 @@ def register_schedule(app, backend=None):
     @router.put('/availability')
     def confirm_availability(data: AvailabilityIn, circle=Depends(member),
                              db=Depends(backend.db_session), user=Depends(backend.current_user)):
-        return service.confirm_availability(db, circle, user, data)
+        with write_transaction(db):
+            return service.confirm_availability(db, circle, user, data)
 
     @router.post('/plan/preview')
     def preview_plan(data: PlanPreviewIn, circle=Depends(member),
@@ -554,7 +554,8 @@ def register_schedule(app, backend=None):
     @router.post('/plans', status_code=201)
     def publish_plan(data: PlanPublishIn, circle=Depends(member),
                      db=Depends(backend.db_session), user=Depends(backend.current_user)):
-        return service.publish_plan(db, circle, user, data)
+        with write_transaction(db):
+            return service.publish_plan(db, circle, user, data)
 
     @router.get('/handover')
     def handover(date: date | None = None, language: Literal['en', 'zh', 'ms'] = 'en',

@@ -926,12 +926,14 @@ def test_model_can_search_public_knowledge_database_without_vectors(client,monke
     monkeypatch.setattr(embedding,'search',lambda *a:pytest.fail('database tool must not perform vector retrieval'))
     async def route(question,history,memory,language):return {'tool':'search_knowledge','needs_retrieval':False,'search_query':'family communication training','response_language':'zh'}
     received=[]
-    async def generate(question,docs,response_language=None):received.extend(docs);return '知识库搜索结果。'
+    async def generate(question,docs,response_language=None):
+        received.extend((doc.id, doc.title) for doc in docs)
+        return '知识库搜索结果。'
     monkeypatch.setattr(module,'decide_retrieval',route);monkeypatch.setattr(module,'generate_llm',generate)
     result=client.post('/api/knowledge/ask',json={'question':'搜索知识库中的家庭沟通培训','use_llm':True})
     assert result.status_code==200 and result.json()['mode']=='knowledge_search_llm'
-    assert received and any('Family communication training' in x.title for x in received)
-    assert {d.id for d in received}=={d['id'] for d in result.json()['documents']}
+    assert received and any('Family communication training' in title for _, title in received)
+    assert {doc_id for doc_id, _ in received} == {doc['id'] for doc in result.json()['documents']}
     with module.SessionLocal() as db:
         assert module.search_knowledge_database(db,"%_' OR 1=1 --",3)==[]
 

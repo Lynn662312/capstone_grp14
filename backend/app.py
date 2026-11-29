@@ -41,6 +41,7 @@ from backend import patient_status
 from backend.transactions import locked_row, write_transaction
 from backend.care_memory import register_memory
 from backend.care_schedule import register_schedule
+from backend.care_service_agent import register_care_service_agent
 from backend.assistant import register_assistant
 from backend.observability import tracer, operation, requests, request_duration, metrics_payload, log
 from opentelemetry import trace
@@ -1796,6 +1797,7 @@ def homepage():
 # Place StaticFiles *after* API routes so API takes priority.
 register_memory(app, Base, db_session, current_user, agent_member)
 schedule_service = register_schedule(app, sys.modules[__name__])
+register_care_service_agent(app, sys.modules[__name__])
 register_assistant(app, sys.modules[__name__], schedule_service)
 app.mount('/static', StaticFiles(directory=str(FRONTEND)), name='static')
 

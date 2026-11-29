@@ -233,11 +233,17 @@ class FacilityMap extends React.Component {
                     " Fit results")));
     }
 }
+const SERVICE_AGENT_EXAMPLES = [
+    'I work during the day in Kuala Lumpur and need Mandarin-speaking care under RM 2000 with transport',
+    'Looking for short-term respite care in Selangor with wheelchair access',
+    'My parent tends to wander; recommend highly rated memory care in Penang',
+];
 class FacilityDirectory extends React.Component {
     constructor() {
         super(...arguments);
         this.state = {
-            filters: { ...this.props.initialFilters }, rows: [], selected: null, loading: true, error: ''
+            filters: { ...this.props.initialFilters }, rows: [], selected: null, loading: true, error: '',
+            agentQuery: '', agentUseAi: false, agentBusy: false, agentError: '', agentResult: null
         };
         this.request = 0;
     }
@@ -269,6 +275,29 @@ class FacilityDirectory extends React.Component {
                 this.setState({ error: error.message, loading: false, rows: [], selected: null });
         }
     }
+    async recommend(customQuery) {
+        var _a;
+        const query = (customQuery !== undefined ? customQuery : this.state.agentQuery).trim();
+        if (!query || this.state.agentBusy)
+            return;
+        this.setState({ agentQuery: query, agentBusy: true, agentError: '' });
+        try {
+            const result = await api('/care-services/recommend', 'POST', {
+                query, language: this.props.language || 'en', use_ai: this.state.agentUseAi, current_filters: {}
+            });
+            const nextFilters = { ...(((_a = result.tool_result) === null || _a === void 0 ? void 0 : _a.facility_filters) || {}) };
+            this.setState({ agentResult: result, agentBusy: false, filters: nextFilters });
+            this.load(nextFilters);
+        }
+        catch (error) {
+            this.setState({ agentBusy: false, agentError: error.message });
+        }
+    }
+    applyRelaxation(filters) {
+        const nextFilters = { ...filters };
+        this.setState({ filters: nextFilters });
+        this.load(nextFilters);
+    }
     setFilter(key, value) {
         this.setState((state) => ({ filters: { ...state.filters, [key]: value } }));
     }
@@ -281,17 +310,50 @@ class FacilityDirectory extends React.Component {
         });
     }
     render() {
-        var _a, _b;
-        const { filters, rows, selected, loading, error } = this.state;
+        var _a, _b, _c, _d;
+        const { filters, rows, selected, loading, error, agentQuery, agentUseAi, agentBusy, agentError, agentResult } = this.state;
         const chosen = rows.find(row => row.id === selected);
         const location = String(filters.city || '');
         const knownLocations = [...FACILITY_CITIES, ...FACILITY_STATES];
         const selectedLocation = knownLocations.find(place => place.toLowerCase() === location.toLowerCase()) || location;
+        const agentTool = agentResult === null || agentResult === void 0 ? void 0 : agentResult.tool_result;
         return h("div", { className: "page facility-page" },
             h(Heading, { eyebrow: "RESOURCE DIRECTORY", title: "Care Facility Map", subtitle: "Compare example care options by location, service and monthly budget.", action: h("button", { className: "btn btn-outline small", onClick: this.props.onAsk },
                     h(Icon, { name: "chat", size: 16 }),
                     " Ask the assistant") }),
             h(Notice, null, "All facilities, coordinates, prices and reviews on this page are fictional examples."),
+            h("section", { className: "panel service-agent-panel", "aria-label": "Natural language care service recommendation" },
+                h(SectionTitle, { title: "Natural language care service recommendation", label: "Describe your caregiving situation, location, budget, or support needs." }),
+                h("div", { className: "chat-quick" }, SERVICE_AGENT_EXAMPLES.map(example => h("button", { type: "button", key: example, disabled: agentBusy, onClick: () => this.recommend(translatedLabel(example)) }, example))),
+                h("form", { className: "service-agent-form", onSubmit: (event) => { event.preventDefault(); this.recommend(); } },
+                    h("input", { value: agentQuery, onChange: (e) => this.setState({ agentQuery: e.target.value }), maxLength: 1000, placeholder: "Describe your care needs (e.g. weekday supervision in KL under RM 2000 with transport)..." }),
+                    h("label", { className: "assistant-toggle" },
+                        h("input", { type: "checkbox", checked: agentUseAi, onChange: (e) => this.setState({ agentUseAi: e.target.checked }) }),
+                        " Use external AI"),
+                    h("button", { className: "btn btn-primary small", type: "submit", disabled: agentBusy || !agentQuery.trim() },
+                        h(Icon, { name: "sparkles", size: 15 }),
+                        " ",
+                        agentBusy ? 'Analyzing…' : 'Recommend services'),
+                    agentResult && h("button", { className: "btn btn-outline small", type: "button", onClick: () => { this.setState({ agentQuery: '', agentResult: null, agentError: '', filters: {} }); this.load({}); } }, "Reset")),
+                agentError && h(Notice, { kind: "warning" }, agentError),
+                agentResult && h("div", { className: "service-agent-result", "aria-live": "polite" },
+                    h("div", { className: "service-agent-meta" },
+                        h(Badge, { variant: agentResult.ai_used ? 'verified' : 'neutral' }, agentResult.ai_used ? 'AI recommended' : agentResult.ai_fallback ? 'Local rules (AI unavailable)' : 'Local rules'),
+                        (_c = agentTool === null || agentTool === void 0 ? void 0 : agentTool.extracted_needs) === null || _c === void 0 ? void 0 : _c.map((need) => h(Badge, { key: need.key, variant: "neutral" }, need.label))),
+                    h("p", { className: "preserve-lines" }, agentResult.answer),
+                    (agentTool === null || agentTool === void 0 ? void 0 : agentTool.used_preferences) && Object.keys(agentTool.used_preferences).length > 0 && h("p", { className: "muted" },
+                        h("strong", null, "Saved preferences applied"),
+                        " \u00B7 ",
+                        Object.keys(agentTool.used_preferences).map(key => translatedLabel(FACILITY_REASON_LABELS[key] || key)).join(' · ')),
+                    ((_d = agentTool === null || agentTool === void 0 ? void 0 : agentTool.relaxations) === null || _d === void 0 ? void 0 : _d.length) > 0 && h("div", { className: "service-agent-relax" },
+                        h("strong", null, "Try a broader search"),
+                        h("div", { className: "draft-actions" }, agentTool.relaxations.map((item, idx) => h("button", { className: "btn btn-outline micro", type: "button", key: item.key + '-' + idx, onClick: () => this.applyRelaxation(item.facility_filters) },
+                            FACILITY_REASON_LABELS[item.key] || item.key,
+                            typeof item.value === 'string' && item.value.startsWith('RM ') ? ' \u2192 ' + item.value : '',
+                            " \u00B7 ",
+                            item.count,
+                            " ",
+                            h("span", null, "results"))))))),
             h("form", { className: "panel facility-filter-panel", onSubmit: (event) => { event.preventDefault(); this.load(filters); } },
                 h("div", { className: "facility-filters" },
                     h(Field, { label: "Facility name or keyword" },
@@ -473,6 +535,7 @@ class ChatToolResult extends React.Component {
                     " Open patient status"));
         if (r.tool === 'facilities' && r.facility_filters !== undefined)
             return h("div", { className: "agent-tool-result" },
+                ((_a = r.extracted_needs) === null || _a === void 0 ? void 0 : _a.length) > 0 && h("div", { className: "facility-chips" }, r.extracted_needs.map((need) => h(Badge, { key: need.key, variant: "neutral" }, need.label))),
                 (r.items || []).map((row) => {
                     var _a;
                     return h("div", { className: "agent-item", key: row.id },
@@ -487,6 +550,10 @@ class ChatToolResult extends React.Component {
                             h("span", null, "month"),
                             " \u00B7 \u2605 ",
                             row.rating),
+                        h("div", { className: "facility-chips" },
+                            h(Badge, { variant: "neutral" }, FACILITY_AVAILABILITY[row.availability] || row.availability),
+                            row.wheelchair && h(Badge, { variant: "neutral" }, "Wheelchair access"),
+                            row.transport && h(Badge, { variant: "neutral" }, "Transport offered")),
                         ((_a = row.match_reasons) === null || _a === void 0 ? void 0 : _a.length) ? h("p", null,
                             h("strong", null, "Why it matches"),
                             " \u00B7 ",
@@ -498,8 +565,9 @@ class ChatToolResult extends React.Component {
                     Object.keys(r.used_preferences).map(key => translatedLabel(FACILITY_REASON_LABELS[key] || key)).join(' · ')),
                 ((_a = r.relaxations) === null || _a === void 0 ? void 0 : _a.length) > 0 && h("div", null,
                     h("strong", null, "Try a broader search"),
-                    h("div", { className: "draft-actions" }, r.relaxations.map((item) => h("button", { className: "btn btn-outline micro", type: "button", key: item.key, onClick: () => this.props.onMap(item.facility_filters) },
+                    h("div", { className: "draft-actions" }, r.relaxations.map((item, idx) => h("button", { className: "btn btn-outline micro", type: "button", key: item.key + '-' + idx, onClick: () => this.props.onMap(item.facility_filters) },
                         FACILITY_REASON_LABELS[item.key] || item.key,
+                        typeof item.value === 'string' && item.value.startsWith('RM ') ? ' \u2192 ' + item.value : '',
                         " \u00B7 ",
                         item.count,
                         " ",
@@ -1487,7 +1555,7 @@ class App extends React.Component {
                 this.renderTopbar(),
                 this.state.view === 'overview' && this.renderOverview(),
                 this.state.view === 'resources' && this.renderResources(),
-                this.state.view === 'facility-map' && h(FacilityDirectory, { initialFilters: this.state.facilityFilters, onAsk: () => this.openAssistant('Find care facilities in Kuala Lumpur under RM 3000 per month') }),
+                this.state.view === 'facility-map' && h(FacilityDirectory, { initialFilters: this.state.facilityFilters, language: this.state.language, onAsk: () => this.openAssistant('Find care facilities in Kuala Lumpur under RM 3000 per month') }),
                 " ",
                 this.state.view === 'patient-status' && this.renderPatientStatus(),
                 this.state.view === 'navigator' && this.renderNavigator(),

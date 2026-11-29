@@ -15,6 +15,11 @@ from backend import patient_status
 from backend.transactions import locked_row, write_transaction
 from backend.care_memory import append_turn, load_memory, prepare_preference, set_summary
 from backend.care_schedule import AvailabilityIn, AvailabilityPreviewIn, PlanPreviewIn
+from backend.care_service_agent import (
+    CLEAR_PATTERNS,
+    looks_like_care_service_request,
+    recommend_care_services,
+)
 from backend.facility_directory import FacilitySearch, infer_facility_filters, looks_like_facility_search, search_facilities
 
 
@@ -44,8 +49,8 @@ PREFERENCE = re.compile(
     r'ingati|simpan pilihan saya|mulai sekarang)\b', re.I,
 )
 FACILITY_FOLLOWUP = re.compile(
-    r'预算|預算|评分|評分|便宜|接送|輪椅|轮椅|有空位|换到|換到|改成|改到|'
-    r'\b(?:budget|cheaper|rating|instead|wheelchair|transport|penilaian|bajet|termurah)\b', re.I,
+    r'预算|預算|评分|評分|便宜|接送|輪椅|轮椅|有空位|换到|換到|改成|改到|不限|不要|不用|候补|候補|口碑|好评|好評|中文|英文|马来语|馬來語|华语|華語|'
+    r'\b(?:budget|cheaper|affordable|rating|instead|wheelchair|transport|waitlist|available|any (?:city|budget|service|language)|no (?:budget|wheelchair|transport)|penilaian|bajet|termurah)\b', re.I,
 )
 FACILITY_STATUS = 'CareBridge facility matches were shown.'
 FACILITY_SUMMARY = 'Recent care facility search filters: '
@@ -116,12 +121,17 @@ def local_intent(data: AssistantInput, history: list[dict], summary: str = '') -
         return 'plan'
     if HANDOVER.search(question):
         return 'handover'
-    if looks_like_facility_search(question):
+    if looks_like_care_service_request(question):
         return 'facilities'
-    if FACILITY_FOLLOWUP.search(question) or patient_status.LANGUAGE_ONLY.fullmatch(question):
+    is_facility_followup = (
+        FACILITY_FOLLOWUP.search(question)
+        or any(pattern.search(question) for pattern in CLEAR_PATTERNS.values())
+        or patient_status.LANGUAGE_ONLY.fullmatch(question)
+    )
+    if is_facility_followup:
         if history and history[-1].get('content') == FACILITY_STATUS:
             return 'facilities'
-        if not history and summary.startswith(FACILITY_SUMMARY) and FACILITY_FOLLOWUP.search(question):
+        if not history and summary.startswith(FACILITY_SUMMARY) and not patient_status.LANGUAGE_ONLY.fullmatch(question):
             return 'facilities'
     if patient_status.is_status_lookup(question):
         return 'status'
@@ -209,9 +219,9 @@ async def organize_log(core, db, user, circle, question: str, use_ai: bool) -> d
     return {**draft, 'date': values['date'], 'notes': values['notes'], 'values': values, 'organized_by_ai': organized}
 
 
-def facility_result(question: str, language: str, history: list[dict], preferences: dict, summary: str) -> dict:
-    explicit = infer_facility_filters(question).model_dump(exclude_defaults=True)
-    followup = not looks_like_facility_search(question)
+async def facility_result(core, question: str, language: str, history: list[dict], preferences: dict, summary: str,
+                          use_ai: bool = False) -> dict:
+    followup = not looks_like_care_service_request(question)
     prior = {}
     if followup and history and history[-1].get('content') == FACILITY_STATUS:
         past = next((entry['content'] for entry in reversed(history) if entry['role'] == 'user'), '')
@@ -220,55 +230,9 @@ def facility_result(question: str, language: str, history: list[dict], preferenc
         )
     elif followup and not history and summary.startswith(FACILITY_SUMMARY):
         prior = model_json(summary.removeprefix(FACILITY_SUMMARY))
-    saved = {key: preferences[key] for key in PREFERENCE_FILTERS if key in preferences}
-    if preferences.get('facility_language'):
-        saved['language'] = preferences['facility_language']
-    if isinstance(preferences.get('facility_filters'), dict):
-        saved.update(preferences['facility_filters'])
-    for key in explicit.keys() | prior.keys():
-        saved.pop(key, None)
-    filters = FacilitySearch(**{**saved, **prior, **explicit})
-    results = search_facilities(filters)
-    selected = filters.model_dump(exclude_defaults=True)
-    relaxations = []
-    for key, value in selected.items():
-        if not results and key != 'sort':
-            relaxed = FacilitySearch(**{option: val for option, val in selected.items() if option != key})
-            matches = len(search_facilities(relaxed))
-            if matches:
-                relaxations.append({'key': key, 'value': value, 'count': matches,
-                                    'facility_filters': relaxed.model_dump(exclude_defaults=True)})
-    if results:
-        count = len(results)
-        answer = localized(language,
-                           f'I found {count} matching demo facilities. The cards show how each matches your criteria.',
-                           f'找到了 {count} 家符合条件的模拟机构。每张卡片都列出了匹配依据。',
-                           f'Saya menemui {count} pusat contoh. Kad menunjukkan sebab setiap pusat sepadan.')
-    elif relaxations:
-        answer = localized(language,
-                           'No demo facility meets every condition. You can choose a filter to relax below.',
-                           '没有模拟机构同时满足全部条件。你可以选择下面的条件来放宽筛选。',
-                           'Tiada pusat contoh memenuhi semua syarat. Anda boleh melonggarkan satu penapis di bawah.')
-    else:
-        answer = localized(language,
-                           'No demo facility meets every condition. Open the map to review your filters.',
-                           '没有模拟机构同时满足全部条件。可以打开地图检查筛选条件。',
-                           'Tiada pusat contoh memenuhi semua syarat. Buka peta untuk menyemak penapis.')
-        if selected:
-            relaxations = [{'key': key, 'value': value, 'count': 0,
-                            'facility_filters': {option: val for option, val in selected.items() if option != key}}
-                           for key, value in selected.items() if key != 'sort']
-    return {'answer': answer, 'tool_result': {
-        'tool': 'facilities', 'count': len(results), 'facility_filters': selected, 'used_preferences': saved,
-        'relaxations': relaxations,
-        'items': [{**row.model_dump(), 'match_reasons': [
-            {'key': key, 'value': {
-                'city': row.city, 'service': row.service, 'max_budget': row.monthly_cost_myr,
-                'min_rating': row.rating, 'language': filters.language, 'availability': row.availability,
-                'wheelchair': row.wheelchair, 'transport': row.transport, 'q': filters.q,
-            }.get(key)} for key in selected if key != 'sort'
-        ]} for row in results[:6]],
-    }}
+    return await recommend_care_services(
+        core, question, language, use_ai=use_ai, prior_filters=prior, preferences=preferences,
+    )
 
 
 def schedule_options(question: str, selected: ScheduleOptions | None) -> dict:
@@ -448,7 +412,7 @@ def register_assistant(app, core, schedule) -> None:
             ), language)
             result = {'answer': status['answer'], 'status': status}
         elif intent == 'facilities':
-            result = facility_result(question, language, history, preferences, memory['summary'])
+            result = await facility_result(core, question, language, history, preferences, memory['summary'], use_ai=data.use_ai)
         elif intent == 'preference':
             changes = preference_changes(question)
             if user and changes:

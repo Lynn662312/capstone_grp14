@@ -270,3 +270,18 @@ Object.assign(dictionary,{
   "Assigned":{ms:"Ditugaskan",zh:"已分配"},
   "Shift assignment":{ms:"Tugasan syif",zh:"班次分配"}
 });
+
+Object.assign(dictionary,{
+  "Natural language care service recommendation":{ms:"Cadangan perkhidmatan penjagaan bahasa semula jadi",zh:"自然语言照护服务推荐"},
+  "Describe your caregiving situation, location, budget, or support needs.":{ms:"Terangkan situasi penjagaan, lokasi, bajet atau keperluan sokongan anda.",zh:"用自然语言描述您的照护场景、所在地区、预算或特殊需求。"},
+  "Describe your care needs (e.g. weekday supervision in KL under RM 2000 with transport)...":{ms:"Terangkan keperluan penjagaan anda (cth. pengawasan siang di KL bawah RM 2000 dengan pengangkutan)...",zh:"描述您的照护需求（例如：白天上班，吉隆坡 RM 2000 以内带接送）…"},
+  "Recommend services":{ms:"Cadangkan perkhidmatan",zh:"智能推荐服务"},
+  "Analyzing…":{ms:"Menganalisis…",zh:"分析推荐中…"},
+  "Reset":{ms:"Set semula",zh:"重置"},
+  "AI recommended":{ms:"Cadangan AI",zh:"AI 推荐"},
+  "Local rules":{ms:"Peraturan setempat",zh:"本地规则推荐"},
+  "Local rules (AI unavailable)":{ms:"Peraturan setempat (AI tidak tersedia)",zh:"本地规则推荐（外部 AI 暂不可用）"},
+  "I work during the day in Kuala Lumpur and need Mandarin-speaking care under RM 2000 with transport":{ms:"Saya bekerja waktu siang di Kuala Lumpur dan perlukan penjagaan berbahasa Cina bawah RM 2000 dengan pengangkutan",zh:"我白天要上班，想在吉隆坡找每月 RM 2000 以内、会说中文且提供接送的照护服务"},
+  "Looking for short-term respite care in Selangor with wheelchair access":{ms:"Mencari penjagaan sementara jangka pendek di Selangor dengan akses kerusi roda",zh:"想在雪兰莪找短期喘息托护，需要轮椅无障碍通道"},
+  "My parent tends to wander; recommend highly rated memory care in Penang":{ms:"Ibu bapa saya kerap merayau; cadangkan penjagaan demensia berpenilaian tinggi di Pulau Pinang",zh:"家里长辈容易走失，帮忙推荐槟城评分高的记忆照护机构"}
+});

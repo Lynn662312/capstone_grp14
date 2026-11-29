@@ -327,3 +327,10 @@
   .schedule-sheet-availability td.schedule-sheet-cell,
   .schedule-sheet-availability .schedule-sheet-cell-button { min-height: 34px; }
 }
+.service-agent-panel { margin-bottom: 16px; display: flex; flex-direction: column; gap: 12px; }
+.service-agent-form { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.service-agent-form > input { flex: 1 1 280px; min-width: 200px; padding: 10px 12px; border: 1px solid #c7d9d1; border-radius: 10px; font: inherit; background: #fff; }
+.service-agent-result { padding: 12px 14px; border: 1px solid #d5e4dc; border-radius: 12px; background: #f6fbf8; display: flex; flex-direction: column; gap: 8px; }
+.service-agent-result p { margin: 0; line-height: 1.55; }
+.service-agent-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.service-agent-relax { display: flex; flex-direction: column; gap: 6px; padding-top: 4px; }

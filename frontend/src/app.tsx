@@ -231,10 +231,18 @@ class FacilityMap extends React.Component {
   }
 }
 
+const SERVICE_AGENT_EXAMPLES = [
+  'I work during the day in Kuala Lumpur and need Mandarin-speaking care under RM 2000 with transport',
+  'Looking for short-term respite care in Selangor with wheelchair access',
+  'My parent tends to wander; recommend highly rated memory care in Penang',
+];
+
 class FacilityDirectory extends React.Component {
-  props!: {initialFilters:FacilityFilters; onAsk:()=>void};
-  state:{filters:FacilityFilters;rows:FacilityMapRow[];selected:string|null; loading:boolean;error:string} = {
-    filters:{...this.props.initialFilters},rows:[],selected:null,loading:true,error:''
+  props!: {initialFilters:FacilityFilters; language?:string; onAsk:()=>void};
+  state:{filters:FacilityFilters;rows:FacilityMapRow[];selected:string|null; loading:boolean;error:string;
+    agentQuery:string;agentUseAi:boolean;agentBusy:boolean;agentError:string;agentResult:any} = {
+    filters:{...this.props.initialFilters},rows:[],selected:null,loading:true,error:'',
+    agentQuery:'',agentUseAi:false,agentBusy:false,agentError:'',agentResult:null
   };
   private request = 0;
   componentDidMount(){this.load(this.state.filters);}
@@ -259,6 +267,26 @@ class FacilityDirectory extends React.Component {
       if(request===this.request)this.setState({rows,selected:null,loading:false});
     }catch(error:any){if(request===this.request)this.setState({error:error.message,loading:false,rows:[],selected:null});}
   }
+  async recommend(customQuery?:string){
+    const query=(customQuery!==undefined?customQuery:this.state.agentQuery).trim();
+    if(!query||this.state.agentBusy)return;
+    this.setState({agentQuery:query,agentBusy:true,agentError:''});
+    try{
+      const result=await api<any>('/care-services/recommend','POST',{
+        query, language:this.props.language||'en', use_ai:this.state.agentUseAi, current_filters:{}
+      });
+      const nextFilters:FacilityFilters={...(result.tool_result?.facility_filters||{})};
+      this.setState({agentResult:result,agentBusy:false,filters:nextFilters});
+      this.load(nextFilters);
+    }catch(error:any){
+      this.setState({agentBusy:false,agentError:error.message});
+    }
+  }
+  applyRelaxation(filters:FacilityFilters){
+    const nextFilters={...filters};
+    this.setState({filters:nextFilters});
+    this.load(nextFilters);
+  }
   setFilter(key:keyof FacilityFilters,value:string|boolean){
     this.setState((state:FacilityDirectory['state'])=>({filters:{...state.filters,[key]:value}}));
   }
@@ -269,14 +297,41 @@ class FacilityDirectory extends React.Component {
     });
   }
   render():any{
-    const {filters,rows,selected,loading,error} = this.state;
+    const {filters,rows,selected,loading,error,agentQuery,agentUseAi,agentBusy,agentError,agentResult} = this.state;
     const chosen = rows.find(row=>row.id===selected);
     const location = String(filters.city||'');
     const knownLocations = [...FACILITY_CITIES,...FACILITY_STATES];
     const selectedLocation = knownLocations.find(place=>place.toLowerCase()===location.toLowerCase())||location;
+    const agentTool = agentResult?.tool_result;
     return <div className="page facility-page">
       <Heading eyebrow="RESOURCE DIRECTORY" title="Care Facility Map" subtitle="Compare example care options by location, service and monthly budget." action={<button className="btn btn-outline small" onClick={this.props.onAsk}><Icon name="chat" size={16}/> Ask the assistant</button>}/>
       <Notice>All facilities, coordinates, prices and reviews on this page are fictional examples.</Notice>
+      <section className="panel service-agent-panel" aria-label="Natural language care service recommendation">
+        <SectionTitle title="Natural language care service recommendation" label="Describe your caregiving situation, location, budget, or support needs."/>
+        <div className="chat-quick">
+          {SERVICE_AGENT_EXAMPLES.map(example=><button type="button" key={example} disabled={agentBusy} onClick={()=>this.recommend(translatedLabel(example))}>{example}</button>)}
+        </div>
+        <form className="service-agent-form" onSubmit={(event:any)=>{event.preventDefault();this.recommend()}}>
+          <input value={agentQuery} onChange={(e:any)=>this.setState({agentQuery:e.target.value})} maxLength={1000}
+            placeholder="Describe your care needs (e.g. weekday supervision in KL under RM 2000 with transport)..."/>
+          <label className="assistant-toggle"><input type="checkbox" checked={agentUseAi} onChange={(e:any)=>this.setState({agentUseAi:e.target.checked})}/> Use external AI</label>
+          <button className="btn btn-primary small" type="submit" disabled={agentBusy||!agentQuery.trim()}><Icon name="sparkles" size={15}/> {agentBusy?'Analyzing…':'Recommend services'}</button>
+          {agentResult&&<button className="btn btn-outline small" type="button" onClick={()=>{this.setState({agentQuery:'',agentResult:null,agentError:'',filters:{}});this.load({})}}>Reset</button>}
+        </form>
+        {agentError&&<Notice kind="warning">{agentError}</Notice>}
+        {agentResult&&<div className="service-agent-result" aria-live="polite">
+          <div className="service-agent-meta">
+            <Badge variant={agentResult.ai_used?'verified':'neutral'}>{agentResult.ai_used?'AI recommended':agentResult.ai_fallback?'Local rules (AI unavailable)':'Local rules'}</Badge>
+            {agentTool?.extracted_needs?.map((need:{key:string;label:string})=><Badge key={need.key} variant="neutral">{need.label}</Badge>)}
+          </div>
+          <p className="preserve-lines">{agentResult.answer}</p>
+          {agentTool?.used_preferences&&Object.keys(agentTool.used_preferences).length>0&&<p className="muted"><strong>Saved preferences applied</strong> · {Object.keys(agentTool.used_preferences).map(key=>translatedLabel(FACILITY_REASON_LABELS[key]||key)).join(' · ')}</p>}
+          {agentTool?.relaxations?.length>0&&<div className="service-agent-relax"><strong>Try a broader search</strong><div className="draft-actions">
+            {agentTool.relaxations.map((item:any,idx:number)=><button className="btn btn-outline micro" type="button" key={item.key+'-'+idx} onClick={()=>this.applyRelaxation(item.facility_filters)}>
+              {FACILITY_REASON_LABELS[item.key]||item.key}{typeof item.value==='string'&&item.value.startsWith('RM ')?' → '+item.value:''} · {item.count} <span>results</span></button>)}
+          </div></div>}
+        </div>}
+      </section>
       <form className="panel facility-filter-panel" onSubmit={(event:any)=>{event.preventDefault();this.load(filters)}}>
         <div className="facility-filters">
           <Field label="Facility name or keyword"><input value={filters.q||''} onChange={(e:any)=>this.setFilter('q',e.target.value)} maxLength={100}/></Field>
@@ -362,13 +417,15 @@ class ChatToolResult extends React.Component {
       <button className="btn btn-outline micro" type="button" onClick={()=>this.props.onPatientStatus(r.circle_id)}><Icon name="activity" size={15}/> Open patient status</button>
     </div>;
     if(r.tool==='facilities'&&r.facility_filters!==undefined)return <div className="agent-tool-result">
+      {r.extracted_needs?.length>0&&<div className="facility-chips">{r.extracted_needs.map((need:{key:string;label:string})=><Badge key={need.key} variant="neutral">{need.label}</Badge>)}</div>}
       {(r.items||[]).map((row:FacilityMapRow&{match_reasons?:{key:string;value:any}[]})=><div className="agent-item" key={row.id}>
         <strong>{row.name}</strong><p>{row.city} · {FACILITY_SERVICES[row.service]||row.service} · {facilityPrice(row.monthly_cost_myr)} / <span>month</span> · ★ {row.rating}</p>
+        <div className="facility-chips"><Badge variant="neutral">{FACILITY_AVAILABILITY[row.availability]||row.availability}</Badge>{row.wheelchair&&<Badge variant="neutral">Wheelchair access</Badge>}{row.transport&&<Badge variant="neutral">Transport offered</Badge>}</div>
         {row.match_reasons?.length?<p><strong>Why it matches</strong> · {row.match_reasons.map(reason=>translatedLabel(FACILITY_REASON_LABELS[reason.key]||reason.key)+': '+String(reason.value)).join(' · ')}</p>:null}
       </div>)}
       {r.used_preferences&&Object.keys(r.used_preferences).length>0&&<p><strong>Saved preferences applied</strong> · {Object.keys(r.used_preferences).map(key=>translatedLabel(FACILITY_REASON_LABELS[key]||key)).join(' · ')}</p>}
-      {r.relaxations?.length>0&&<div><strong>Try a broader search</strong><div className="draft-actions">{r.relaxations.map((item:any)=><button className="btn btn-outline micro" type="button" key={item.key} onClick={()=>this.props.onMap(item.facility_filters)}>
-        {FACILITY_REASON_LABELS[item.key]||item.key} · {item.count} <span>results</span></button>)}</div></div>}
+      {r.relaxations?.length>0&&<div><strong>Try a broader search</strong><div className="draft-actions">{r.relaxations.map((item:any,idx:number)=><button className="btn btn-outline micro" type="button" key={item.key+'-'+idx} onClick={()=>this.props.onMap(item.facility_filters)}>
+        {FACILITY_REASON_LABELS[item.key]||item.key}{typeof item.value==='string'&&item.value.startsWith('RM ')?' → '+item.value:''} · {item.count} <span>results</span></button>)}</div></div>}
       <button className="btn btn-outline micro" type="button" onClick={()=>this.props.onMap(r.facility_filters||{})}><Icon name="pin" size={15}/> Open facility map</button>
     </div>;
     return <div className="agent-tool-result">
@@ -628,7 +685,7 @@ class App extends React.Component {
     </div>}
   renderLogin():any {const {authMode,authName,authEmail,authPassword,busy}=this.state;return <div className="modal-backdrop" onClick={()=>this.setState({loginOpen:false})}><div className="auth-modal" onClick={(e:any)=>e.stopPropagation()}><button className="modal-x" onClick={()=>this.setState({loginOpen:false})}><Icon name="close"/></button><div className="auth-icon"><Icon name="heart" size={30}/></div><h2>{authMode==='login'?'Welcome to CareBridge':'Create your account'}</h2><p>Keep your care team organized and supported.</p><div className="auth-tabs"><button className={authMode==='login'?'active':''} onClick={()=>this.setState({authMode:'login'})}>Sign in</button><button className={authMode==='register'?'active':''} onClick={()=>this.setState({authMode:'register'})}>Register</button></div><form onSubmit={(e:any)=>{e.preventDefault();this.auth()}}>{authMode==='register'&&<Field label="Full name"><input required value={authName} onChange={(e:any)=>this.setState({authName:e.target.value})} placeholder="Your name"/></Field>}<Field label="Email address"><input required type="email" value={authEmail} onChange={(e:any)=>this.setState({authEmail:e.target.value})} placeholder="you@example.com"/></Field><Field label="Password"><input required type="password" value={authPassword} onChange={(e:any)=>this.setState({authPassword:e.target.value})} placeholder={authMode==='register'?'At least 8 characters':'Enter password'} minLength={authMode==='register'?8:1}/></Field><button className="btn btn-primary wide" type="submit" disabled={busy}>{busy?'Please wait...':authMode==='login'?'Sign in':'Create account'} <Icon name="arrow" size={17}/></button></form><div className="demo-login"><div className="divider-text">OR EXPLORE AS DEMO</div><button onClick={()=>this.auth('caregiver@demo.local','Demo12345!')}>Caregiver demo <Icon name="arrow" size={14}/></button><button onClick={()=>this.auth('admin@demo.local','Demo12345!')}>Admin demo <Icon name="arrow" size={14}/></button><button onClick={()=>this.auth('family.sleep@demo.local','Demo12345!')}>Sleep care family demo <Icon name="arrow" size={14}/></button><button onClick={()=>this.auth('family.bathing@demo.local','Demo12345!')}>Bathing care family demo <Icon name="arrow" size={14}/></button><button onClick={()=>this.auth('family.repetition@demo.local','Demo12345!')}>Repetition care family demo <Icon name="arrow" size={14}/></button></div><div className="modal-fineprint">For Capstone demonstration only. Do not upload real patient data.</div></div></div>}
   renderDetail():any {const r=this.state.resourceDetail;if(!r)return null;return <div className="modal-backdrop" onClick={()=>this.setState({resourceDetail:null})}><div className="detail-modal" onClick={(e:any)=>e.stopPropagation()}><button className="modal-x" onClick={()=>this.setState({resourceDetail:null})}><Icon name="close"/></button><div className="resource-icon large"><Icon name="building" size={28}/></div><Badge variant={r.verified?'verified':'demo'}>{r.demo?'Fictional sample listing':r.verified?'Admin verified':'Verification pending'}</Badge><h2>{r.name}</h2><p>{r.description}</p><div className="detail-lines"><div><Icon name="pin" size={17}/><span>{r.city} · {r.address||'Address not provided'}</span></div><div><Icon name="heart" size={17}/><span>{r.type} · {r.stage}</span></div><div><Icon name="file" size={17}/><span>{r.source||'Source not supplied'}</span></div></div><Notice kind="warning">Demo information is not a real referral. Verify official contact details independently before contacting a service.</Notice><button className="btn btn-primary wide" onClick={()=>this.setState({resourceDetail:null})}>Close details</button></div></div>}
-  render():any {return <div className="app-shell">{this.renderSidebar()}<div className="main-area">{this.renderTopbar()}{this.state.view==='overview'&&this.renderOverview()}{this.state.view==='resources'&&this.renderResources()}{this.state.view==='facility-map'&&<FacilityDirectory initialFilters={this.state.facilityFilters} onAsk={()=>this.openAssistant('Find care facilities in Kuala Lumpur under RM 3000 per month')}/>} {this.state.view==='patient-status'&&this.renderPatientStatus()}{this.state.view==='navigator'&&this.renderNavigator()}{this.state.view==='knowledge'&&this.renderKnowledge()}{this.state.view==='circles'&&this.renderCircles()}{this.state.view==='logs'&&this.renderLogs()}{this.state.view==='admin'&&this.renderAdmin()}{this.state.view==='schedule'&&this.renderSchedule()}{this.state.view==='memory'&&this.renderMemory()}<div className="language-note">The website language changes menus and labels. You can ask the assistant to reply in your preferred language.</div><footer className="footer">© 2026 CareBridge Academic Prototype <span>Designed for dementia care support · Not a medical device</span></footer></div><AssistantDrawer key={(this.state.user?.id??'guest')+':'+this.state.assistantRevision}
+  render():any {return <div className="app-shell">{this.renderSidebar()}<div className="main-area">{this.renderTopbar()}{this.state.view==='overview'&&this.renderOverview()}{this.state.view==='resources'&&this.renderResources()}{this.state.view==='facility-map'&&<FacilityDirectory initialFilters={this.state.facilityFilters} language={this.state.language} onAsk={()=>this.openAssistant('Find care facilities in Kuala Lumpur under RM 3000 per month')}/>} {this.state.view==='patient-status'&&this.renderPatientStatus()}{this.state.view==='navigator'&&this.renderNavigator()}{this.state.view==='knowledge'&&this.renderKnowledge()}{this.state.view==='circles'&&this.renderCircles()}{this.state.view==='logs'&&this.renderLogs()}{this.state.view==='admin'&&this.renderAdmin()}{this.state.view==='schedule'&&this.renderSchedule()}{this.state.view==='memory'&&this.renderMemory()}<div className="language-note">The website language changes menus and labels. You can ask the assistant to reply in your preferred language.</div><footer className="footer">© 2026 CareBridge Academic Prototype <span>Designed for dementia care support · Not a medical device</span></footer></div><AssistantDrawer key={(this.state.user?.id??'guest')+':'+this.state.assistantRevision}
       open={this.state.assistantOpen} user={this.state.user} circles={this.state.circles} page={this.state.view} language={this.state.language as AssistantLanguage}
       prompt={this.state.assistantPrompt} schedule={this.state.scheduleContext||this.state.scheduleRange} onClose={()=>this.setState({assistantOpen:false})}
       onMemory={(circleId:number|null)=>this.openMemory(circleId)} onMap={(filters:FacilityFilters)=>this.openFacilityMap(filters)}

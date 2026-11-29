@@ -4,12 +4,13 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\check_web_port.ps1
 if errorlevel 11 goto port_in_use
 if errorlevel 10 goto already_running
 if errorlevel 1 goto end
-echo Starting CareBridge with local PostgreSQL...
+echo Starting CareBridge...
 if exist ..\.local\server\pgsql\bin\pg_ctl.exe (
   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\database.ps1 start
   if errorlevel 1 goto end
 ) else (
-  echo Using the database configured in .env. Ensure it is running.
+  echo Using the configured database, or local SQLite by default.
+  echo If you configured PostgreSQL, ensure its server is running.
 )
 if not exist .venv\Scripts\python.exe (
   echo Create a Python virtual environment and install backend requirements first.

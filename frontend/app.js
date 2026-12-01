@@ -1,5 +1,4 @@
 "use strict";
-/// <reference path="./assistant.tsx" />
 const h = (type, props, ...children) => {
     if (typeof type === 'string') {
         props = { ...props };
@@ -14,25 +13,43 @@ const h = (type, props, ...children) => {
     }
     return React.createElement(type, props, ...children);
 };
+const READABLE_TOOLS = ['records', 'summary', 'facilities', 'compare', 'extract', 'translate_record'];
+function associatedReadableTool(messages, index) {
+    const current = messages[index];
+    if (!current || current.who !== 'assistant')
+        return undefined;
+    if (current.tool_result && READABLE_TOOLS.includes(current.tool_result.tool))
+        return current.tool_result;
+    if (!current.translated_previous && !current.tool_replayed)
+        return undefined;
+    for (let i = index - 1; i >= 0; i--) {
+        const prior = messages[i];
+        if (prior.who !== 'assistant')
+            continue;
+        if (prior.tool_result && READABLE_TOOLS.includes(prior.tool_result.tool))
+            return prior.tool_result;
+        if (!prior.translated_previous && !prior.tool_replayed)
+            return undefined;
+    }
+    return undefined;
+}
 const TOOL_FIELDS = {
     zh: { 'Translation': '译文', 'Original record': '原始记录', 'Record ID': '记录编号', 'Identified needs:': '识别到的需求：', 'Most recent recorded observations; not a clinical summary or diagnosis.': '以下为近期记录，不是临床摘要或诊断。', 'Keyword matches from your question and selected records; not a diagnosis.': '根据问题和所选记录匹配的关键词，不构成诊断。', 'Counts reflect keyword mentions in at most 30 records, not symptom frequency or a clinical trend.': '计数只表示最多 30 条记录中关键词出现的次数，不代表症状频率或临床趋势。', 'Fictional and unverified listings are not real referrals. Verify current information independently.': '虚构和未核实的机构不是真实转介，请独立核实最新信息。', mood: '情绪', meals: '饮食', behaviors: '行为', activities: '活动', notes: '备注', sleep: '睡眠', communication: '沟通', repetition: '重复提问', bathing: '洗澡', eating: '饮食', safety: '安全', wandering: '走失', agitation: '焦躁', toileting: '如厕', support: '照护支持' },
     ms: { 'Translation': 'Terjemahan', 'Original record': 'Rekod asal', 'Record ID': 'ID rekod', 'Identified needs:': 'Keperluan dikenal pasti:', 'Most recent recorded observations; not a clinical summary or diagnosis.': 'Pemerhatian terkini yang direkodkan; bukan ringkasan klinikal atau diagnosis.', 'Keyword matches from your question and selected records; not a diagnosis.': 'Padanan kata kunci daripada soalan dan rekod; bukan diagnosis.', 'Counts reflect keyword mentions in at most 30 records, not symptom frequency or a clinical trend.': 'Kiraan menunjukkan sebutan dalam sehingga 30 rekod, bukan kekerapan gejala atau trend klinikal.', 'Fictional and unverified listings are not real referrals. Verify current information independently.': 'Senarai rekaan dan belum disahkan bukan rujukan sebenar. Sahkan maklumat secara bebas.', mood: 'Emosi', meals: 'Makanan', behaviors: 'Tingkah laku', activities: 'Aktiviti', notes: 'Catatan', sleep: 'tidur', communication: 'komunikasi', repetition: 'soalan berulang', bathing: 'mandi', eating: 'makan', safety: 'keselamatan', wandering: 'merayau', agitation: 'gelisah', toileting: 'tandas', support: 'sokongan' }
 };
 const NAV = [
+    { view: 'agent', icon: 'sparkles', title: 'Care Agent', subtitle: 'Find personalised support' },
     { view: 'overview', icon: 'grid', title: 'Overview', subtitle: 'See your care dashboard' },
     { view: 'resources', icon: 'map', title: 'Find Support', subtitle: 'Search care services' },
-    { view: 'facility-map', icon: 'pin', title: 'Care Facility Map', subtitle: 'Compare services and budgets' },
     { view: 'navigator', icon: 'compass', title: 'Care Navigator', subtitle: 'Explore support by care stage' },
     { view: 'knowledge', icon: 'book', title: 'Knowledge Assistant', subtitle: 'Ask about caregiving' },
-    { view: 'patient-status', icon: 'activity', title: 'Patient Status', subtitle: 'Ask about recent care records' },
     { view: 'circles', icon: 'users', title: 'Care Circles', subtitle: 'Coordinate with your care team' },
     { view: 'logs', icon: 'clipboard', title: 'Daily Care Logs', subtitle: 'Record daily observations' },
-    { view: 'schedule', icon: 'calendar', title: 'Care Schedule', subtitle: 'Coordinate caregiver shifts' },
-    { view: 'memory', icon: 'file', title: 'Memory', subtitle: 'Manage assistant memory' },
 ];
 const STAGES = ['Mild', 'Moderate', 'Severe'];
 const NEEDS = ['General support', 'Finding services', 'Daily care', 'Safety at home', 'Caregiver wellbeing'];
 const TODAY = new Date().toISOString().slice(0, 10);
+const DEMO_QUESTIONS = { sleep: 'My family member wakes repeatedly at night. What care can I try?', bathing: 'My family member refuses bathing. How can I help?', repetition: 'My family member asks the same question repeatedly. How should I respond?' };
 const ICON_PATHS = {
     grid: ['M3 3h7v7H3z', 'M14 3h7v7h-7z', 'M14 14h7v7h-7z', 'M3 14h7v7H3z'],
     map: ['M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3V6z', 'M9 3v15', 'M15 6v15'],
@@ -54,6 +71,9 @@ const ICON_PATHS = {
     sparkles: ['m12 3 1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2L12 3z', 'M19 19l1 2 1-2-1-2-1 2z'],
     bell: ['M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9', 'M10 21h4'],
     menu: ['M3 6h18', 'M3 12h18', 'M3 18h18'],
+    panel: ['M3 3h18v18H3z', 'M9 3v18', 'm15 9-3 3 3 3'],
+    moon: ['M20.9 13A9 9 0 0 1 11 3.1 9 9 0 1 0 20.9 13z'],
+    eye: ['M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12', 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6'],
     logout: ['M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4', 'm16 17 5-5-5-5', 'M21 12H9'],
     settings: ['M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6', 'M19.4 15a2 2 0 0 0 .4 2.2l-2.6 2.6A2 2 0 0 0 15 19.4a2 2 0 0 0-6 0 2 2 0 0 0-2.2.4l-2.6-2.6A2 2 0 0 0 4.6 15a2 2 0 0 0 0-6 2 2 0 0 0-.4-2.2l2.6-2.6A2 2 0 0 0 9 4.6a2 2 0 0 0 6 0 2 2 0 0 0 2.2-.4l2.6 2.6A2 2 0 0 0 19.4 9a2 2 0 0 0 0 6'],
     file: ['M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z', 'M14 2v6h6', 'M8 13h8', 'M8 17h8'],
@@ -66,6 +86,11 @@ const ICON_PATHS = {
 function Icon(p) {
     return h("svg", { className: p.className || '', width: p.size || 19, height: p.size || 19, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "1.8", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true" }, (ICON_PATHS[p.name] || ICON_PATHS.grid).map((d, i) => h("path", { key: i, d: d })));
 }
+function GoogleIcon() { return h("svg", { width: "20", height: "20", viewBox: "0 0 24 24", "aria-hidden": "true" },
+    h("path", { fill: "#4285F4", d: "M21.6 12.23c0-.71-.06-1.39-.18-2.05H12v3.88h5.38a4.6 4.6 0 0 1-2 3.02v2.51h3.24c1.9-1.75 2.98-4.33 2.98-7.36z" }),
+    h("path", { fill: "#34A853", d: "M12 22c2.7 0 4.96-.9 6.62-2.41l-3.24-2.51c-.9.6-2.05.97-3.38.97-2.6 0-4.8-1.76-5.59-4.12H3.07v2.59A10 10 0 0 0 12 22z" }),
+    h("path", { fill: "#FBBC05", d: "M6.41 13.93a6 6 0 0 1 0-3.86V7.48H3.07a10 10 0 0 0 0 9.04z" }),
+    h("path", { fill: "#EA4335", d: "M12 5.95c1.47 0 2.79.5 3.83 1.51l2.87-2.87A9.6 9.6 0 0 0 12 2a10 10 0 0 0-8.93 5.48l3.34 2.59C7.2 7.71 9.4 5.95 12 5.95z" })); }
 function Notice(p) { return h("div", { className: 'notice ' + (p.kind || '') },
     h(Icon, { name: "info", size: 18 }),
     h("div", null, p.children)); }
@@ -77,6 +102,15 @@ function Heading(p) {
             h("h1", null, p.title),
             p.subtitle && h("p", null, p.subtitle)),
         p.action);
+}
+class CollapsiblePanel extends React.Component {
+    constructor(props) { super(props); this.state = { collapsed: localStorage.getItem('carebridge_panel_' + props.id) === 'true' }; }
+    toggle() { const collapsed = !this.state.collapsed; localStorage.setItem('carebridge_panel_' + this.props.id, String(collapsed)); this.setState({ collapsed }); }
+    render() { return h("section", { className: 'panel collapsible-panel ' + (this.props.className || '') + (this.state.collapsed ? ' is-collapsed' : '') },
+        h("button", { type: "button", className: "panel-toggle", "aria-expanded": !this.state.collapsed, "aria-controls": this.props.id + '-content', title: this.state.collapsed ? 'Expand panel' : 'Collapse panel', onClick: () => this.toggle() },
+            h("strong", null, this.props.title),
+            h(Icon, { name: "down", size: 18 })),
+        h("div", { id: this.props.id + '-content', className: "panel-content", hidden: this.state.collapsed }, this.props.children)); }
 }
 function Empty(p) {
     return h("div", { className: "empty" },
@@ -116,379 +150,35 @@ async function api(path, method = 'GET', body) {
     const token = localStorage.getItem('carebridge_token');
     const res = await fetch('/api' + path, { method, headers: { 'Content-Type': 'application/json', ...(token ? { 'Authorization': 'Bearer ' + token } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
     const payload = await res.json().catch(() => ({}));
-    if (!res.ok) {
-        const detail = payload.detail;
-        if (detail && typeof detail.message === 'string') {
-            const issues = Array.isArray(detail.issues) ? detail.issues.map((issue) => [issue.date, issue.start_time && issue.end_time ? issue.start_time + '–' + issue.end_time : '', issue.message].filter(Boolean).join(' · ')).join(' | ') : '';
-            throw Error([detail.message, issues].filter(Boolean).join(' '));
-        }
-        throw Error(typeof detail === 'string' ? detail : 'Request failed (' + res.status + ')');
-    }
+    if (!res.ok)
+        throw Error(typeof payload.detail === 'string' ? payload.detail : 'Request failed (' + res.status + ')');
     return payload;
 }
-const FACILITY_CITIES = ['Kuala Lumpur', 'Petaling Jaya', 'Shah Alam', 'George Town', 'Ipoh', 'Johor Bahru', 'Seremban', 'Melaka', 'Kota Kinabalu', 'Kuching'];
-const FACILITY_STATES = ['Selangor', 'Penang', 'Perak', 'Johor', 'Negeri Sembilan', 'Sabah', 'Sarawak'];
-const FACILITY_SERVICES = { day_care: 'Day care', residential: 'Residential care', respite: 'Respite care', home_care: 'Home care', memory_care: 'Memory care' };
-const FACILITY_LANGUAGES = { en: 'English', ms: 'Bahasa Melayu', zh: 'Mandarin', ta: 'Tamil' };
-const FACILITY_AVAILABILITY = { available: 'Places available', waitlist: 'Waiting list' };
-const FACILITY_FILTER_KEYS = ['q', 'city', 'service', 'max_budget', 'min_rating', 'language', 'availability', 'wheelchair', 'transport', 'sort'];
-const STATUS_FIELDS = { medications: 'Medications taken', incidents: 'Episodes or symptoms', mood: 'General mood', meals: 'Meals & hydration', vitals: 'Vitals', behaviors: 'Behaviour observations', activities: 'Daily activities', notes: 'Additional notes' };
-function translatedLabel(text) {
-    return window.carebridgeTranslate(text);
-}
-function facilityPrice(value) {
-    return Intl.NumberFormat('en-MY', { style: 'currency', currency: 'MYR', maximumFractionDigits: 0 }).format(value);
-}
-class FacilityMap extends React.Component {
-    constructor() {
-        super(...arguments);
-        this.node = null;
-        this.markers = {};
-        this.active = false;
-    }
-    componentDidMount() {
-        const leaflet = window.L;
-        if (!leaflet || !this.node)
-            return;
-        this.active = true;
-        this.map = leaflet.map(this.node, { zoomControl: true, minZoom: 4, maxZoom: 15, maxBounds: [[-12, 89], [22, 128]], maxBoundsViscosity: 0.85, scrollWheelZoom: false, zoomAnimation: false })
-            .setView([4.4, 109.6], 5);
-        this.map.attributionControl.setPrefix(false);
-        this.map.attributionControl.addAttribution('<a href="https://www.naturalearthdata.com/" target="_blank" rel="noopener noreferrer">Natural Earth</a>');
-        this.markerLayer = leaflet.layerGroup().addTo(this.map);
-        this.resize = new ResizeObserver(() => this.map.invalidateSize({ pan: false }));
-        this.resize.observe(this.node);
-        this.renderMarkers();
-        fetch('/static/vendor/southeast-asia.geojson').then(result => result.ok ? result.json() : null)
-            .then(geo => {
-            if (geo && this.active)
-                leaflet.geoJSON(geo, { interactive: false, style: (feature) => ({
-                        color: '#839da5', weight: 0.8, fillColor: feature.properties.name === 'Malaysia' ? '#cbe2cd' : '#e9eddc', fillOpacity: 1
-                    }) }).addTo(this.map);
-        }).catch(() => { });
-    }
-    componentDidUpdate(previous) {
-        if (previous.rows !== this.props.rows)
-            this.renderMarkers();
-        if (previous.selected !== this.props.selected)
-            this.highlight();
-    }
-    componentWillUnmount() {
-        var _a, _b;
-        this.active = false;
-        (_a = this.resize) === null || _a === void 0 ? void 0 : _a.disconnect();
-        (_b = this.map) === null || _b === void 0 ? void 0 : _b.remove();
-    }
-    fitMarkers() {
-        if (!this.map)
-            return;
-        const positions = this.props.rows.map(row => [row.latitude, row.longitude]);
-        if (!positions.length) {
-            this.map.setView([4.4, 109.6], 5);
-            return;
+class CareLogDraftCard extends React.Component {
+    constructor(props) { super(props); this.state = { date: props.draft.date, notes: props.draft.notes, busy: false, saved: false, error: '' }; }
+    async confirm() {
+        this.setState({ busy: true, error: '' });
+        try {
+            await api('/agent/care-log-drafts/' + encodeURIComponent(this.props.draft.id) + '/confirm', 'POST', { date: this.state.date, notes: this.state.notes });
+            this.setState({ busy: false, saved: true });
+            this.props.onRefresh();
         }
-        this.map.fitBounds(positions, { padding: [34, 34], maxZoom: 11, animate: false });
-    }
-    renderMarkers() {
-        if (!this.markerLayer)
-            return;
-        const leaflet = window.L;
-        this.markerLayer.clearLayers();
-        this.markers = {};
-        this.props.rows.forEach((row, index) => {
-            const icon = leaflet.divIcon({ className: 'facility-map-marker', html: String(index + 1), iconSize: [27, 27], iconAnchor: [13, 13] });
-            const marker = leaflet.marker([row.latitude, row.longitude], { icon, title: row.name, alt: row.name })
-                .addTo(this.markerLayer);
-            const label = document.createElement('span');
-            label.textContent = row.name;
-            marker.bindTooltip(label, { direction: 'top', offset: [0, -14] });
-            marker.on('click', () => this.props.onSelect(row.id));
-            this.markers[row.id] = marker;
-        });
-        this.fitMarkers();
-        this.highlight();
-    }
-    highlight() {
-        const selected = this.props.selected;
-        Object.entries(this.markers).forEach(([id, marker]) => {
-            var _a;
-            (_a = marker.getElement()) === null || _a === void 0 ? void 0 : _a.classList.toggle('is-active', id === selected);
-            marker.setZIndexOffset(id === selected ? 1000 : 0);
-        });
-        const marker = selected ? this.markers[selected] : null;
-        if (marker) {
-            if (this.map.getZoom() < 10)
-                this.map.setView(marker.getLatLng(), 10, { animate: false });
-            else
-                this.map.panInside(marker.getLatLng(), { padding: [35, 35], animate: false });
-            marker.openTooltip();
+        catch (e) {
+            this.setState({ busy: false, error: e.message });
         }
     }
     render() {
-        return h("div", { className: "facility-map-frame" },
-            h("div", { ref: (node) => { this.node = node; }, className: "facility-map-canvas", "aria-label": "Facility locations map" }),
-            h("div", { className: "facility-map-toolbar" },
-                h("button", { className: "btn btn-outline micro", type: "button", onClick: () => this.fitMarkers() },
-                    h(Icon, { name: "compass", size: 14 }),
-                    " Fit results")));
+        return h("div", { className: "agent-item" },
+            h("strong", null, "Care record draft"),
+            h("p", null, this.props.draft.recipient_name),
+            h("p", null, "Check the date and edit the observation before saving."),
+            h(Field, { label: "Observation date" },
+                h("input", { type: "date", value: this.state.date, onChange: (e) => this.setState({ date: e.target.value }), disabled: this.state.saved })),
+            h(Field, { label: "Observation" },
+                h("textarea", { rows: 3, value: this.state.notes, onChange: (e) => this.setState({ notes: e.target.value }), disabled: this.state.saved })),
+            this.state.error && h(Notice, { kind: "warning" }, this.state.error),
+            this.state.saved ? h("p", null, "Care record saved.") : h("button", { className: "btn btn-primary small", onClick: () => this.confirm(), disabled: this.state.busy || !this.state.notes.trim() }, "Confirm and save record"));
     }
-}
-const SERVICE_AGENT_EXAMPLES = [
-    'I work during the day in Kuala Lumpur and need Mandarin-speaking care under RM 2000 with transport',
-    'Looking for short-term respite care in Selangor with wheelchair access',
-    'My parent tends to wander; recommend highly rated memory care in Penang',
-];
-class FacilityDirectory extends React.Component {
-    constructor() {
-        super(...arguments);
-        this.state = {
-            filters: { ...this.props.initialFilters }, rows: [], selected: null, loading: true, error: '',
-            agentQuery: '', agentUseAi: false, agentBusy: false, agentError: '', agentResult: null
-        };
-        this.request = 0;
-    }
-    componentDidMount() { this.load(this.state.filters); }
-    componentDidUpdate(previous) {
-        if (previous.initialFilters !== this.props.initialFilters) {
-            const filters = { ...this.props.initialFilters };
-            this.setState({ filters });
-            this.load(filters);
-        }
-    }
-    componentWillUnmount() { this.request++; }
-    async load(filters) {
-        const request = ++this.request;
-        this.setState({ loading: true, error: '' });
-        const params = new URLSearchParams();
-        FACILITY_FILTER_KEYS.forEach(key => {
-            const value = filters[key];
-            if (value !== undefined && value !== null && value !== '' && value !== false)
-                params.set(key, String(value));
-        });
-        try {
-            const rows = await api('/facilities-map?' + params.toString());
-            if (request === this.request)
-                this.setState({ rows, selected: null, loading: false });
-        }
-        catch (error) {
-            if (request === this.request)
-                this.setState({ error: error.message, loading: false, rows: [], selected: null });
-        }
-    }
-    async recommend(customQuery) {
-        var _a;
-        const query = (customQuery !== undefined ? customQuery : this.state.agentQuery).trim();
-        if (!query || this.state.agentBusy)
-            return;
-        this.setState({ agentQuery: query, agentBusy: true, agentError: '' });
-        try {
-            const result = await api('/care-services/recommend', 'POST', {
-                query, language: this.props.language || 'en', use_ai: this.state.agentUseAi, current_filters: {}
-            });
-            const nextFilters = { ...(((_a = result.tool_result) === null || _a === void 0 ? void 0 : _a.facility_filters) || {}) };
-            this.setState({ agentResult: result, agentBusy: false, filters: nextFilters });
-            this.load(nextFilters);
-        }
-        catch (error) {
-            this.setState({ agentBusy: false, agentError: error.message });
-        }
-    }
-    applyRelaxation(filters) {
-        const nextFilters = { ...filters };
-        this.setState({ filters: nextFilters });
-        this.load(nextFilters);
-    }
-    setFilter(key, value) {
-        this.setState((state) => ({ filters: { ...state.filters, [key]: value } }));
-    }
-    selectFacility(id, fromMap) {
-        this.setState({ selected: id }, () => {
-            var _a;
-            if (!fromMap)
-                return;
-            (_a = document.getElementById('facility-card-' + id)) === null || _a === void 0 ? void 0 : _a.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-        });
-    }
-    render() {
-        var _a, _b, _c, _d;
-        const { filters, rows, selected, loading, error, agentQuery, agentUseAi, agentBusy, agentError, agentResult } = this.state;
-        const chosen = rows.find(row => row.id === selected);
-        const location = String(filters.city || '');
-        const knownLocations = [...FACILITY_CITIES, ...FACILITY_STATES];
-        const selectedLocation = knownLocations.find(place => place.toLowerCase() === location.toLowerCase()) || location;
-        const agentTool = agentResult === null || agentResult === void 0 ? void 0 : agentResult.tool_result;
-        return h("div", { className: "page facility-page" },
-            h(Heading, { eyebrow: "RESOURCE DIRECTORY", title: "Care Facility Map", subtitle: "Compare example care options by location, service and monthly budget.", action: h("button", { className: "btn btn-outline small", onClick: this.props.onAsk },
-                    h(Icon, { name: "chat", size: 16 }),
-                    " Ask the assistant") }),
-            h(Notice, null, "All facilities, coordinates, prices and reviews on this page are fictional examples."),
-            h("section", { className: "panel service-agent-panel", "aria-label": "Natural language care service recommendation" },
-                h(SectionTitle, { title: "Natural language care service recommendation", label: "Describe your caregiving situation, location, budget, or support needs." }),
-                h("div", { className: "chat-quick" }, SERVICE_AGENT_EXAMPLES.map(example => h("button", { type: "button", key: example, disabled: agentBusy, onClick: () => this.recommend(translatedLabel(example)) }, example))),
-                h("form", { className: "service-agent-form", onSubmit: (event) => { event.preventDefault(); this.recommend(); } },
-                    h("input", { value: agentQuery, onChange: (e) => this.setState({ agentQuery: e.target.value }), maxLength: 1000, placeholder: "Describe your care needs (e.g. weekday supervision in KL under RM 2000 with transport)..." }),
-                    h("label", { className: "assistant-toggle" },
-                        h("input", { type: "checkbox", checked: agentUseAi, onChange: (e) => this.setState({ agentUseAi: e.target.checked }) }),
-                        " Use external AI"),
-                    h("button", { className: "btn btn-primary small", type: "submit", disabled: agentBusy || !agentQuery.trim() },
-                        h(Icon, { name: "sparkles", size: 15 }),
-                        " ",
-                        agentBusy ? 'Analyzing…' : 'Recommend services'),
-                    agentResult && h("button", { className: "btn btn-outline small", type: "button", onClick: () => { this.setState({ agentQuery: '', agentResult: null, agentError: '', filters: {} }); this.load({}); } }, "Reset")),
-                agentError && h(Notice, { kind: "warning" }, agentError),
-                agentResult && h("div", { className: "service-agent-result", "aria-live": "polite" },
-                    h("div", { className: "service-agent-meta" },
-                        h(Badge, { variant: agentResult.ai_used ? 'verified' : 'neutral' }, agentResult.ai_used ? 'AI recommended' : agentResult.ai_fallback ? 'Local rules (AI unavailable)' : 'Local rules'),
-                        (_c = agentTool === null || agentTool === void 0 ? void 0 : agentTool.extracted_needs) === null || _c === void 0 ? void 0 : _c.map((need) => h(Badge, { key: need.key, variant: "neutral" }, need.label))),
-                    h("p", { className: "preserve-lines" }, agentResult.answer),
-                    (agentTool === null || agentTool === void 0 ? void 0 : agentTool.used_preferences) && Object.keys(agentTool.used_preferences).length > 0 && h("p", { className: "muted" },
-                        h("strong", null, "Saved preferences applied"),
-                        " \u00B7 ",
-                        Object.keys(agentTool.used_preferences).map(key => translatedLabel(FACILITY_REASON_LABELS[key] || key)).join(' · ')),
-                    ((_d = agentTool === null || agentTool === void 0 ? void 0 : agentTool.relaxations) === null || _d === void 0 ? void 0 : _d.length) > 0 && h("div", { className: "service-agent-relax" },
-                        h("strong", null, "Try a broader search"),
-                        h("div", { className: "draft-actions" }, agentTool.relaxations.map((item, idx) => h("button", { className: "btn btn-outline micro", type: "button", key: item.key + '-' + idx, onClick: () => this.applyRelaxation(item.facility_filters) },
-                            FACILITY_REASON_LABELS[item.key] || item.key,
-                            typeof item.value === 'string' && item.value.startsWith('RM ') ? ' \u2192 ' + item.value : '',
-                            " \u00B7 ",
-                            item.count,
-                            " ",
-                            h("span", null, "results"))))))),
-            h("form", { className: "panel facility-filter-panel", onSubmit: (event) => { event.preventDefault(); this.load(filters); } },
-                h("div", { className: "facility-filters" },
-                    h(Field, { label: "Facility name or keyword" },
-                        h("input", { value: filters.q || '', onChange: (e) => this.setFilter('q', e.target.value), maxLength: 100 })),
-                    h(Field, { label: "City or state" },
-                        h("select", { value: selectedLocation, onChange: (e) => this.setFilter('city', e.target.value) },
-                            h("option", { value: "" }, "All locations"),
-                            FACILITY_CITIES.map(city => h("option", { key: city, value: city }, city)),
-                            FACILITY_STATES.map(state => h("option", { key: state, value: state }, state)),
-                            selectedLocation && !knownLocations.includes(selectedLocation) && h("option", { value: selectedLocation }, selectedLocation))),
-                    h(Field, { label: "Service type" },
-                        h("select", { value: filters.service || '', onChange: (e) => this.setFilter('service', e.target.value) },
-                            h("option", { value: "" }, "All types"),
-                            Object.entries(FACILITY_SERVICES).map(([value, label]) => h("option", { key: value, value: value }, label)))),
-                    h(Field, { label: "Monthly budget limit (RM)" },
-                        h("input", { type: "number", min: "0", step: "1", value: (_a = filters.max_budget) !== null && _a !== void 0 ? _a : '', onChange: (e) => this.setFilter('max_budget', e.target.value) })),
-                    h(Field, { label: "Minimum rating" },
-                        h("select", { value: (_b = filters.min_rating) !== null && _b !== void 0 ? _b : '', onChange: (e) => this.setFilter('min_rating', e.target.value) },
-                            h("option", { value: "" }, "Any rating"),
-                            [3, 3.5, 4, 4.5, 5].map(rating => h("option", { key: rating, value: rating },
-                                rating,
-                                "+")),
-                            typeof filters.min_rating === 'number' && ![3, 3.5, 4, 4.5, 5].includes(filters.min_rating) && h("option", { value: filters.min_rating },
-                                filters.min_rating,
-                                "+"))),
-                    h(Field, { label: "Care language" },
-                        h("select", { value: filters.language || '', onChange: (e) => this.setFilter('language', e.target.value) },
-                            h("option", { value: "" }, "Any language"),
-                            Object.entries(FACILITY_LANGUAGES).map(([value, label]) => h("option", { key: value, value: value }, label)))),
-                    h(Field, { label: "Availability" },
-                        h("select", { value: filters.availability || '', onChange: (e) => this.setFilter('availability', e.target.value) },
-                            h("option", { value: "" }, "Any availability"),
-                            Object.entries(FACILITY_AVAILABILITY).map(([value, label]) => h("option", { key: value, value: value }, label)))),
-                    h(Field, { label: "Sort by" },
-                        h("select", { value: filters.sort || 'recommended', onChange: (e) => this.setFilter('sort', e.target.value) },
-                            h("option", { value: "recommended" }, "Recommended"),
-                            h("option", { value: "price_asc" }, "Lowest monthly cost"),
-                            h("option", { value: "rating_desc" }, "Highest rating")))),
-                h("div", { className: "facility-filter-actions" },
-                    h("label", null,
-                        h("input", { type: "checkbox", checked: filters.wheelchair === true || filters.wheelchair === 'true', onChange: (e) => this.setFilter('wheelchair', e.target.checked) }),
-                        " Wheelchair access"),
-                    h("label", null,
-                        h("input", { type: "checkbox", checked: filters.transport === true || filters.transport === 'true', onChange: (e) => this.setFilter('transport', e.target.checked) }),
-                        " Transport offered"),
-                    h("button", { className: "btn btn-outline small", type: "button", onClick: () => { this.setState({ filters: {} }); this.load({}); } }, "Clear filters"),
-                    h("button", { className: "btn btn-primary small", type: "submit", disabled: loading },
-                        h(Icon, { name: "search", size: 16 }),
-                        " Apply filters"))),
-            h("div", { className: "facility-layout" },
-                h("div", { className: "panel facility-map-panel" },
-                    h(FacilityMap, { rows: rows, selected: selected, onSelect: (id) => this.selectFacility(id, true) }),
-                    h("div", { className: "facility-map-caption" },
-                        h(Icon, { name: "pin", size: 16 }),
-                        " Select a pin or a listing to see its details."),
-                    chosen && h("div", { className: "facility-selected", "aria-live": "polite" },
-                        h("strong", null, chosen.name),
-                        h("span", null,
-                            chosen.city,
-                            " \u00B7 ",
-                            FACILITY_SERVICES[chosen.service] || chosen.service,
-                            " \u00B7 ",
-                            facilityPrice(chosen.monthly_cost_myr),
-                            " / ",
-                            h("span", null, "month")))),
-                h("section", { className: "panel facility-list-panel", "aria-label": "Matching facilities" },
-                    h("div", { className: "facility-list-heading" },
-                        h(SectionTitle, { title: "Matching facilities" }),
-                        h("span", { "aria-live": "polite" },
-                            loading ? 'Loading facilities…' : rows.length,
-                            " ",
-                            !loading && h("span", null, "results"))),
-                    error && h(Notice, { kind: "warning" }, error),
-                    !loading && !error && !rows.length && h(Empty, { title: "No matching facilities", detail: "Try widening your area or budget." }),
-                    h("div", { className: "facility-results" }, rows.map((row, index) => h("article", { id: 'facility-card-' + row.id, className: 'facility-result ' + (row.id === selected ? 'selected' : ''), key: row.id },
-                        h("button", { className: "facility-result-title", type: "button", "aria-pressed": row.id === selected, onClick: () => this.selectFacility(row.id, false) },
-                            h("span", { className: "facility-result-pin" }, index + 1),
-                            h("span", null,
-                                h("strong", null, row.name),
-                                h("small", null,
-                                    row.city,
-                                    ", ",
-                                    row.state,
-                                    " \u00B7 ",
-                                    FACILITY_SERVICES[row.service] || row.service)),
-                            h(Icon, { name: "pin", size: 16 })),
-                        h("div", { className: "facility-result-meta" },
-                            h("span", null,
-                                h("strong", null, facilityPrice(row.monthly_cost_myr)),
-                                " / ",
-                                h("span", null, "month")),
-                            h("span", { className: "facility-rating" },
-                                "\u2605 ",
-                                row.rating.toFixed(1),
-                                " ",
-                                h("span", null,
-                                    "(",
-                                    row.reviews.length,
-                                    ")"))),
-                        h("div", { className: "facility-chips" },
-                            h(Badge, { variant: "neutral" }, FACILITY_AVAILABILITY[row.availability] || row.availability),
-                            row.wheelchair && h(Badge, { variant: "neutral" }, "Wheelchair access"),
-                            row.transport && h(Badge, { variant: "neutral" }, "Transport offered")),
-                        h("details", null,
-                            h("summary", null, "Details and demo reviews"),
-                            h("p", null, row.description),
-                            h("p", null,
-                                h("strong", null, "Care language"),
-                                " \u00B7 ",
-                                row.languages.map(lang => translatedLabel(FACILITY_LANGUAGES[lang] || lang)).join(', ')),
-                            h("p", null,
-                                h("strong", null, "Staffing"),
-                                " \u00B7 ",
-                                row.staffing),
-                            row.reviews.map((review, i) => h("div", { key: i, className: "facility-review" },
-                                h("strong", null,
-                                    review.author,
-                                    " \u00B7 \u2605 ",
-                                    review.rating),
-                                h("p", null, review.comment))))))))));
-    }
-}
-function CareRecordSources({ sources }) {
-    return sources.length > 0 ? h("details", { className: "knowledge-documents status-sources" },
-        h("summary", null, "View original care records"),
-        sources.map(source => h("div", { className: "knowledge-document", key: source.id },
-            h("strong", null, source.date),
-            " ",
-            h("small", null,
-                "#",
-                source.id),
-            Object.entries(source.fields).map(([key, value]) => h("p", { key: key },
-                h("strong", null, STATUS_FIELDS[key] || key),
-                " \u00B7 ",
-                value))))) : null;
 }
 class ChatToolResult extends React.Component {
     constructor() {
@@ -524,62 +214,14 @@ class ChatToolResult extends React.Component {
         this.setState({ busy: false, error: e.message });
     } }
     render() {
-        var _a, _b, _c, _d, _e, _f, _g;
+        var _a, _b, _c, _d, _f, _g;
         const r = this.props.result;
         const labels = TOOL_FIELDS[this.props.language] || {};
-        if (r.tool === 'patient_status')
-            return h("div", { className: "agent-tool-result" },
-                h(CareRecordSources, { sources: r.sources || [] }),
-                h("button", { className: "btn btn-outline micro", type: "button", onClick: () => this.props.onPatientStatus(r.circle_id) },
-                    h(Icon, { name: "activity", size: 15 }),
-                    " Open patient status"));
-        if (r.tool === 'facilities' && r.facility_filters !== undefined)
-            return h("div", { className: "agent-tool-result" },
-                ((_a = r.extracted_needs) === null || _a === void 0 ? void 0 : _a.length) > 0 && h("div", { className: "facility-chips" }, r.extracted_needs.map((need) => h(Badge, { key: need.key, variant: "neutral" }, need.label))),
-                (r.items || []).map((row) => {
-                    var _a;
-                    return h("div", { className: "agent-item", key: row.id },
-                        h("strong", null, row.name),
-                        h("p", null,
-                            row.city,
-                            " \u00B7 ",
-                            FACILITY_SERVICES[row.service] || row.service,
-                            " \u00B7 ",
-                            facilityPrice(row.monthly_cost_myr),
-                            " / ",
-                            h("span", null, "month"),
-                            " \u00B7 \u2605 ",
-                            row.rating),
-                        h("div", { className: "facility-chips" },
-                            h(Badge, { variant: "neutral" }, FACILITY_AVAILABILITY[row.availability] || row.availability),
-                            row.wheelchair && h(Badge, { variant: "neutral" }, "Wheelchair access"),
-                            row.transport && h(Badge, { variant: "neutral" }, "Transport offered")),
-                        ((_a = row.match_reasons) === null || _a === void 0 ? void 0 : _a.length) ? h("p", null,
-                            h("strong", null, "Why it matches"),
-                            " \u00B7 ",
-                            row.match_reasons.map(reason => translatedLabel(FACILITY_REASON_LABELS[reason.key] || reason.key) + ': ' + String(reason.value)).join(' · ')) : null);
-                }),
-                r.used_preferences && Object.keys(r.used_preferences).length > 0 && h("p", null,
-                    h("strong", null, "Saved preferences applied"),
-                    " \u00B7 ",
-                    Object.keys(r.used_preferences).map(key => translatedLabel(FACILITY_REASON_LABELS[key] || key)).join(' · ')),
-                ((_a = r.relaxations) === null || _a === void 0 ? void 0 : _a.length) > 0 && h("div", null,
-                    h("strong", null, "Try a broader search"),
-                    h("div", { className: "draft-actions" }, r.relaxations.map((item, idx) => h("button", { className: "btn btn-outline micro", type: "button", key: item.key + '-' + idx, onClick: () => this.props.onMap(item.facility_filters) },
-                        FACILITY_REASON_LABELS[item.key] || item.key,
-                        typeof item.value === 'string' && item.value.startsWith('RM ') ? ' \u2192 ' + item.value : '',
-                        " \u00B7 ",
-                        item.count,
-                        " ",
-                        h("span", null, "results"))))),
-                h("button", { className: "btn btn-outline micro", type: "button", onClick: () => this.props.onMap(r.facility_filters || {}) },
-                    h(Icon, { name: "pin", size: 15 }),
-                    " Open facility map"));
         return h("div", { className: "agent-tool-result" },
             r.notice && h("p", null, labels[r.notice] || r.notice),
             this.state.notice && h(Notice, null, this.state.notice),
             this.state.error && h(Notice, { kind: "warning" }, this.state.error),
-            ((_b = r.detected_needs) === null || _b === void 0 ? void 0 : _b.length) > 0 && !((_c = r.selected_fields) === null || _c === void 0 ? void 0 : _c.length) && h("p", null,
+            ((_a = r.detected_needs) === null || _a === void 0 ? void 0 : _a.length) > 0 && !((_b = r.selected_fields) === null || _b === void 0 ? void 0 : _b.length) && h("p", null,
                 h("strong", null,
                     labels['Identified needs:'] || 'Identified needs:',
                     " "),
@@ -612,8 +254,8 @@ class ChatToolResult extends React.Component {
                     "Task draft: ",
                     r.draft.title),
                 h("p", null, r.draft.due_date || 'No due date'),
-                h("button", { className: "btn btn-primary small", disabled: this.state.busy, onClick: () => this.confirmTask() }, "Confirm and add task")), (_d = r.items) === null || _d === void 0 ? void 0 :
-            _d.map((item, i) => h("div", { className: "agent-item", key: item.id || item.date || i },
+                h("button", { className: "btn btn-primary small", disabled: this.state.busy, onClick: () => this.confirmTask() }, "Confirm and add task")), (_c = r.items) === null || _c === void 0 ? void 0 :
+            _c.map((item, i) => h("div", { className: "agent-item", key: item.id || item.date || i },
                 h("strong", null, item.title || item.name || item.date),
                 item.type && h("p", null,
                     item.city,
@@ -656,7 +298,7 @@ class ChatToolResult extends React.Component {
                     h("button", { className: "btn btn-outline micro", onClick: () => this.save(item.id, 'helpful') }, "Helpful"),
                     h("button", { className: "btn btn-outline micro", onClick: () => this.save(item.id, 'not_helpful') }, "Not helpful"),
                     h("button", { className: "btn btn-outline micro", onClick: () => this.prepare(item.id) }, "Prepare appointment questions")))),
-            ((_e = r.items) === null || _e === void 0 ? void 0 : _e.length) === 0 && !r.draft && !r.comparison && r.tool !== 'extract' && !((_f = r.selected_fields) === null || _f === void 0 ? void 0 : _f.length) && h("p", null, "No matching items found."),
+            ((_d = r.items) === null || _d === void 0 ? void 0 : _d.length) === 0 && !r.draft && !r.comparison && r.tool !== 'extract' && !((_f = r.selected_fields) === null || _f === void 0 ? void 0 : _f.length) && h("p", null, "No matching items found."),
             this.state.appointment && h("div", { className: "agent-item" },
                 h("p", null, this.state.appointment.notice), (_g = this.state.appointment.items) === null || _g === void 0 ? void 0 :
                 _g.map((item) => { var _a; return h("div", { key: item.id },
@@ -669,13 +311,12 @@ class ChatToolResult extends React.Component {
     }
 }
 class LogHistoryEntry extends React.Component {
-    constructor(props) { super(props); this.state = { editing: false, busy: false, error: '', ...this.values(props.log) }; }
-    values(log) { return { date: log.date, mood: log.mood, meals: log.meals, vitals: log.vitals, behaviors: log.behaviors, activities: log.activities, notes: log.notes, medications: log.medications || '', incidents: log.incidents || '' }; }
+    constructor(props) { super(props); this.state = { editing: false, busy: false, error: '', date: props.log.date, mood: props.log.mood, meals: props.log.meals, vitals: props.log.vitals, behaviors: props.log.behaviors, activities: props.log.activities, notes: props.log.notes }; }
     async save() {
-        const { date, mood, meals, vitals, behaviors, activities, notes, medications, incidents } = this.state;
+        const { date, mood, meals, vitals, behaviors, activities, notes } = this.state;
         this.setState({ busy: true, error: '' });
         try {
-            await api('/care-logs/' + this.props.log.id, 'PATCH', { date, mood, meals, vitals, behaviors, activities, notes, medications, incidents });
+            await api('/care-logs/' + this.props.log.id, 'PATCH', { date, mood, meals, vitals, behaviors, activities, notes });
             this.setState({ editing: false, busy: false });
             this.props.onRefresh();
         }
@@ -690,12 +331,12 @@ class LogHistoryEntry extends React.Component {
                 h("strong", null, "Edit care record"),
                 h(Field, { label: "Date" },
                     h("input", { type: "date", value: this.state.date, onChange: (e) => this.setState({ date: e.target.value }) })),
-                [['mood', 'General mood'], ['meals', 'Meals & hydration'], ['vitals', 'Vitals'], ['behaviors', 'Behaviour observations'], ['medications', 'Medications taken'], ['incidents', 'Episodes or symptoms'], ['activities', 'Daily activities'], ['notes', 'Additional notes']].map(([key, label]) => h(Field, { label: label, key: key },
+                [['mood', 'General mood'], ['meals', 'Meals & hydration'], ['vitals', 'Vitals'], ['behaviors', 'Behaviour observations'], ['activities', 'Daily activities'], ['notes', 'Additional notes']].map(([key, label]) => h(Field, { label: label, key: key },
                     h("textarea", { rows: 2, value: this.state[key], onChange: (e) => this.setState({ [key]: e.target.value }) }))),
                 this.state.error && h(Notice, { kind: "warning" }, this.state.error),
                 h("button", { className: "btn btn-primary small", disabled: this.state.busy, onClick: () => this.save() }, "Save changes"),
                 " ",
-                h("button", { className: "btn btn-outline small", onClick: () => this.setState({ editing: false, ...this.values(l) }) }, "Cancel"));
+                h("button", { className: "btn btn-outline small", onClick: () => this.setState({ editing: false, date: l.date, mood: l.mood, meals: l.meals, vitals: l.vitals, behaviors: l.behaviors, activities: l.activities, notes: l.notes }) }, "Cancel"));
         return h("div", { className: "log-entry" },
             h("div", { className: "log-entry-head" },
                 h("div", { className: "log-date-icon" },
@@ -718,14 +359,6 @@ class LogHistoryEntry extends React.Component {
                 h("strong", null, "Behaviours:"),
                 " ",
                 l.behaviors),
-            l.medications && h("p", null,
-                h("strong", null, "Medications taken"),
-                " \u00B7 ",
-                l.medications),
-            l.incidents && h("p", null,
-                h("strong", null, "Episodes or symptoms"),
-                " \u00B7 ",
-                l.incidents),
             l.activities && h("p", null,
                 h("strong", null, "Activities:"),
                 " ",
@@ -734,51 +367,378 @@ class LogHistoryEntry extends React.Component {
                 h("strong", null, "Notes:"),
                 " ",
                 l.notes),
-            h("button", { className: "btn btn-outline small", onClick: () => this.setState({ editing: true, ...this.values(l) }) }, "Edit record"));
+            h("button", { className: "btn btn-outline small", onClick: () => this.setState({ editing: true, date: l.date, mood: l.mood, meals: l.meals, vitals: l.vitals, behaviors: l.behaviors, activities: l.activities, notes: l.notes }) }, "Edit record"));
+    }
+}
+class AgentPanel extends React.Component {
+    constructor() {
+        super(...arguments);
+        this.state = { question: '', action: 'auto', circleId: '', city: '', service: '', dueDate: '', result: null, busy: false, error: '', notice: '' };
+    }
+    async run(resourceId) {
+        if (!this.props.user) {
+            this.props.onLogin();
+            return;
+        }
+        const question = this.state.question.trim() || (resourceId ? 'Appointment preparation' : '');
+        if (!question) {
+            this.setState({ error: 'Enter a question or request first.' });
+            return;
+        }
+        this.setState({ busy: true, error: '', notice: '' });
+        try {
+            const result = await api('/agent/run', 'POST', { question, action: resourceId ? 'appointment' : this.state.action,
+                circle_id: this.state.circleId ? Number(this.state.circleId) : null, city: this.state.city, service_type: this.state.service,
+                due_date: this.state.dueDate, resource_id: resourceId || null, language: localStorage.getItem('carebridge_language') || 'en' });
+            this.setState({ result, busy: false });
+        }
+        catch (e) {
+            this.setState({ busy: false, error: e.message });
+        }
+    }
+    async favorites() { this.setState({ busy: true, error: '', notice: '' }); try {
+        const items = await api('/agent/favorites');
+        this.setState({ busy: false, result: { tool: 'favorites', items, notice: 'Saved items are private to your account.' } });
+    }
+    catch (e) {
+        this.setState({ busy: false, error: e.message });
+    } }
+    async confirm() { var _a; const draft = (_a = this.state.result) === null || _a === void 0 ? void 0 : _a.draft; if (!draft)
+        return; this.setState({ busy: true, error: '' }); try {
+        const r = await api('/agent/drafts/' + encodeURIComponent(draft.id) + '/confirm', 'POST', {});
+        this.setState({ busy: false, notice: r.already_confirmed ? 'Task was already added.' : 'Task added to your care circle.' });
+        this.props.onRefresh();
+    }
+    catch (e) {
+        this.setState({ busy: false, error: e.message });
+    } }
+    async save(kind, id, rating) { try {
+        await api(rating ? '/agent/feedback' : '/agent/favorites', 'POST', rating ? { kind, item_id: String(id), rating } : { kind, item_id: String(id) });
+        this.setState({ notice: rating ? 'Feedback saved.' : 'Saved to favorites.' });
+    }
+    catch (e) {
+        this.setState({ error: e.message });
+    } }
+    render() {
+        var _a, _b, _c;
+        const { user, circles } = this.props;
+        const { question, action, circleId, city, service, dueDate, result, busy, error, notice } = this.state;
+        if (!user)
+            return h("div", { className: "page" },
+                h(Heading, { eyebrow: "PERSONALISED SUPPORT", title: "Care Agent", subtitle: "Find care guidance and coordinate support." }),
+                h("div", { className: "panel lock-panel" },
+                    h("h2", null, "Sign in to use Care Agent"),
+                    h("p", null, "Your selected care circle is accessed only with membership."),
+                    h("button", { className: "btn btn-primary", onClick: this.props.onLogin }, "Sign in")));
+        return h("div", { className: "page agent-page" },
+            h(Heading, { eyebrow: "PERSONALISED SUPPORT", title: "Care Agent", subtitle: "Ask about care, explore services and organise tasks." }),
+            h(Notice, { kind: "warning" }, "Demo only: resources may be fictional or unverified. This assistant does not diagnose or arrange appointments."),
+            h("div", { className: "agent-grid" },
+                h("div", { className: "panel agent-form" },
+                    h(SectionTitle, { title: "What would you like help with?", label: "Choose a tool or let the assistant select one." }),
+                    h(Field, { label: "Care circle (optional)" },
+                        h("select", { value: circleId, onChange: (e) => this.setState({ circleId: e.target.value, result: null }) },
+                            h("option", { value: "" }, "No care records"),
+                            circles.map((c) => h("option", { key: c.id, value: c.id }, c.name)))),
+                    h(Field, { label: "Assistant tool" },
+                        h("select", { value: action, onChange: (e) => this.setState({ action: e.target.value, result: null }) },
+                            h("option", { value: "auto" }, "Automatic"),
+                            h("option", { value: "extract" }, "Identify needs"),
+                            h("option", { value: "records" }, "Recent care records"),
+                            h("option", { value: "summary" }, "Summarise records"),
+                            h("option", { value: "compare" }, "Compare recent records"),
+                            h("option", { value: "tutorials" }, "Find care tutorials"),
+                            h("option", { value: "facilities" }, "Find care services"),
+                            h("option", { value: "task" }, "Prepare a care task"),
+                            h("option", { value: "appointment" }, "Prepare appointment questions"))),
+                    h(Field, { label: action === 'task' ? 'Task title' : 'Question or request' },
+                        h("textarea", { rows: 3, value: question, onChange: (e) => this.setState({ question: e.target.value }), placeholder: "For example: find day care in Kuala Lumpur" })),
+                    h("div", { className: "form-grid-two" },
+                        h(Field, { label: "City (optional)" },
+                            h("input", { value: city, onChange: (e) => this.setState({ city: e.target.value }), placeholder: "e.g. Kuala Lumpur" })),
+                        h(Field, { label: "Service type (optional)" },
+                            h("select", { value: service, onChange: (e) => this.setState({ service: e.target.value }) },
+                                h("option", { value: "" }, "All types"),
+                                ['Clinic', 'Day Care', 'Community Support', 'Home Care', 'Respite Care'].map(v => h("option", { value: v, key: v }, v))))),
+                    action === 'task' && h(Field, { label: "Due date (optional)" },
+                        h("input", { type: "date", value: dueDate, onChange: (e) => this.setState({ dueDate: e.target.value }) })),
+                    h("button", { className: "btn btn-primary wide", disabled: busy, onClick: () => this.run() },
+                        busy ? 'Please wait...' : 'Find support',
+                        " ",
+                        h(Icon, { name: "arrow", size: 16 })),
+                    h("button", { className: "btn btn-outline wide", disabled: busy, onClick: () => this.favorites() }, "View saved items"),
+                    h("p", { className: "agent-footnote" }, "Selected care records stay on this server. Keywords are not a diagnosis.")),
+                h("div", { className: "panel agent-results" },
+                    h(SectionTitle, { title: "Assistant results", label: "Sources and matching details are shown below." }),
+                    error && h(Notice, { kind: "warning" }, error),
+                    notice && h(Notice, null, notice),
+                    !result && h(Empty, { icon: "sparkles", title: "Start with a question", detail: "Ask about care needs, resources or your care circle." }),
+                    result && h("div", null,
+                        h("div", { className: "agent-tags" },
+                            h(Badge, { variant: "neutral" }, result.tool),
+                            result.context && h(Badge, { variant: "neutral" },
+                                "Care stage: ",
+                                result.context.stage,
+                                " \u00B7 ",
+                                result.context.log_count,
+                                " logs")),
+                        h("p", { className: "agent-notice" }, result.notice),
+                        ((_a = result.detected_needs) === null || _a === void 0 ? void 0 : _a.length) > 0 && h("p", null,
+                            h("strong", null, "Identified needs: "),
+                            result.detected_needs.join(', ')),
+                        result.needs_location && h("p", null, "Choose a city to narrow the results."),
+                        result.service_inferred && h("p", null,
+                            "Suggested service filter: ",
+                            result.service_type,
+                            " \u00B7 based on keywords, not a diagnosis."),
+                        result.comparison && h("div", { className: "agent-item" },
+                            h("strong", null, "Recorded mentions, not a diagnosis"),
+                            h("p", null,
+                                result.comparison.previous_start,
+                                " \u2192 ",
+                                result.comparison.current_start,
+                                ": ",
+                                result.comparison.previous_logs,
+                                " logs"),
+                            h("p", null,
+                                result.comparison.current_start,
+                                " \u2192 ",
+                                result.comparison.current_end,
+                                ": ",
+                                result.comparison.current_logs,
+                                " logs"),
+                            h("p", null,
+                                "Previous: ",
+                                JSON.stringify(result.comparison.previous_mentions)),
+                            h("p", null,
+                                "Current: ",
+                                JSON.stringify(result.comparison.current_mentions))),
+                        result.draft && h("div", { className: "agent-item" },
+                            h("strong", null,
+                                "Task draft: ",
+                                result.draft.title),
+                            h("p", null, result.draft.due_date || 'No due date'),
+                            h("button", { className: "btn btn-primary small", disabled: busy, onClick: () => this.confirm() }, "Confirm and add task")), (_b = result.items) === null || _b === void 0 ? void 0 :
+                        _b.map((item, i) => {
+                            var _a, _b;
+                            return h("div", { className: "agent-item", key: item.id || item.date || i },
+                                h("strong", null, item.title || item.name || item.date),
+                                item.type && h("p", null,
+                                    item.city,
+                                    " \u00B7 ",
+                                    item.type,
+                                    " \u00B7 ",
+                                    item.stage),
+                                item.demo !== undefined && item.kind !== 'tutorial' && h("p", null,
+                                    h(Badge, { variant: item.verified ? 'verified' : 'demo' }, item.demo ? 'Fictional sample listing' : item.verified ? 'Admin verified' : 'Verification pending')),
+                                item.reason && h("p", null, item.reason),
+                                item.description && h("p", null, item.description), (_a = item.steps) === null || _a === void 0 ? void 0 :
+                                _a.map((step, n) => h("p", { key: n }, step)),
+                                item.seek_help && h("p", null,
+                                    h("strong", null, "When to seek help:"),
+                                    " ",
+                                    item.seek_help),
+                                item.date && h("div", null, ['mood', 'meals', 'behaviors', 'activities', 'notes'].filter(k => item[k]).map(k => h("p", { key: k },
+                                    h("strong", null,
+                                        k,
+                                        ": "),
+                                    item[k]))),
+                                item.phone && h("p", null, item.phone),
+                                item.address && h("p", null, item.address), (_b = item.questions) === null || _b === void 0 ? void 0 :
+                                _b.map((q, n) => h("p", { key: n },
+                                    "\u2022 ",
+                                    q)),
+                                item.source && (/^https:\/\//.test(item.source) ? h("a", { href: item.source, target: "_blank", rel: "noopener noreferrer" }, "Read original source \u2197") : h("p", null, item.source)),
+                                (result.tool === 'facilities' || result.tool === 'tutorials') && h("div", { className: "agent-item-actions" },
+                                    h("button", { className: "btn btn-outline micro", onClick: () => this.save(result.tool === 'facilities' ? 'resource' : 'tutorial', item.id) }, "Save"),
+                                    h("button", { className: "btn btn-outline micro", onClick: () => this.save(result.tool === 'facilities' ? 'resource' : 'tutorial', item.id, 'helpful') }, "Helpful"),
+                                    h("button", { className: "btn btn-outline micro", onClick: () => this.save(result.tool === 'facilities' ? 'resource' : 'tutorial', item.id, 'not_helpful') }, "Not helpful"),
+                                    result.tool === 'facilities' && h("button", { className: "btn btn-outline micro", onClick: () => this.run(item.id) }, "Prepare appointment questions")));
+                        }),
+                        result.tool !== 'conversation' && ((_c = result.items) === null || _c === void 0 ? void 0 : _c.length) === 0 && !result.draft && !result.comparison && result.tool !== 'extract' && h("p", { className: "muted" }, "No matching items found.")))));
     }
 }
 class App extends React.Component {
     constructor() {
         super(...arguments);
         this.state = {
-            view: 'overview', user: null, resources: [], knowledge: [], circles: [], activeCircleId: null,
+            profiles: [], profileId: '', tutorialCircleId: null, useLlm: true, conversationMode: 'auto', view: 'overview', user: null, resources: [], knowledge: [], circles: [], activeCircleId: null,
             options: { cities: [], types: [] }, busy: false, loginOpen: false, authMode: 'login', authName: '', authEmail: '', authPassword: '',
+            authProviders: { google: { enabled: false } }, authError: '', authInfo: '', showPassword: false, resetToken: '', confirmPassword: '',
+            sidebarCollapsed: localStorage.getItem('carebridge_sidebar_collapsed') === 'true', sidebarOpen: false, isMobile: window.matchMedia('(max-width:650px)').matches,
             search: '', city: '', resourceType: '', stageFilter: '', resourceDetail: null,
             navStage: 'Mild', navNeed: 'General support', navResult: null,
-            assistantOpen: false, assistantPrompt: null, assistantRevision: 0, memoryCircleId: null, scheduleRange: usualSchedule(), scheduleRevision: 0, knowledgeSelection: null,
+            chatQuestion: '', chatMessages: [{ who: 'assistant', text: 'Hello! I can help you find relevant information from the caregiving knowledge base. Ask about daily routines, home safety, communication or caregiver support.' }], chatLoading: false, clearChatConfirm: false,
             newCircleName: '', recipientName: '', circleStage: 'Mild', inviteEmail: '',
-            taskName: '', taskDate: '', logDate: TODAY, logMood: 'Calm', logMeals: '', logVitals: '', logBehaviors: '', logActivities: '', logNotes: '', logMedications: '', logIncidents: '',
-            facilityFilters: {}, statusCircleId: null,
+            taskName: '', taskDate: '', logDate: TODAY, logMood: 'Calm', logMeals: '', logVitals: '', logBehaviors: '', logActivities: '', logNotes: '',
             newResourceName: '', newResourceCity: '', newResourceType: 'Clinic', newResourceDescription: '', newGuideTitle: '', newGuideTopic: 'General', newGuideBody: '',
             adminOverview: null, toast: null, language: localStorage.getItem('carebridge_language') || 'en'
         };
-        this.assistantSequence = 0;
+        this.chatSessions = {};
+        this.authFocusReturn = null;
+        this.consumeResetFragment = () => {
+            const resetToken = new URLSearchParams(window.location.hash.slice(1)).get('reset-password');
+            if (resetToken) {
+                window.history.replaceState({}, '', window.location.pathname + window.location.search);
+                const valid = /^[A-Za-z0-9_-]{43}$/.test(resetToken);
+                this.setState({ loginOpen: true, authMode: 'reset', authPassword: '', confirmPassword: '', authInfo: '', resetToken: valid ? resetToken : '', authError: valid ? '' : 'This reset link is invalid or has expired. Request a new link.' });
+            }
+        };
+        this.viewportChange = () => this.setState({ isMobile: window.matchMedia('(max-width:650px)').matches, sidebarOpen: false });
+        this.restoreFromProvider = (e) => { if (e.persisted)
+            this.setState({ busy: false }); };
+        this.keyboardNavigation = (e) => {
+            var _a;
+            if (e.key === 'Escape') {
+                if (this.state.loginOpen)
+                    this.closeAuth();
+                else if (this.state.sidebarOpen) {
+                    this.setState({ sidebarOpen: false });
+                    (_a = document.getElementById('sidebar-toggle')) === null || _a === void 0 ? void 0 : _a.focus();
+                }
+            }
+            const dialog = document.querySelector(this.state.loginOpen ? '.auth-modal' : '.sidebar-open .sidebar');
+            if (e.key === 'Tab' && dialog) {
+                const controls = Array.from(dialog.querySelectorAll('button:not(:disabled),input,select,a[href],summary')).filter(el => el.getClientRects().length > 0);
+                const first = controls[0], last = controls[controls.length - 1];
+                if (e.shiftKey && document.activeElement === first) {
+                    e.preventDefault();
+                    last === null || last === void 0 ? void 0 : last.focus();
+                }
+                else if (!e.shiftKey && document.activeElement === last) {
+                    e.preventDefault();
+                    first === null || first === void 0 ? void 0 : first.focus();
+                }
+            }
+        };
     }
+    historyKey(user, circleId, profileId) { return 'carebridge_history_' + (user ? user.id : 'guest') + '_' + (circleId ? 'circle_' + circleId : profileId ? 'demo_' + profileId : 'general'); }
+    conversationId() {
+        const key = this.historyKey(this.state.user, this.state.tutorialCircleId, this.state.profileId) + ':conversation';
+        if (this.chatSessions[key])
+            return this.chatSessions[key];
+        try {
+            const existing = sessionStorage.getItem(key);
+            if (existing && /^[a-f0-9]{32}$/.test(existing)) {
+                this.chatSessions[key] = existing;
+                return existing;
+            }
+        }
+        catch (_e) { }
+        const bytes = new Uint8Array(16);
+        window.crypto.getRandomValues(bytes);
+        const id = Array.from(bytes).map(n => n.toString(16).padStart(2, '0')).join('');
+        this.chatSessions[key] = id;
+        try {
+            sessionStorage.setItem(key, id);
+        }
+        catch (_e) { }
+        return id;
+    }
+    async clearChat() {
+        if (this.state.chatLoading)
+            return;
+        const historyKey = this.historyKey(this.state.user, this.state.tutorialCircleId, this.state.profileId);
+        const key = historyKey + ':conversation';
+        const id = this.conversationId();
+        this.setState({ chatLoading: true });
+        try {
+            await api('/knowledge/conversations/' + encodeURIComponent(id), 'DELETE');
+            delete this.chatSessions[key];
+            try {
+                sessionStorage.removeItem(historyKey);
+                sessionStorage.removeItem(key);
+            }
+            catch (_e) { }
+            this.setState({ chatMessages: [], chatQuestion: '', chatLoading: false, clearChatConfirm: false });
+        }
+        catch (e) {
+            this.setState({ chatLoading: false });
+            this.showToast(e.message, 'error');
+        }
+    }
+    loadHistory(user, circleId, profileId) { try {
+        const raw = sessionStorage.getItem(this.historyKey(user, circleId, profileId));
+        const data = raw ? JSON.parse(raw) : [];
+        return Array.isArray(data) ? data.filter((m) => m && (m.who === 'user' || m.who === 'assistant') && typeof m.text === 'string').slice(-30) : [];
+    }
+    catch (_e) {
+        return [];
+    } }
+    componentDidUpdate(_previousProps, previous) {
+        var _a, _b, _c;
+        if (((_a = previous.user) === null || _a === void 0 ? void 0 : _a.id) === ((_b = this.state.user) === null || _b === void 0 ? void 0 : _b.id) && previous.tutorialCircleId === this.state.tutorialCircleId && previous.profileId === this.state.profileId && previous.chatMessages !== this.state.chatMessages) {
+            try {
+                sessionStorage.setItem(this.historyKey(this.state.user, this.state.tutorialCircleId, this.state.profileId), JSON.stringify(this.state.chatMessages.slice(-30)));
+            }
+            catch (_e) { }
+        }
+        if (!previous.loginOpen && this.state.loginOpen) {
+            this.authFocusReturn = document.activeElement;
+            requestAnimationFrame(() => { var _a; return (_a = (document.getElementById('auth-email') || document.getElementById('auth-password'))) === null || _a === void 0 ? void 0 : _a.focus(); });
+        }
+        if (previous.authMode !== this.state.authMode && this.state.loginOpen)
+            requestAnimationFrame(() => { var _a; return (_a = (document.getElementById('auth-email') || document.getElementById('auth-password'))) === null || _a === void 0 ? void 0 : _a.focus(); });
+        if (previous.loginOpen && !this.state.loginOpen) {
+            (_c = this.authFocusReturn) === null || _c === void 0 ? void 0 : _c.focus();
+        }
+        if (!previous.sidebarOpen && this.state.sidebarOpen) {
+            requestAnimationFrame(() => { var _a; return (_a = document.getElementById('sidebar-toggle')) === null || _a === void 0 ? void 0 : _a.focus(); });
+        }
+        document.body.style.overflow = this.state.loginOpen || this.state.sidebarOpen ? 'hidden' : '';
+    }
+    componentWillUnmount() { window.removeEventListener('resize', this.viewportChange); window.removeEventListener('keydown', this.keyboardNavigation); window.removeEventListener('pageshow', this.restoreFromProvider); window.removeEventListener('hashchange', this.consumeResetFragment); document.body.style.overflow = ''; }
     async componentDidMount() {
+        this.consumeResetFragment();
+        window.addEventListener('resize', this.viewportChange);
+        window.addEventListener('keydown', this.keyboardNavigation);
+        window.addEventListener('pageshow', this.restoreFromProvider);
+        window.addEventListener('hashchange', this.consumeResetFragment);
         await this.refreshPublic();
+        try {
+            const authProviders = await api('/auth/providers');
+            this.setState({ authProviders });
+        }
+        catch (_e) { }
+        const params = new URLSearchParams(window.location.search);
+        const authResult = params.get('auth'), authError = params.get('auth_error');
+        if (authResult || authError) {
+            params.delete('auth');
+            params.delete('auth_error');
+            const query = params.toString();
+            window.history.replaceState({}, '', window.location.pathname + (query ? '?' + query : '') + window.location.hash);
+        }
+        if (authResult === 'success') {
+            try {
+                await this.acceptSession(await api('/auth/social/session', 'POST', {}));
+            }
+            catch (_e) {
+                this.setState({ loginOpen: true, authError: 'Sign-in has expired. Please try again.' });
+            }
+        }
+        else if (authError) {
+            const messages = { unavailable: 'Social sign-in is currently unavailable. Please use email.', account_exists: 'This email already has an account. Please sign in with your existing method.', unverified_email: 'Please verify your email with your sign-in provider first.', provider_failed: 'Sign-in was cancelled or could not be completed. Please try again.' };
+            this.setState({ loginOpen: true, authError: messages[authError] || messages.provider_failed });
+        }
+        try {
+            const profiles = await api('/mock-profiles');
+            this.setState({ profiles });
+        }
+        catch (_e) { }
         if (localStorage.getItem('carebridge_token')) {
             try {
                 const user = await api('/auth/me');
-                this.setState({ user });
+                this.setState({ user, chatMessages: this.loadHistory(user, null, '') });
                 await this.refreshPrivate(user);
             }
-            catch (_) {
+            catch (_e) {
                 localStorage.removeItem('carebridge_token');
+                this.setState({ chatMessages: this.loadHistory(null, null, '') });
             }
         }
-    }
-    openAssistant(text, circleId, knowledgeId) {
-        const prompt = text === undefined && circleId === undefined ? null : { text: text === undefined ? undefined : translatedLabel(text), circleId, knowledgeId, sequence: ++this.assistantSequence };
-        this.setState({ assistantOpen: true, assistantPrompt: prompt });
-    }
-    openSchedule(circleId, preview, handover) {
-        this.setState((state) => ({ activeCircleId: circleId !== null && circleId !== void 0 ? circleId : state.activeCircleId, assistantOpen: false, schedulePreview: preview,
-            scheduleHandover: handover, scheduleRevision: state.scheduleRevision + 1, scheduleRange: preview ? { start: preview.start, end: preview.end } : state.scheduleRange }));
-        this.changeView('schedule');
-    }
-    openMemory(circleId) {
-        this.setState({ memoryCircleId: circleId, assistantOpen: false });
-        this.changeView('memory');
+        else {
+            this.setState({ chatMessages: this.loadHistory(null, null, '') });
+        }
     }
     showToast(message, type = 'success') { this.setState({ toast: { message, type } }); }
     async refreshPublic() {
@@ -808,10 +768,52 @@ class App extends React.Component {
             this.showToast(err.message, 'error');
         }
     }
-    openFacilityMap(filters = {}) { this.setState({ facilityFilters: filters, assistantOpen: false }); this.changeView('facility-map'); }
-    openPatientStatus(circleId) { this.setState({ statusCircleId: circleId, assistantOpen: false }); this.changeView('patient-status'); }
-    changeView(view) { this.setState({ view, resourceDetail: null }); window.scrollTo({ top: 0, behavior: 'smooth' }); if (view === 'navigator' && !this.state.navResult)
+    changeView(view) { const closeDrawer = this.state.sidebarOpen; this.setState({ view, resourceDetail: null, sidebarOpen: false }, () => { var _a; if (closeDrawer)
+        (_a = document.getElementById('sidebar-toggle')) === null || _a === void 0 ? void 0 : _a.focus(); }); window.scrollTo({ top: 0, behavior: 'smooth' }); if (view === 'navigator' && !this.state.navResult)
         this.runNavigation(); }
+    toggleSidebar() { if (this.state.isMobile) {
+        this.setState({ sidebarOpen: !this.state.sidebarOpen });
+        return;
+    } const sidebarCollapsed = !this.state.sidebarCollapsed; localStorage.setItem('carebridge_sidebar_collapsed', String(sidebarCollapsed)); this.setState({ sidebarCollapsed }); }
+    async acceptSession(result) {
+        localStorage.setItem('carebridge_token', result.token);
+        this.setState({ user: result.user, loginOpen: false, authPassword: '', authEmail: '', authError: '', busy: false, view: 'overview', tutorialCircleId: null, profileId: '', chatMessages: this.loadHistory(result.user, null, '') });
+        await this.refreshPrivate(result.user);
+        this.showToast('Welcome, ' + result.user.name + '!');
+    }
+    socialSignIn(provider) {
+        if (this.state.busy)
+            return;
+        if (!this.state.authProviders[provider].enabled) {
+            this.setState({ authError: 'Social sign-in is currently unavailable. Please use email.' });
+            return;
+        }
+        this.setState({ busy: true, authError: '' });
+        window.location.assign('/api/auth/' + provider + '/start');
+    }
+    closeAuth() { this.setState({ loginOpen: false, authMode: 'login', authPassword: '', confirmPassword: '', resetToken: '', authError: '', authInfo: '' }); }
+    async recoverPassword() {
+        if (this.state.busy)
+            return;
+        const resetting = this.state.authMode === 'reset';
+        if (resetting && this.state.authPassword !== this.state.confirmPassword) {
+            this.setState({ authError: 'Passwords do not match.' });
+            return;
+        }
+        this.setState({ busy: true, authError: '', authInfo: '' });
+        try {
+            const result = await api(resetting ? '/auth/reset-password' : '/auth/forgot-password', 'POST', resetting ? { token: this.state.resetToken, password: this.state.authPassword } : { email: this.state.authEmail.trim() });
+            if (resetting) {
+                localStorage.removeItem('carebridge_token');
+                this.setState({ user: null, circles: [], activeCircleId: null, tutorialCircleId: null, profileId: '', chatMessages: [], chatQuestion: '', authMode: 'login', resetToken: '', authPassword: '', confirmPassword: '', busy: false, authInfo: result.message });
+            }
+            else
+                this.setState({ busy: false, authInfo: result.message });
+        }
+        catch (err) {
+            this.setState({ busy: false, authError: err.message });
+        }
+    }
     async auth(email, password) {
         const isRegister = this.state.authMode === 'register' && !email;
         const address = (email || this.state.authEmail).trim();
@@ -820,20 +822,18 @@ class App extends React.Component {
             this.showToast('Enter your email and password.', 'error');
             return;
         }
-        this.setState({ busy: true });
+        if (this.state.busy)
+            return;
+        this.setState({ busy: true, authError: '' });
         try {
             const result = await api(isRegister ? '/auth/register' : '/auth/login', 'POST', isRegister ? { name: this.state.authName, email: address, password: secret } : { email: address, password: secret });
-            localStorage.setItem('carebridge_token', result.token);
-            this.setState({ user: result.user, loginOpen: false, authPassword: '', authEmail: '', busy: false, view: 'overview', assistantPrompt: null, assistantOpen: false });
-            await this.refreshPrivate(result.user);
-            this.showToast('Welcome, ' + result.user.name + '!');
+            await this.acceptSession(result);
         }
         catch (err) {
-            this.setState({ busy: false });
-            this.showToast(err.message, 'error');
+            this.setState({ busy: false, authError: err.message });
         }
     }
-    logout() { localStorage.removeItem('carebridge_token'); this.setState({ user: null, circles: [], activeCircleId: null, statusCircleId: null, assistantOpen: false, assistantPrompt: null, view: 'overview' }); this.showToast('Signed out.'); }
+    logout() { localStorage.removeItem('carebridge_token'); this.setState({ user: null, circles: [], activeCircleId: null, tutorialCircleId: null, profileId: '', chatQuestion: '', chatMessages: this.loadHistory(null, null, ''), chatLoading: false, clearChatConfirm: false, view: 'overview' }); this.showToast('Signed out.'); }
     async runNavigation() {
         this.setState({ busy: true });
         try {
@@ -846,6 +846,53 @@ class App extends React.Component {
         }
         finally {
             this.setState({ busy: false });
+        }
+    }
+    async ask(question, modeOverride, knowledgeId) {
+        const text = (question || this.state.chatQuestion).trim();
+        if (!text || this.state.chatLoading)
+            return;
+        const query = text;
+        const messages = this.state.chatMessages;
+        let previousIndex = messages.length - 1;
+        while (previousIndex >= 0 && (messages[previousIndex].who !== 'assistant' || !messages[previousIndex].text.trim()))
+            previousIndex--;
+        const previousAssistant = messages[previousIndex];
+        const previousTool = associatedReadableTool(messages, previousIndex);
+        const history = messages.map((m, index) => ({ message: m, index })).filter(x => x.message.text.trim()).slice(-6).map(({ message: m, index }) => {
+            const tool = associatedReadableTool(messages, index);
+            const circle = (tool === null || tool === void 0 ? void 0 : tool.circle_id) || (this.state.circles.length === 1 ? this.state.circles[0].id : null);
+            return { role: m.who === 'user' ? 'user' : 'assistant', content: m.text.slice(0, 8000), ...(m.who === 'assistant' && m.mode === 'clarification' ? { clarification_turn: true } : {}), ...(tool ? { tool_name: tool.tool, ...(circle ? { tool_circle_id: circle } : {}) } : {}) };
+        });
+        const conversationId = this.conversationId();
+        const requestToken = localStorage.getItem('carebridge_token');
+        const requestCircle = this.state.tutorialCircleId;
+        const requestProfile = this.state.profileId;
+        this.setState((s) => ({ chatQuestion: '', chatLoading: true, chatMessages: [...s.chatMessages, { who: 'user', text }] }));
+        try {
+            const result = await api('/knowledge/ask', 'POST', { question: query, profile_id: requestProfile || null, knowledge_id: knowledgeId || null, circle_id: null, use_llm: true, response_language: this.state.language, conversation_mode: 'auto', history, remember: !!this.state.user, auto_personalize: true, conversation_id: conversationId });
+            if (localStorage.getItem('carebridge_token') !== requestToken || this.state.tutorialCircleId !== requestCircle || this.state.profileId !== requestProfile)
+                return;
+            this.setState((s) => ({ chatLoading: false, chatMessages: [...s.chatMessages, { who: 'assistant', text: result.answer, citations: result.translated_previous ? ((previousAssistant === null || previousAssistant === void 0 ? void 0 : previousAssistant.citations) || []) : result.citations, mode: result.mode, context: result.translated_previous ? previousAssistant === null || previousAssistant === void 0 ? void 0 : previousAssistant.context : result.context, translated_previous: result.translated_previous && !result.carried_tool_result, tool_replayed: !!result.carried_tool_result, tool_language: result.response_language, tool_result: result.carried_tool_result ? previousTool : result.tool_result, clarification_step: result.clarification_step, documents: result.translated_previous ? previousAssistant === null || previousAssistant === void 0 ? void 0 : previousAssistant.documents : result.documents, memory_saved: result.memory_saved, log_draft: result.log_draft }] }));
+        }
+        catch (err) {
+            if (localStorage.getItem('carebridge_token') === requestToken) {
+                this.setState({ chatLoading: false });
+                this.showToast(err.message, 'error');
+            }
+        }
+    }
+    async draftFromMessage(text) {
+        if (!this.state.user) {
+            this.setState({ loginOpen: true });
+            return;
+        }
+        try {
+            const draft = await api('/agent/care-log-drafts', 'POST', { text });
+            this.setState((state) => ({ chatMessages: [...state.chatMessages, { who: 'assistant', text: 'Please review the draft before saving.', log_draft: draft }] }));
+        }
+        catch (e) {
+            this.showToast(e.message, 'error');
         }
     }
     async createCircle() {
@@ -905,8 +952,8 @@ class App extends React.Component {
         if (!id)
             return;
         try {
-            await api('/circles/' + id + '/logs', 'POST', { date: this.state.logDate, mood: this.state.logMood, meals: this.state.logMeals, vitals: this.state.logVitals, behaviors: this.state.logBehaviors, activities: this.state.logActivities, notes: this.state.logNotes, medications: this.state.logMedications, incidents: this.state.logIncidents });
-            this.setState({ logMeals: '', logVitals: '', logBehaviors: '', logActivities: '', logNotes: '', logMedications: '', logIncidents: '' });
+            await api('/circles/' + id + '/logs', 'POST', { date: this.state.logDate, mood: this.state.logMood, meals: this.state.logMeals, vitals: this.state.logVitals, behaviors: this.state.logBehaviors, activities: this.state.logActivities, notes: this.state.logNotes });
+            this.setState({ logMeals: '', logVitals: '', logBehaviors: '', logActivities: '', logNotes: '' });
             await this.refreshPrivate();
             this.showToast('Care log saved.');
         }
@@ -950,39 +997,52 @@ class App extends React.Component {
         }
     }
     renderSidebar() {
-        const { view, user } = this.state;
-        return h("aside", { className: "sidebar" },
-            h("div", { className: "brand" },
-                h("div", { className: "brand-logo" },
-                    h(Icon, { name: "heart", size: 23 })),
-                h("div", null,
-                    h("strong", null, "CareBridge"),
-                    h("small", null, "DEMENTIA CARE SUPPORT"))),
-            h("div", { className: "sidebar-label" }, "WORKSPACE"),
-            h("nav", { className: "nav-list", "aria-label": "Main navigation" },
-                NAV.map(item => h("button", { key: item.view, className: 'nav-item ' + (view === item.view ? 'selected' : ''), onClick: () => this.changeView(item.view) },
-                    h(Icon, { name: item.icon, size: 19 }),
-                    h("span", { className: "nav-copy" },
-                        h("strong", null, item.title),
-                        h("small", null, item.subtitle)),
-                    view === item.view && h("span", { className: "nav-selection-dot" }))),
-                (user === null || user === void 0 ? void 0 : user.role) === 'admin' && h("button", { className: 'nav-item ' + (view === 'admin' ? 'selected' : ''), onClick: () => this.changeView('admin') },
-                    h(Icon, { name: "settings", size: 19 }),
-                    h("span", { className: "nav-copy" },
-                        h("strong", null, "Admin Console"),
-                        h("small", null, "Manage resources and guides")))),
-            h("div", { className: "sidebar-bottom" },
-                h("div", { className: "side-help" },
-                    h("div", { className: "help-spark" },
-                        h(Icon, { name: "sparkles", size: 21 })),
-                    h("strong", null, "You're not alone."),
-                    h("p", null, "Find resources, share care responsibilities, and feel supported."),
-                    h("button", { onClick: () => this.changeView('knowledge') },
-                        "Explore knowledge ",
-                        h(Icon, { name: "arrow", size: 14 }))),
-                h("div", { className: "side-footer" },
-                    "CAPSTONE MVP ",
-                    h("span", null, "v0.1"))));
+        const { view, user, isMobile, sidebarOpen, sidebarCollapsed, loginOpen } = this.state;
+        const expanded = isMobile ? sidebarOpen : !sidebarCollapsed;
+        return h("aside", { id: "main-sidebar", className: "sidebar", "aria-label": "Workspace navigation", "aria-hidden": loginOpen ? true : undefined },
+            h("div", { className: "sidebar-header" },
+                h("div", { className: "sidebar-controls" },
+                    h("span", { className: "sidebar-control-label" }, "Navigation"),
+                    h("button", { type: "button", id: "sidebar-toggle", className: "icon-btn sidebar-toggle", "aria-controls": "main-sidebar", "aria-expanded": expanded, "aria-label": expanded ? 'Collapse sidebar' : 'Expand sidebar', title: expanded ? 'Collapse sidebar' : 'Expand sidebar', onClick: () => this.toggleSidebar() },
+                        h(Icon, { name: "panel", size: 20 }))),
+                h("div", { className: "brand" },
+                    h("div", { className: "brand-logo" },
+                        h(Icon, { name: "heart", size: 23 })),
+                    h("div", { className: "brand-name" },
+                        h("strong", null, "CareBridge"),
+                        h("small", null, "DEMENTIA CARE SUPPORT")))),
+            h("div", { className: "sidebar-scroll", role: "region", "aria-label": "Sidebar links", tabIndex: 0 },
+                h("div", { className: "sidebar-label" }, "WORKSPACE"),
+                h("nav", { className: "nav-list", "aria-label": "Main navigation" },
+                    NAV.map(item => h("div", { className: "sidebar-nav-entry", key: item.view },
+                        item.view === 'circles' && h("div", { className: "sidebar-label sidebar-section-label" }, "YOUR CARE"),
+                        h("button", { className: 'nav-item ' + (view === item.view ? 'selected' : ''), title: item.title, "aria-label": item.title, "aria-current": view === item.view ? 'page' : undefined, onClick: () => this.changeView(item.view) },
+                            h(Icon, { name: item.icon, size: 19 }),
+                            h("span", { className: "nav-copy" },
+                                h("strong", null, item.title),
+                                h("small", null, item.subtitle)),
+                            view === item.view && h("span", { className: "nav-selection-dot" },
+                                h(Icon, { name: "check", size: 12 }))))),
+                    (user === null || user === void 0 ? void 0 : user.role) === 'admin' && h("div", { className: "sidebar-nav-entry" },
+                        h("div", { className: "sidebar-label sidebar-section-label" }, "MANAGE"),
+                        h("button", { className: 'nav-item ' + (view === 'admin' ? 'selected' : ''), title: "Admin Console", "aria-label": "Admin Console", "aria-current": view === 'admin' ? 'page' : undefined, onClick: () => this.changeView('admin') },
+                            h(Icon, { name: "settings", size: 19 }),
+                            h("span", { className: "nav-copy" },
+                                h("strong", null, "Admin Console"),
+                                h("small", null, "Manage resources and guides")))))),
+            h("div", { className: "sidebar-utilities" },
+                h("button", { type: "button", className: "theme-toggle", "aria-label": "Dark mode", title: "Toggle dark mode", "aria-pressed": document.documentElement.dataset.theme === 'dark', onClick: () => window.carebridgeTheme.toggle() },
+                    h(Icon, { name: "moon", size: 19 }),
+                    h("span", { className: "theme-label" }, "Dark mode"),
+                    h("span", { className: "theme-switch", "aria-hidden": "true" })),
+                h("div", { className: "sidebar-bottom" },
+                    h("button", { className: "sidebar-support", onClick: () => this.changeView('knowledge') },
+                        h(Icon, { name: "book", size: 18 }),
+                        h("span", null, "Help & guidance"),
+                        h(Icon, { name: "chevron", size: 14 })),
+                    h("div", { className: "side-footer" },
+                        "CAPSTONE MVP ",
+                        h("span", null, "v0.1")))));
     }
     renderTopbar() { var _a; const { user, language } = this.state; return h("header", { className: "topbar" },
         h("div", { className: "breadcrumbs" },
@@ -990,10 +1050,6 @@ class App extends React.Component {
             h(Icon, { name: "chevron", size: 13 }),
             h("b", null, ((_a = NAV.find(i => i.view === this.state.view)) === null || _a === void 0 ? void 0 : _a.title) || 'Admin Console')),
         h("div", { className: "top-actions" },
-            h("button", { className: "btn btn-outline small assistant-launcher", type: "button", "aria-expanded": this.state.assistantOpen, onClick: () => this.state.assistantOpen ? this.setState({ assistantOpen: false }) : this.openAssistant() },
-                h(Icon, { name: "sparkles", size: 17 }),
-                " ",
-                h("span", null, "Assistant")),
             h("label", { className: "language-picker" },
                 h("span", { className: "sr-only" }, "Language / Bahasa / \u8BED\u8A00"),
                 h("select", { "aria-label": "Language / Bahasa / \u8BED\u8A00", value: language, onChange: (e) => { const language = e.target.value; localStorage.setItem('carebridge_language', language); document.documentElement.lang = language === 'zh' ? 'zh-Hans' : language; this.setState({ language }); } },
@@ -1138,10 +1194,10 @@ class App extends React.Component {
         const { resources, options, search, city, resourceType, stageFilter } = this.state;
         const filtered = resources.filter(r => (!search || (r.name + ' ' + r.description + ' ' + r.type + ' ' + r.city).toLowerCase().includes(search.toLowerCase())) && (!city || r.city === city) && (!resourceType || r.type === resourceType) && (!stageFilter || r.stage === stageFilter || r.stage === 'All stages'));
         return h("div", { className: "page" },
-            h(Heading, { eyebrow: "RESOURCE DIRECTORY", title: "Find the right support", subtitle: "Explore facilities, community services, and support options by need and location.", action: h("button", { className: "btn btn-outline small", onClick: () => this.openFacilityMap() },
-                    h(Icon, { name: "pin", size: 15 }),
-                    " Open facility map") }),
-            h("div", { className: "filter-panel" },
+            h(Heading, { eyebrow: "RESOURCE DIRECTORY", title: "Find the right support", subtitle: "Explore facilities, community services, and support options by need and location.", action: h(Badge, { variant: "demo" },
+                    filtered.length,
+                    " sample resources") }),
+            h(CollapsiblePanel, { id: "resource-filters", title: "Search and filters", className: "filter-panel" },
                 h("div", { className: "search-large" },
                     h(Icon, { name: "search", size: 20 }),
                     h("input", { placeholder: "Search services, locations, care types...", value: search, onChange: (e) => this.setState({ search: e.target.value }) })),
@@ -1172,47 +1228,6 @@ class App extends React.Component {
             h("div", { className: "resource-grid" }, filtered.map(r => h(ResourceTile, { key: r.id, r: r, open: (a) => this.setState({ resourceDetail: a }) }))),
             !filtered.length && h(Empty, { title: "No matching resources", detail: "Try changing the city, support type, or search terms." }),
             h(Notice, { kind: "warning" }, "All preloaded facilities are fictional placeholders, not real clinics or providers. Replace with independently checked sources and contact information before public use."));
-    }
-    renderPatientStatus() {
-        var _a, _b;
-        const { user, circles, statusCircleId } = this.state;
-        const circle = (_a = circles.find(item => item.id === statusCircleId)) !== null && _a !== void 0 ? _a : (circles.length === 1 ? circles[0] : null);
-        return h("div", { className: "page" },
-            h(Heading, { eyebrow: "DAILY CARE TRACKING", title: "Patient Status", subtitle: "Review recent observations and ask about care records." }),
-            !user ? this.renderLock('Sign in to view patient status') : !circles.length ? h(Empty, { icon: "users", title: "No care circle selected", detail: "Create one from Care Circles before writing a care log." }) :
-                h("section", { className: "panel schedule-panel" },
-                    h(SectionTitle, { title: "Ask about care records", label: "Ask about medications taken, recent symptoms, or daily observations.", action: h("button", { className: "btn btn-outline small", onClick: () => this.openAssistant(undefined, circle === null || circle === void 0 ? void 0 : circle.id) },
-                            h(Icon, { name: "sparkles", size: 16 }),
-                            " Use the assistant") }),
-                    circles.length > 1 && h(Field, { label: "Care recipient" },
-                        h("select", { value: (circle === null || circle === void 0 ? void 0 : circle.id) || '', onChange: (e) => this.setState({ statusCircleId: e.target.value ? Number(e.target.value) : null }) },
-                            h("option", { value: "" }, "Choose a care recipient"),
-                            circles.map(item => h("option", { key: item.id, value: item.id }, item.recipient_name || item.name)))),
-                    circle && h("div", null,
-                        h("p", { className: "patient-recipient" },
-                            h(Icon, { name: "users", size: 16 }),
-                            " ",
-                            circle.recipient_name || circle.name,
-                            ((_b = circle.patient) === null || _b === void 0 ? void 0 : _b.synthetic) && h(Badge, { variant: "demo" }, "Fictional demo profile")),
-                        h("div", { className: "chat-quick" }, STATUS_PROMPTS.map(prompt => h("button", { type: "button", key: prompt, onClick: () => this.openAssistant(prompt, circle.id) }, prompt))),
-                        h("div", { className: "patient-overview-logs" },
-                            h(SectionTitle, { title: "Recent care records", action: h("button", { className: "btn btn-outline micro", onClick: () => { this.setState({ activeCircleId: circle.id }); this.changeView('logs'); } }, "Open care logs") }),
-                            circle.logs.length ? h(CareRecordSources, { sources: circle.logs.slice(0, 5).map(log => ({ id: log.id, date: log.date,
-                                    fields: Object.fromEntries(Object.keys(STATUS_FIELDS).filter(key => Boolean(log[key])).map(key => [key, log[key]])) })) }) : h("p", null, "No entries yet")))));
-    }
-    renderSchedule() {
-        const { user, scheduleRange, schedulePreview, scheduleHandover, scheduleRevision } = this.state;
-        const circle = this.activeCircle();
-        return h("div", { className: "page" },
-            h(Heading, { eyebrow: "SHARED CARE", title: "Care Schedule", subtitle: "Confirm unavailable times, plan shifts and prepare care handovers." }),
-            user ? this.renderCirclePicker() : null,
-            !user ? this.renderLock('Sign in to use the care schedule') : circle ? h(SchedulePage, { key: circle.id + ':' + scheduleRevision, circleId: circle.id, language: this.state.language, range: scheduleRange, preview: schedulePreview, handover: scheduleHandover, onRange: (range) => this.setState({ scheduleRange: range }), onContext: (scheduleContext) => this.setState({ scheduleContext }), onAsk: (text, id) => this.openAssistant(text, id) }) : h(Empty, { icon: "users", title: "No care circle selected", detail: "Create one from Care Circles before writing a care log." }));
-    }
-    renderMemory() {
-        const { user, circles, memoryCircleId } = this.state;
-        return h("div", { className: "page" },
-            h(Heading, { eyebrow: "CAREBRIDGE PLATFORM", title: "Assistant Memory", subtitle: "Review your conversation, saved summary and confirmed preferences." }),
-            user ? h(MemoryPage, { key: user.id, user: user, circles: circles, initialCircleId: memoryCircleId, onAsk: () => this.openAssistant('Remember this preference: '), onCleared: () => this.setState((state) => ({ assistantRevision: state.assistantRevision + 1 })) }) : this.renderLock('Sign in to manage assistant memory'));
     }
     renderNavigator() {
         const { navStage, navNeed, navResult, busy } = this.state;
@@ -1279,32 +1294,112 @@ class App extends React.Component {
             h(Notice, null, "This is guided browsing, not diagnosis, clinical staging or emergency triage. Care stages are based on professional evaluation."));
     }
     renderKnowledge() {
-        const { knowledge, knowledgeSelection } = this.state;
-        const selected = knowledge.find(guide => guide.id === knowledgeSelection);
+        var _a, _b, _c, _d;
+        const { knowledge, chatMessages, chatQuestion, chatLoading } = this.state;
         return h("div", { className: "page" },
-            h(Heading, { eyebrow: "CAREGIVING KNOWLEDGE", title: "Knowledge library", subtitle: "Explore source-linked information from the caregiving document library.", action: h("button", { className: "btn btn-outline small", onClick: () => this.openAssistant() },
-                    h(Icon, { name: "sparkles", size: 16 }),
-                    " Use the assistant") }),
+            h(Heading, { eyebrow: "CAREGIVING KNOWLEDGE", title: "Knowledge assistant", subtitle: "Ask a question and explore source-linked information from the caregiving document library." }),
+            h("div", { className: "panel mock-profile" },
+                h("p", null, "The assistant automatically uses your authorized care profile and recent records when relevant. Conversation history and saved summaries provide context."),
+                h("p", null, "If your account has multiple care recipients, include the person's name when asking about their care. Your question, recent messages, saved summary and retrieved tutorial excerpts may be sent to the AI provider. When you explicitly request translation of a dated care record, its displayed fields are sent to the configured AI for translation.")),
             h("div", { className: "knowledge-layout" },
-                h("div", { className: "panel library-panel" },
-                    h(SectionTitle, { title: "Care guides" }),
-                    h("div", { className: "topic-list" }, knowledge.map(guide => h("button", { className: "topic-item", "aria-pressed": guide.id === knowledgeSelection, key: guide.id, onClick: () => this.setState({ knowledgeSelection: guide.id }) },
+                h(CollapsiblePanel, { id: "knowledge-library", title: "Knowledge library", className: "library-panel" },
+                    h("div", { className: "library-head" },
+                        h("div", { className: "quick-icon violet" },
+                            h(Icon, { name: "book", size: 24 })),
+                        h("p", null, "Start with practical caregiving topics.")),
+                    h("div", { className: "topic-list" }, knowledge.map(g => h("button", { className: "topic-item", key: g.id, onClick: () => this.ask('Tell me about ' + g.title.toLowerCase(), 'tutorial', g.id) },
                         h("div", { className: "topic-icon" },
                             h(Icon, { name: "file", size: 17 })),
                         h("span", null,
-                            h("strong", null, guide.title),
+                            h("strong", null, g.title),
                             h("small", null,
-                                guide.topic,
+                                g.topic,
                                 " \u00B7 ",
-                                guide.stage)),
-                        h(Icon, { name: "chevron", size: 15 }))))),
-                h("div", { className: "panel schedule-panel" }, selected ? h("div", null,
-                    h(SectionTitle, { title: selected.title, label: selected.topic + ' · ' + selected.stage }),
-                    selected.demo && h(Notice, null, "Demonstration document, not clinically reviewed."),
-                    h("p", { className: "preserve-lines" }, selected.body),
-                    h("div", { className: "draft-actions" },
-                        /^https:\/\//.test(selected.source) && h("a", { className: "text-link", href: selected.source, target: "_blank", rel: "noopener noreferrer" }, "Read original source \u2197"),
-                        h("button", { className: "btn btn-primary small", onClick: () => this.openAssistant(translatedLabel('Tell me about this guide') + ' ' + selected.title, undefined, selected.id) }, "Ask about this guide"))) : h(Empty, { icon: "book", title: "Choose a guide", detail: "Select a guide to read it or ask the assistant a question." }))));
+                                g.stage)),
+                        h(Icon, { name: "chevron", size: 15 })))),
+                    h("div", { className: "tutorial-sources" },
+                        h("strong", null, "Research tutorials \u00B7 original papers"),
+                        knowledge.filter(g => /^https:\/\//.test(g.source)).map(g => h("div", { key: g.id },
+                            h("p", null, g.title),
+                            h("a", { href: g.source, target: "_blank", rel: "noopener noreferrer" }, "Read original paper \u2197")))),
+                    h("div", { className: "library-note" },
+                        h(Icon, { name: "shield", size: 17 }),
+                        h("span", null, "Starter library contains demonstration documents that have not received clinical review."))),
+                h("div", { className: "panel chat-panel" },
+                    h("div", { className: "chat-top" },
+                        h("div", { className: "chat-avatar" },
+                            h(Icon, { name: "sparkles", size: 23 })),
+                        h("div", null,
+                            h("strong", null, "CareBridge Knowledge Assistant"),
+                            h("span", null,
+                                h("i", null),
+                                " Care guidance and conversation")),
+                        h(Badge, { variant: "neutral" }, "AI assistant"),
+                        h("button", { className: "btn btn-outline micro", disabled: chatLoading, onClick: () => this.setState({ clearChatConfirm: !this.state.clearChatConfirm }) }, "Clear chat")),
+                    this.state.clearChatConfirm && h("div", { className: "chat-clear-confirm" },
+                        h("span", null, "Clear this chat? Your saved long-term summary will remain."),
+                        h("button", { className: "btn btn-primary micro", disabled: chatLoading, onClick: () => this.clearChat() }, "Confirm clear"),
+                        h("button", { className: "btn btn-outline micro", onClick: () => this.setState({ clearChatConfirm: false }) }, "Cancel")),
+                    h("div", { className: "chat-history" },
+                        chatMessages.map((m, i) => { var _a; return h("div", { key: i, className: 'chat-row ' + m.who },
+                            h("div", { className: "chat-speaker" }, m.who === 'assistant' ? h(Icon, { name: "sparkles", size: 16 }) : ((_a = this.state.user) === null || _a === void 0 ? void 0 : _a.name.charAt(0)) || 'U'),
+                            h("div", { className: "chat-bubble" },
+                                h("div", { className: "chat-text" }, m.text),
+                                m.who === 'user' && this.state.user && h("button", { className: "btn btn-outline micro", onClick: () => this.draftFromMessage(m.text) }, "Prepare care record"),
+                                m.log_draft && h(CareLogDraftCard, { draft: m.log_draft, onRefresh: () => this.refreshPrivate() }),
+                                m.tool_result && h(ChatToolResult, { result: m.tool_result, language: m.tool_language || this.state.language, onRefresh: () => this.refreshPrivate() }),
+                                m.documents && m.documents.length > 0 && h("details", { className: "knowledge-documents" },
+                                    h("summary", null, "View knowledge document text"),
+                                    m.documents.map(d => h("div", { key: d.id, className: "knowledge-document" },
+                                        h("strong", null, d.title),
+                                        d.demo && h("p", null, "Demonstration document, not clinically reviewed."),
+                                        h("p", null, d.body)))),
+                                m.mode === 'clarification' && m.clarification_step && h("div", { className: "retrieval-note" },
+                                    h("span", null, "Follow-up"),
+                                    " ",
+                                    m.clarification_step,
+                                    "/3"),
+                                m.translated_previous && h("div", { className: "retrieval-note" }, "Translated from the previous answer; sources shown are carried over."),
+                                m.memory_saved === true && h("div", { className: "retrieval-note" }, "Long-term summary saved"),
+                                m.memory_saved === false && h("div", { className: "retrieval-note" }, "Could not save long-term summary"),
+                                m.context && h("div", { className: "retrieval-note" },
+                                    m.context.recipient_name && h("span", null,
+                                        m.context.recipient_name,
+                                        " \u00B7 "),
+                                    "Care stage: ",
+                                    m.context.stage,
+                                    " \u00B7 ",
+                                    h("span", null, "Recent logs used:"),
+                                    " ",
+                                    m.context.log_count,
+                                    " ",
+                                    m.context.log_dates.join(', ')),
+                                m.citations && m.citations.length > 0 && h("div", { className: "citation-list" },
+                                    h("div", { className: "citation-title" }, "RETRIEVED SOURCES"),
+                                    m.citations.map(c => h("span", { className: "citation-chip", key: c.id },
+                                        h(Icon, { name: "book", size: 12 }),
+                                        " [",
+                                        c.id,
+                                        "] ",
+                                        c.title,
+                                        " ",
+                                        c.demo ? '(demo)' : '',
+                                        /^https:\/\//.test(c.source) && h("a", { href: c.source, target: "_blank", rel: "noopener noreferrer" }, " Read original source"))),
+                                    h("span", { className: "retrieval-note" }, m.mode === 'translation_llm' ? 'Sources from the previous answer' : m.mode === 'knowledge_search_llm' ? 'LLM generated from knowledge database documents' : m.mode === 'knowledge_search' ? 'Knowledge database document text' : m.mode === 'rag_llm' ? 'LLM generated with retrieved context' : m.mode === 'embedding_retrieval' ? 'Local BGE-M3 semantic retrieval' : 'Offline retrieval excerpts (LLM not configured)')))); }),
+                        chatLoading && h("div", { className: "chat-row assistant" },
+                            h("div", { className: "chat-speaker" },
+                                h(Icon, { name: "sparkles", size: 16 })),
+                            h("div", { className: "chat-bubble thinking" },
+                                "Thinking ",
+                                h("span", { className: "dots" }, "\u25CF \u25CF \u25CF")))),
+                    h("div", { className: "chat-quick" },
+                        ((_b = (_a = this.activeCircle()) === null || _a === void 0 ? void 0 : _a.patient) === null || _b === void 0 ? void 0 : _b.synthetic) && DEMO_QUESTIONS[((_d = (_c = this.activeCircle()) === null || _c === void 0 ? void 0 : _c.patient) === null || _d === void 0 ? void 0 : _d.needs) || ''] && h("button", { onClick: () => { var _a, _b; return this.ask(DEMO_QUESTIONS[((_b = (_a = this.activeCircle()) === null || _a === void 0 ? void 0 : _a.patient) === null || _b === void 0 ? void 0 : _b.needs) || '']); }, disabled: chatLoading }, "Try the family care question"),
+                        ['How can I improve home safety?', 'Tips for repeated questions', 'How can caregivers avoid burnout?'].map(q => h("button", { key: q, onClick: () => this.ask(q, 'tutorial'), disabled: chatLoading }, q))),
+                    h("form", { className: "chat-compose", onSubmit: (e) => { e.preventDefault(); this.ask(); } },
+                        h("input", { placeholder: "Ask a caregiving question...", value: chatQuestion, onChange: (e) => this.setState({ chatQuestion: e.target.value }) }),
+                        h("button", { type: "submit", disabled: chatLoading || !chatQuestion.trim(), "aria-label": "Send" },
+                            h(Icon, { name: "arrow", size: 19 }))),
+                    h("div", { className: "chat-disclaimer" }, "Information only \u00B7 No diagnosis or prescriptions \u00B7 Seek professional help for urgent concerns"))));
     }
     activeCircle() { return this.state.circles.find(c => c.id === this.state.activeCircleId) || null; }
     renderLock(title) { return h("div", { className: "panel lock-panel" },
@@ -1315,7 +1410,7 @@ class App extends React.Component {
         h("button", { className: "btn btn-primary", onClick: () => this.setState({ loginOpen: true }) },
             "Sign in to continue ",
             h(Icon, { name: "arrow", size: 16 }))); }
-    renderCirclePicker() { return h("div", { className: "circle-picker" }, this.state.circles.map(c => h("button", { className: 'circle-pill ' + (c.id === this.state.activeCircleId ? 'selected' : ''), key: c.id, onClick: () => this.setState({ activeCircleId: c.id, schedulePreview: undefined, scheduleHandover: undefined }) }, c.name))); }
+    renderCirclePicker() { return h("div", { className: "circle-picker" }, this.state.circles.map(c => h("button", { className: 'circle-pill ' + (c.id === this.state.activeCircleId ? 'selected' : ''), key: c.id, onClick: () => this.setState({ activeCircleId: c.id }) }, c.name))); }
     renderCircles() {
         const { user, newCircleName, recipientName, circleStage, inviteEmail, taskName, taskDate } = this.state;
         const circle = this.activeCircle();
@@ -1381,12 +1476,10 @@ class App extends React.Component {
             h(Notice, { kind: "warning" }, "This is a prototype, not a clinical record system. Do not enter real patient names, diagnoses, or sensitive medical data in the demo."));
     }
     renderLogs() {
-        const { user, logDate, logMood, logMeals, logVitals, logBehaviors, logActivities, logNotes, logMedications, logIncidents } = this.state;
+        const { user, logDate, logMood, logMeals, logVitals, logBehaviors, logActivities, logNotes } = this.state;
         const circle = this.activeCircle();
         return h("div", { className: "page" },
-            h(Heading, { eyebrow: "DAILY CARE TRACKING", title: "Daily care logs", subtitle: "Record day-to-day observations and share a clear, organized update with your care circle.", action: circle && h("button", { className: "btn btn-outline small", onClick: () => this.openAssistant("Record that ", circle.id) },
-                    h(Icon, { name: "sparkles", size: 16 }),
-                    " Draft from a description") }),
+            h(Heading, { eyebrow: "DAILY CARE TRACKING", title: "Daily care logs", subtitle: "Record day-to-day observations and share a clear, organized update with your care circle." }),
             !user ? this.renderLock('Keep daily care notes together') : h("div", null,
                 this.renderCirclePicker(),
                 circle ? h("div", { className: "logs-layout" },
@@ -1403,10 +1496,6 @@ class App extends React.Component {
                             h("textarea", { rows: 2, placeholder: "Optional demo readings; avoid real patient data", value: logVitals, onChange: (e) => this.setState({ logVitals: e.target.value }) })),
                         h(Field, { label: "Behaviour observations" },
                             h("textarea", { rows: 2, placeholder: "Non-diagnostic observations or triggers", value: logBehaviors, onChange: (e) => this.setState({ logBehaviors: e.target.value }) })),
-                        h(Field, { label: "Medications taken" },
-                            h("textarea", { rows: 2, maxLength: 2000, value: logMedications, onChange: (e) => this.setState({ logMedications: e.target.value }) })),
-                        h(Field, { label: "Episodes or symptoms" },
-                            h("textarea", { rows: 2, maxLength: 2000, value: logIncidents, onChange: (e) => this.setState({ logIncidents: e.target.value }) })),
                         h(Field, { label: "Daily activities" },
                             h("textarea", { rows: 2, placeholder: "Walk, games, conversation, rest...", value: logActivities, onChange: (e) => this.setState({ logActivities: e.target.value }) })),
                         h(Field, { label: "Additional notes" },
@@ -1479,46 +1568,84 @@ class App extends React.Component {
                         h(Icon, { name: "plus", size: 16 }),
                         " Add document"))));
     }
-    renderLogin() { const { authMode, authName, authEmail, authPassword, busy } = this.state; return h("div", { className: "modal-backdrop", onClick: () => this.setState({ loginOpen: false }) },
-        h("div", { className: "auth-modal", onClick: (e) => e.stopPropagation() },
-            h("button", { className: "modal-x", onClick: () => this.setState({ loginOpen: false }) },
-                h(Icon, { name: "close" })),
-            h("div", { className: "auth-icon" },
-                h(Icon, { name: "heart", size: 30 })),
-            h("h2", null, authMode === 'login' ? 'Welcome to CareBridge' : 'Create your account'),
-            h("p", null, "Keep your care team organized and supported."),
-            h("div", { className: "auth-tabs" },
-                h("button", { className: authMode === 'login' ? 'active' : '', onClick: () => this.setState({ authMode: 'login' }) }, "Sign in"),
-                h("button", { className: authMode === 'register' ? 'active' : '', onClick: () => this.setState({ authMode: 'register' }) }, "Register")),
-            h("form", { onSubmit: (e) => { e.preventDefault(); this.auth(); } },
-                authMode === 'register' && h(Field, { label: "Full name" },
-                    h("input", { required: true, value: authName, onChange: (e) => this.setState({ authName: e.target.value }), placeholder: "Your name" })),
-                h(Field, { label: "Email address" },
-                    h("input", { required: true, type: "email", value: authEmail, onChange: (e) => this.setState({ authEmail: e.target.value }), placeholder: "you@example.com" })),
-                h(Field, { label: "Password" },
-                    h("input", { required: true, type: "password", value: authPassword, onChange: (e) => this.setState({ authPassword: e.target.value }), placeholder: authMode === 'register' ? 'At least 8 characters' : 'Enter password', minLength: authMode === 'register' ? 8 : 1 })),
-                h("button", { className: "btn btn-primary wide", type: "submit", disabled: busy },
-                    busy ? 'Please wait...' : authMode === 'login' ? 'Sign in' : 'Create account',
-                    " ",
-                    h(Icon, { name: "arrow", size: 17 }))),
-            h("div", { className: "demo-login" },
-                h("div", { className: "divider-text" }, "OR EXPLORE AS DEMO"),
-                h("button", { onClick: () => this.auth('caregiver@demo.local', 'Demo12345!') },
-                    "Caregiver demo ",
-                    h(Icon, { name: "arrow", size: 14 })),
-                h("button", { onClick: () => this.auth('admin@demo.local', 'Demo12345!') },
-                    "Admin demo ",
-                    h(Icon, { name: "arrow", size: 14 })),
-                h("button", { onClick: () => this.auth('family.sleep@demo.local', 'Demo12345!') },
-                    "Sleep care family demo ",
-                    h(Icon, { name: "arrow", size: 14 })),
-                h("button", { onClick: () => this.auth('family.bathing@demo.local', 'Demo12345!') },
-                    "Bathing care family demo ",
-                    h(Icon, { name: "arrow", size: 14 })),
-                h("button", { onClick: () => this.auth('family.repetition@demo.local', 'Demo12345!') },
-                    "Repetition care family demo ",
-                    h(Icon, { name: "arrow", size: 14 }))),
-            h("div", { className: "modal-fineprint" }, "For Capstone demonstration only. Do not upload real patient data."))); }
+    renderLogin() {
+        const { authMode, authName, authEmail, authPassword, authError, authInfo, showPassword, confirmPassword, resetToken, busy } = this.state;
+        const recovery = authMode === 'forgot' || authMode === 'reset';
+        const titles = { login: 'Welcome back', register: 'A little more support starts here', forgot: 'Forgot your password?', reset: 'Choose a new password' };
+        const descriptions = { login: 'Sign in to your space for shared care.', register: 'Create an account and bring your care team together.', forgot: 'Enter your email and we will send you a reset link.', reset: 'Choose a strong password to keep your care space secure.' };
+        return h("div", { className: "modal-backdrop auth-backdrop", onClick: () => this.closeAuth() },
+            h("section", { className: "auth-modal", role: "dialog", "aria-modal": "true", "aria-labelledby": "auth-title", "aria-describedby": "auth-description", onClick: (e) => e.stopPropagation() },
+                h("button", { className: "modal-x", "aria-label": "Close sign-in", onClick: () => this.closeAuth() },
+                    h(Icon, { name: "close" })),
+                h("aside", { className: "auth-story", "aria-label": "Welcome to CareBridge" },
+                    h("div", { className: "auth-story-brand" },
+                        h("div", { className: "brand-logo" },
+                            h(Icon, { name: "heart", size: 24 })),
+                        h("strong", null, "CareBridge")),
+                    h("div", { className: "auth-story-art", "aria-hidden": "true" },
+                        h("div", { className: "auth-orbit orbit-one" }),
+                        h("div", { className: "auth-orbit orbit-two" }),
+                        h("div", { className: "auth-glass-heart" },
+                            h(Icon, { name: "heart", size: 70 })),
+                        h("span", { className: "auth-art-spark" },
+                            h(Icon, { name: "sparkles", size: 22 }))),
+                    h("div", { className: "eyebrow" }, "A LITTLE SUPPORT, EVERY DAY"),
+                    h("h2", null,
+                        "Care feels better,",
+                        h("br", null),
+                        "together."),
+                    h("p", null, "A calmer space to find guidance, share the little things, and care as a team."),
+                    h("div", { className: "auth-story-note" },
+                        h(Icon, { name: "users", size: 20 }),
+                        h("span", null,
+                            "Your care circle.",
+                            h("br", null),
+                            h("strong", null, "One place to feel supported.")))),
+                h("div", { className: "auth-content" },
+                    h("span", { className: "auth-welcome eyebrow" }, "YOUR CARE COMPANION"),
+                    h("h2", { id: "auth-title" }, titles[authMode]),
+                    h("p", { id: "auth-description" }, descriptions[authMode]),
+                    !recovery && h("div", { className: "auth-tabs", role: "group", "aria-label": "Account access" },
+                        h("button", { type: "button", disabled: busy, "aria-pressed": authMode === 'login', className: authMode === 'login' ? 'active' : '', onClick: () => this.setState({ authMode: 'login', authError: '', authInfo: '' }) }, "Sign in"),
+                        h("button", { type: "button", disabled: busy, "aria-pressed": authMode === 'register', className: authMode === 'register' ? 'active' : '', onClick: () => this.setState({ authMode: 'register', authError: '', authInfo: '' }) }, "Register")),
+                    authError && h("div", { className: "auth-error", role: "alert" },
+                        h(Icon, { name: "info", size: 17 }),
+                        h("span", null, authError)),
+                    authInfo && h("div", { className: "auth-info", role: "status" },
+                        h(Icon, { name: "check", size: 17 }),
+                        h("span", null, authInfo)),
+                    h("form", { onSubmit: (e) => { e.preventDefault(); recovery ? this.recoverPassword() : this.auth(); }, "aria-busy": busy },
+                        authMode === 'register' && h(Field, { label: "Full name" },
+                            h("input", { required: true, autoComplete: "name", maxLength: 100, minLength: 2, value: authName, onChange: (e) => this.setState({ authName: e.target.value }), placeholder: "Your name" })),
+                        authMode !== 'reset' && h(Field, { label: "Email address" },
+                            h("input", { id: "auth-email", required: true, type: "email", autoComplete: "email", maxLength: 200, value: authEmail, onChange: (e) => this.setState({ authEmail: e.target.value }), placeholder: "you@example.com" })),
+                        authMode !== 'forgot' && h(Field, { label: authMode === 'reset' ? 'New password' : 'Password' },
+                            h("div", { className: "password-input" },
+                                h("input", { id: "auth-password", required: true, type: showPassword ? 'text' : 'password', autoComplete: authMode === 'register' || authMode === 'reset' ? 'new-password' : 'current-password', value: authPassword, onChange: (e) => this.setState({ authPassword: e.target.value }), placeholder: authMode === 'login' ? 'Enter password' : 'At least 8 characters', minLength: authMode === 'login' ? 1 : 8, maxLength: authMode === 'reset' ? 128 : undefined }),
+                                h("button", { type: "button", className: "icon-btn", "aria-label": showPassword ? 'Hide password' : 'Show password', "aria-pressed": showPassword, onClick: () => this.setState({ showPassword: !showPassword }) },
+                                    h(Icon, { name: "eye", size: 18 })))),
+                        authMode === 'reset' && h(Field, { label: "Confirm new password" },
+                            h("input", { required: true, id: "auth-confirm-password", type: showPassword ? 'text' : 'password', autoComplete: "new-password", minLength: 8, maxLength: 128, value: confirmPassword, onChange: (e) => this.setState({ confirmPassword: e.target.value }), placeholder: "Enter your new password again" })),
+                        authMode === 'login' && h("button", { type: "button", className: "forgot-password-link", disabled: busy, onClick: () => this.setState({ authMode: 'forgot', authPassword: '', authError: '', authInfo: '' }) }, "Forgot password?"),
+                        h("button", { className: "btn btn-primary wide auth-submit", type: "submit", disabled: busy || (authMode === 'reset' && !resetToken) },
+                            busy ? 'Please wait...' : authMode === 'forgot' ? 'Send reset link' : authMode === 'reset' ? 'Reset password' : authMode === 'login' ? 'Sign in' : 'Create account',
+                            h(Icon, { name: "arrow", size: 17 }))),
+                    !recovery && h("div", { className: "google-login-section" },
+                        h("div", { className: "auth-divider" },
+                            h("span", null, "or continue with Google")),
+                        h("button", { type: "button", className: "social-btn google-btn", disabled: busy, onClick: () => this.socialSignIn('google') },
+                            h(GoogleIcon, null),
+                            "Continue with Google")),
+                    recovery && h("button", { type: "button", className: "auth-back-link", disabled: busy, onClick: () => this.setState({ authMode: authMode === 'reset' ? 'forgot' : 'login', authPassword: '', confirmPassword: '', authError: '', authInfo: '', resetToken: '' }) }, authMode === 'reset' ? 'Request a new link' : 'Back to sign in'),
+                    !recovery && h("details", { className: "demo-login" },
+                        h("summary", null, "Just exploring? Try a demo account"),
+                        h("div", { className: "demo-account-list" }, [['Caregiver demo', 'caregiver@demo.local'], ['Admin demo', 'admin@demo.local'], ['Sleep care family demo', 'family.sleep@demo.local'], ['Bathing care family demo', 'family.bathing@demo.local'], ['Repetition care family demo', 'family.repetition@demo.local']].map(([label, email]) => h("button", { key: email, disabled: busy, onClick: () => this.auth(email, 'Demo12345!') },
+                            label,
+                            h(Icon, { name: "arrow", size: 14 }))))),
+                    h("div", { className: "modal-fineprint" },
+                        h(Icon, { name: "shield", size: 13 }),
+                        h("span", null, "For Capstone demonstration only. Do not upload real patient data.")))));
+    }
     renderDetail() { const r = this.state.resourceDetail; if (!r)
         return null; return h("div", { className: "modal-backdrop", onClick: () => this.setState({ resourceDetail: null }) },
         h("div", { className: "detail-modal", onClick: (e) => e.stopPropagation() },
@@ -1547,36 +1674,30 @@ class App extends React.Component {
                     h("span", null, r.source || 'Source not supplied'))),
             h(Notice, { kind: "warning" }, "Demo information is not a real referral. Verify official contact details independently before contacting a service."),
             h("button", { className: "btn btn-primary wide", onClick: () => this.setState({ resourceDetail: null }) }, "Close details"))); }
-    render() {
-        var _a, _b;
-        return h("div", { className: "app-shell" },
-            this.renderSidebar(),
-            h("div", { className: "main-area" },
-                this.renderTopbar(),
-                this.state.view === 'overview' && this.renderOverview(),
-                this.state.view === 'resources' && this.renderResources(),
-                this.state.view === 'facility-map' && h(FacilityDirectory, { initialFilters: this.state.facilityFilters, language: this.state.language, onAsk: () => this.openAssistant('Find care facilities in Kuala Lumpur under RM 3000 per month') }),
-                " ",
-                this.state.view === 'patient-status' && this.renderPatientStatus(),
-                this.state.view === 'navigator' && this.renderNavigator(),
-                this.state.view === 'knowledge' && this.renderKnowledge(),
-                this.state.view === 'circles' && this.renderCircles(),
-                this.state.view === 'logs' && this.renderLogs(),
-                this.state.view === 'admin' && this.renderAdmin(),
-                this.state.view === 'schedule' && this.renderSchedule(),
-                this.state.view === 'memory' && this.renderMemory(),
-                h("div", { className: "language-note" }, "The website language changes menus and labels. You can ask the assistant to reply in your preferred language."),
-                h("footer", { className: "footer" },
-                    "\u00A9 2026 CareBridge Academic Prototype ",
-                    h("span", null, "Designed for dementia care support \u00B7 Not a medical device"))),
-            h(AssistantDrawer, { key: ((_b = (_a = this.state.user) === null || _a === void 0 ? void 0 : _a.id) !== null && _b !== void 0 ? _b : 'guest') + ':' + this.state.assistantRevision, open: this.state.assistantOpen, user: this.state.user, circles: this.state.circles, page: this.state.view, language: this.state.language, prompt: this.state.assistantPrompt, schedule: this.state.scheduleContext || this.state.scheduleRange, onClose: () => this.setState({ assistantOpen: false }), onMemory: (circleId) => this.openMemory(circleId), onMap: (filters) => this.openFacilityMap(filters), onStatus: (circleId) => this.openPatientStatus(circleId), onSchedule: (circleId, plan, handover) => this.openSchedule(circleId, plan, handover), onSaved: () => this.refreshPrivate() }),
-            this.state.loginOpen && this.renderLogin(),
-            this.renderDetail(),
-            this.state.toast && h("div", { className: 'toast ' + this.state.toast.type, role: "alert" },
-                this.state.toast.type === 'error' ? h(Icon, { name: "info", size: 18 }) : h(Icon, { name: "check", size: 18 }),
-                h("span", null, this.state.toast.message),
-                h("button", { onClick: () => this.setState({ toast: null }) },
-                    h(Icon, { name: "close", size: 15 }))));
-    }
+    render() { return h("div", { className: 'app-shell ' + (this.state.sidebarCollapsed ? 'sidebar-collapsed ' : '') + (this.state.sidebarOpen ? 'sidebar-open' : '') },
+        this.state.sidebarOpen && h("button", { className: "sidebar-scrim", "aria-label": "Close navigation", onClick: () => { var _a; this.setState({ sidebarOpen: false }); (_a = document.getElementById('sidebar-toggle')) === null || _a === void 0 ? void 0 : _a.focus(); } }),
+        this.renderSidebar(),
+        h("div", { className: "main-area", "aria-hidden": this.state.loginOpen || this.state.sidebarOpen ? true : undefined },
+            this.renderTopbar(),
+            this.state.view === 'agent' && h(AgentPanel, { user: this.state.user, circles: this.state.circles, onLogin: () => this.setState({ loginOpen: true }), onRefresh: () => this.refreshPrivate() }),
+            " ",
+            this.state.view === 'overview' && this.renderOverview(),
+            this.state.view === 'resources' && this.renderResources(),
+            this.state.view === 'navigator' && this.renderNavigator(),
+            this.state.view === 'knowledge' && this.renderKnowledge(),
+            this.state.view === 'circles' && this.renderCircles(),
+            this.state.view === 'logs' && this.renderLogs(),
+            this.state.view === 'admin' && this.renderAdmin(),
+            h("div", { className: "language-note" }, "Language changes the interface. Resource descriptions, knowledge documents, user entries and assistant answers remain in their original language."),
+            h("footer", { className: "footer" },
+                "\u00A9 2026 CareBridge Academic Prototype ",
+                h("span", null, "Designed for dementia care support \u00B7 Not a medical device"))),
+        this.state.loginOpen && this.renderLogin(),
+        this.renderDetail(),
+        this.state.toast && h("div", { className: 'toast ' + this.state.toast.type, role: "alert" },
+            this.state.toast.type === 'error' ? h(Icon, { name: "info", size: 18 }) : h(Icon, { name: "check", size: 18 }),
+            h("span", null, this.state.toast.message),
+            h("button", { onClick: () => this.setState({ toast: null }) },
+                h(Icon, { name: "close", size: 15 })))); }
 }
 ReactDOM.render(h(App, null), document.getElementById('root'));

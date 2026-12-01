@@ -1,9 +1,10 @@
 # 模拟护理支持数据（用于 RAG 开发）
 
-本目录为后续解析、分块、向量化和数据库导入准备 UTF-8 JSON Lines 数据，每行是一个独立 JSON 对象。本数据**不会自动导入当前网站或数据库**。
+本目录使用 UTF-8 JSON Lines 保存模拟数据，每行是一个独立 JSON 对象。护理教程和患者文件用作 RAG 开发与演示，不会全部自动导入数据库。机构目录直接读取本目录的机构文件。
 
 - `tutorials.jsonl`：500 条护理情境记录。`symptom_tags`、`suitable_when` 描述可用于检索的症状或护理困难；`care_steps` 是可尝试的做法；`seek_help` 提供何时寻求帮助；`source_id` 和 `source_url` 可回溯直接使用的护理指南；`related_research_ids` 指向相关背景研究，并不表示论文逐一验证该方法。
 - `patients.jsonl`：50 个虚构患者资料，增加了模拟的 `observed_symptoms` 和 `symptom_categories`，可用于测试症状匹配。这些不是诊断或真实病历。
+- `facilities.jsonl`：50 条虚构机构记录，覆盖马来西亚 10 个城市和五类照护服务。包含模拟地图坐标、月度费用估算（MYR）、评分及三条演示评论、照护语言、名额、接送和轮椅通行信息。机构地图和聊天查询共用这一文件，可直接读取，无需导入数据库。坐标、报价和评论均为演示值。
 - `sources.jsonl`：12 个护理指南来源和 8 篇研究论文来源。原文保留为 `url` 指向的在线全文页面，不包含在本地文件中。
 - `generate_care_dataset.py`：重新生成上面三个当前数据文件；运行前请备份手工修改。脚本读取以 `_legacy` 结尾的资料。
 - `*_legacy.jsonl` 和 `generate.py`：上一版学习练习数据和生成脚本，保留供对照。旧脚本只写入旧版文件。

@@ -43,6 +43,8 @@ flowchart LR
 - 界面支持 English、Bahasa Melayu 和中文；教程和记录原文不自动全部翻译。
 - 日志、指标和链路追踪演示；说明见 [OBSERVABILITY.md](OBSERVABILITY.md)。
 
+统一助手、照护排班与机构推荐服务可通过 FastAPI 的 `/docs` 查看和调用。网站使用主线界面，保留原有的知识助手和护理入口。这些服务的功能清单见 [FEATURES.md](FEATURES.md)。
+
 ## 快速开始
 
 需要 Python 3.11+。前端已编译并附带 React 运行时，运行网站无需安装 Node.js。

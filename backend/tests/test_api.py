@@ -642,26 +642,40 @@ def test_user_can_request_previous_tool_results_again(client,monkeypatch):
     assert r.status_code==200 and r.json()['mode']=='tool_replay' and r.json()['carried_tool_result']
 
 
-def test_frontend_recovers_old_tool_result_without_replaying_stale_or_writable_actions():
-    import shutil,subprocess
-    from pathlib import Path
-    node=shutil.which('node')
-    if not node: pytest.skip('Node.js is not installed')
-    js=r'''
-      const vm=require('node:vm'),fs=require('node:fs');
-      const source=fs.readFileSync('frontend/app.js','utf8').split('const TOOL_FIELDS =')[0];
-      const context={};vm.createContext(context);vm.runInContext(source,context);
-      const tool={tool:'records',items:[{notes:'example'}]};
-      const old=[{who:'assistant',tool_result:tool},{who:'user',text:'说中文'}, {who:'assistant',translated_previous:true,text:'已调用工具'}];
-      if(context.associatedReadableTool(old,2)!==tool)throw Error('lost prior result');
-      const stale=[...old,{who:'assistant',text:'A different answer'}];
-      if(context.associatedReadableTool(stale,3)!==undefined)throw Error('carried stale result');
-      const writable=[{who:'assistant',tool_result:{tool:'task',draft:{id:'x'}}},{who:'assistant',translated_previous:true}];
-      if(context.associatedReadableTool(writable,1)!==undefined)throw Error('replayed writable action');
-    '''
-    root=Path(__file__).resolve().parents[2]
-    done=subprocess.run([node,'-e',js],cwd=root,capture_output=True,text=True,timeout=20)
-    assert done.returncode==0,done.stderr
+def test_unified_assistant_keeps_log_drafts_out_of_later_turns(client, monkeypatch):
+    import backend.app as module
+
+    owner = sign_in(client, 'family.sleep@demo.local')
+    circle = client.get('/api/circles', headers=owner).json()[0]
+    before = len(circle['logs'])
+
+    async def model(messages):
+        return '{"medications":"Fictional DemoMed label", "incidents":"Woke twice"}'
+
+    monkeypatch.setattr(module, 'request_llm', model)
+    drafted = client.post('/api/assistant/chat', headers=owner, json={
+        'question': 'Please record that the fictional DemoMed label was listed and the patient woke twice.',
+        'circle_id': circle['id'], 'use_ai': True,
+    })
+    assert drafted.status_code == 200, drafted.text
+    result = drafted.json()
+    assert result['intent'] == 'log_draft'
+    draft = result['log_draft']
+    assert draft['organized_by_ai'] and draft['values']['incidents'] == 'Woke twice'
+
+    for question in ('说中文', 'What does CareBridge do?'):
+        following = client.post('/api/assistant/chat', headers=owner, json={
+            'question': question, 'thread_id': result['thread_id'], 'circle_id': circle['id'],
+        })
+        assert following.status_code == 200, following.text
+        assert following.json()['intent'] != 'log_draft'
+        assert not following.json().get('log_draft')
+        assert draft['id'] not in following.text and 'DemoMed' not in following.text
+        if question == '说中文':
+            assert following.json()['response_language'] == 'zh'
+
+    after = client.get('/api/circles', headers=owner).json()[0]['logs']
+    assert len(after) == before
 
 
 def test_translate_selected_record_only_with_explicit_request_and_membership(client,monkeypatch):
@@ -912,12 +926,14 @@ def test_model_can_search_public_knowledge_database_without_vectors(client,monke
     monkeypatch.setattr(embedding,'search',lambda *a:pytest.fail('database tool must not perform vector retrieval'))
     async def route(question,history,memory,language):return {'tool':'search_knowledge','needs_retrieval':False,'search_query':'family communication training','response_language':'zh'}
     received=[]
-    async def generate(question,docs,response_language=None):received.extend(docs);return '知识库搜索结果。'
+    async def generate(question,docs,response_language=None):
+        received.extend((doc.id, doc.title) for doc in docs)
+        return '知识库搜索结果。'
     monkeypatch.setattr(module,'decide_retrieval',route);monkeypatch.setattr(module,'generate_llm',generate)
     result=client.post('/api/knowledge/ask',json={'question':'搜索知识库中的家庭沟通培训','use_llm':True})
     assert result.status_code==200 and result.json()['mode']=='knowledge_search_llm'
-    assert received and any('Family communication training' in x.title for x in received)
-    assert {d.id for d in received}=={d['id'] for d in result.json()['documents']}
+    assert received and any('Family communication training' in title for _, title in received)
+    assert {doc_id for doc_id, _ in received} == {doc['id'] for doc in result.json()['documents']}
     with module.SessionLocal() as db:
         assert module.search_knowledge_database(db,"%_' OR 1=1 --",3)==[]
 

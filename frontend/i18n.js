@@ -21,6 +21,85 @@ translations.push(
 ['New task (e.g. prepare appointment notes)','Tugas baharu (cth. sediakan nota janji temu)','新任务（例如准备就诊笔记）'],['e.g. My Family Care Team','cth. Pasukan Penjagaan Keluarga','例如：我的家庭护理团队'],['Non-sensitive daily observations','Pemerhatian harian yang tidak sensitif','非敏感的日常观察'],['Optional demo readings; avoid real patient data','Bacaan demo pilihan; elakkan data pesakit sebenar','可选演示数值；请勿填写真实患者数据'],['Non-diagnostic observations or triggers','Pemerhatian atau pencetus bukan diagnostik','非诊断性的观察或诱因'],['Walk, games, conversation, rest...','Berjalan, permainan, perbualan, rehat...','散步、游戏、交谈、休息…'],['Anything the care team should know (avoid sensitive clinical details in demo)','Apa-apa yang perlu diketahui pasukan penjagaan (elakkan data klinikal sensitif)','护理团队需要了解的事项（请勿填写敏感临床信息）'],['Official facility name','Nama rasmi kemudahan','机构正式名称'],['Brief description and services','Penerangan ringkas dan perkhidmatan','简要描述及服务'],['Caregiving guide title','Tajuk panduan penjagaan','护理指南标题'],['Paste reviewed source material; include bibliographic details in your final system.','Tampal bahan sumber yang disemak; sertakan maklumat rujukan dalam sistem akhir.','粘贴经过审核的资料；最终系统中应包含来源详情。'],['Hello! I can help you find relevant information from the caregiving knowledge base. Ask about daily routines, home safety, communication or caregiver support.','Halo! Saya boleh membantu mencari maklumat dalam pangkalan pengetahuan penjagaan. Tanyakan tentang rutin, keselamatan rumah, komunikasi atau sokongan penjaga.','您好！我可以从护理知识库中查找相关信息。您可以询问日常安排、居家安全、沟通或护理者支持。'],['How can I improve home safety?','Bagaimana saya boleh meningkatkan keselamatan di rumah?','如何改善居家安全？'],['Tips for repeated questions','Petua untuk soalan berulang','如何应对重复提问'],['How can caregivers avoid burnout?','Bagaimana penjaga boleh mengelakkan keletihan melampau?','护理者如何避免过度疲惫？'],['Search services, locations, care types...','Cari perkhidmatan, lokasi, jenis penjagaan...','搜索服务、地点或护理类型…']
 );
 for (const [en, ms, zh] of translations) dictionary[en] = {ms, zh};
+
+const editorialTranslations = [
+    ['CareBridge home', 'Laman utama CareBridge', 'CareBridge 首页'],
+    ['Home', 'Laman utama', '首页'],
+    ['Find support', 'Cari sokongan', '查找照护支持'],
+    ['Care navigator', 'Panduan navigasi penjagaan', '照护导航'],
+    ['Care guides', 'Panduan penjagaan', '照护指南'],
+    ['My care', 'Penjagaan saya', '我的照护'],
+    ['For families and caregivers', 'Untuk keluarga dan penjaga', '面向家人和照护者'],
+    ['Find local', 'Cari perkhidmatan', '查找本地'],
+    ['dementia care', 'penjagaan demensia setempat', '失智症照护'],
+    ['Find day care, home care and community support for someone you care for.', 'Cari penjagaan harian, penjagaan di rumah dan sokongan komuniti untuk insan tersayang.', '为家人查找日间照护、居家照护和社区支持。'],
+    ['Browse the directory', 'Lihat direktori', '浏览资源目录'],
+    ['An older woman and a boy talking together', 'Seorang wanita warga emas berbual dengan seorang budak lelaki', '一位长者和一名男孩交谈'],
+    ['Photo by', 'Foto oleh', '摄影'],
+    ['Help with daily care', 'Bantuan penjagaan harian', '日常照护支持'],
+    ['Explore resources by the stage identified by a clinician.', 'Terokai sumber mengikut tahap yang dikenal pasti oleh pakar klinikal.', '按临床人员确认的照护阶段查找资源。'],
+    ['Browse topics about communication and daily care.', 'Lihat topik komunikasi dan penjagaan harian.', '浏览沟通方法和日常照护主题。'],
+    ['Care circles', 'Kumpulan penjagaan', '照护圈'],
+    ['Share responsibilities and daily observations with family.', 'Kongsi tanggungjawab dan pemerhatian harian dengan keluarga.', '与家人分工并分享日常观察。'],
+    ['Find a care service', 'Cari perkhidmatan penjagaan', '查找照护服务'],
+    ['Sample listings', 'Senarai contoh', '示例资源'],
+    ['Location', 'Lokasi', '地点'],
+    ['Support type', 'Jenis sokongan', '支持类型'],
+    ['Care stage', 'Tahap penjagaan', '照护阶段'],
+    ['Search services', 'Cari perkhidmatan', '搜索服务'],
+    ['Keyword', 'Kata kunci', '关键词'],
+    ['result', 'hasil', '条结果'],
+    ['results', 'hasil', '条结果'],
+    ['Loading resources', 'Memuatkan sumber', '正在加载资源'],
+    ['Resources unavailable', 'Sumber tidak tersedia', '资源暂不可用'],
+    ['The directory could not load.', 'Direktori tidak dapat dimuatkan.', '目录加载失败。'],
+    ['Try again', 'Cuba lagi', '重试'],
+    ['Academic prototype', 'Prototaip akademik', '学术原型'],
+    ['Help', 'Bantuan', '帮助'],
+];
+for (const [en, ms, zh] of editorialTranslations) dictionary[en] = {ms, zh};
+
+const workspaceTranslations = [
+  ['Care schedule','Jadual penjagaan','照护日程'],
+  ['Plan and track tasks for your care circle.','Rancang dan jejaki tugas kumpulan penjagaan anda.','为照护圈安排并跟进任务。'],
+  ['Sign in to view your care schedule','Log masuk untuk melihat jadual penjagaan','登录后查看照护日程'],
+  ['Create one from Care Circles to schedule tasks.','Cipta kumpulan penjagaan untuk menjadualkan tugas.','先在照护圈建立小组，再安排任务。'],
+  ['Task calendar','Kalendar tugas','任务日历'],
+  ['Previous month','Bulan sebelumnya','上个月'],
+  ['Next month','Bulan seterusnya','下个月'],
+  ['Today','Hari ini','今天'],
+  ['Care tasks','Tugas penjagaan','照护任务'],
+  ['All dates','Semua tarikh','所有日期'],
+  ['No date','Tiada tarikh','未设日期'],
+  ['No tasks for this view.','Tiada tugas dalam paparan ini.','当前没有任务。'],
+  ['Task name','Nama tugas','任务名称'],
+  ['Due date','Tarikh akhir','截止日期'],
+  ['Add task','Tambah tugas','添加任务'],
+  ['Chatbot','Chatbot','聊天助手'],
+  ['Care chatbot','Chatbot penjagaan','照护聊天助手'],
+  ['Open chatbot','Buka chatbot','打开聊天助手'],
+  ['Close chatbot','Tutup chatbot','关闭聊天助手'],
+  ['Chat settings','Tetapan sembang','聊天设置'],
+  ['Ask questions about everyday dementia care.','Tanya tentang penjagaan demensia harian.','询问失智症日常照护相关问题。'],
+  ['Browse the caregiving document library.','Layari pustaka dokumen penjagaan.','浏览照护资料库。'],
+  ['About this assistant','Perihal pembantu ini','关于这个助手'],
+  ['Answers may include excerpts from the CareBridge library.','Jawapan mungkin mengandungi petikan daripada pustaka CareBridge.','回答可能包含 CareBridge 资料库摘录。'],
+  ['With a signed-in account, relevant authorized care records can inform answers.','Selepas log masuk, rekod penjagaan yang dibenarkan boleh membantu pembantu menjawab.','登录后，助手可以参考有权访问的相关照护记录。'],
+  ['If an AI provider is configured, questions, recent messages, summaries and relevant excerpts may be sent to it.','Jika penyedia AI dikonfigurasikan, soalan, mesej terkini, ringkasan dan petikan berkaitan mungkin dihantar kepadanya.','若已配置 AI 服务，问题、近期对话、摘要及相关摘录可能会发送给该服务。'],
+  ['Use configured AI provider','Gunakan penyedia AI yang dikonfigurasikan','使用已配置的 AI 服务'],
+  ['Conversation','Perbualan','对话'],
+  ['Caregiving question','Soalan penjagaan','照护问题'],
+  ['Klang Valley area map','Peta kawasan Lembah Klang','巴生谷地区地图'],
+  ['Street map','Peta jalan','街道地图'],
+  ['Area overview','Gambaran keseluruhan kawasan','地区概览'],
+  ['Markers indicate city centres.','Penanda menunjukkan pusat bandar.','标记代表各城市中心。'],
+  ['OpenStreetMap street map of Klang Valley','Peta jalan OpenStreetMap Lembah Klang','巴生谷 OpenStreetMap 街道地图'],
+  ['Sign in to CareBridge','Log masuk ke CareBridge','登录 CareBridge'],
+  ['Open example workspace','Buka ruang kerja contoh','打开示例工作区'],
+  ['Use the example workspace to try care tasks and logs in this preview.','Gunakan ruang kerja contoh untuk mencuba tugas dan log penjagaan dalam pratonton ini.','使用示例工作区体验照护任务和日志。'],
+  ['This action is available in the project version.','Tindakan ini tersedia dalam versi projek.','请在项目版中使用此功能。'],
+];
+for (const [en, ms, zh] of workspaceTranslations) dictionary[en] = {ms, zh};
 document.documentElement.lang = localStorage.getItem('carebridge_language') === 'zh' ? 'zh-Hans' : (localStorage.getItem('carebridge_language') || 'en');
 translations.push(
 ['sample resources','sumber contoh','条示例资源'],['matching sample listings','senarai contoh yang sepadan','条匹配的示例资源'],['Malaysia · Demo','Malaysia · Demo','马来西亚 · 演示'],['Create a Care Circle to start coordinating tasks with family members.','Cipta kumpulan penjagaan untuk menyelaras tugas bersama keluarga.','创建护理圈，开始与家人协调护理任务。'],['Rest, regular breaks, and sharing responsibilities can make caregiving more sustainable.','Rehat dan perkongsian tanggungjawab membantu penjagaan yang berterusan.','休息、定期放松和分担责任有助于持续护理。'],['Create your first shared care task above.','Cipta tugas penjagaan bersama yang pertama di atas.','在上方创建第一个共享护理任务。'],['Start by creating a private space for your care team.','Mulakan dengan mencipta ruang peribadi untuk pasukan penjagaan anda.','首先为您的护理团队创建私人空间。'],['Only independently checked, non-demo entries should be marked verified.','Hanya entri bukan demo yang diperiksa secara bebas boleh ditandakan sebagai disahkan.','只有经过独立核实的非演示条目才能标记为已验证。'],['Documents remain unreviewed until a separate clinical/source review process is completed.','Dokumen kekal belum disemak sehingga semakan klinikal dan sumber selesai.','文档须完成独立的临床和来源审核后才能视为已审核。'],['Care recipient not specified','Penerima penjagaan tidak dinyatakan','未指定护理对象'],['No mood','Tiada suasana hati','未填写情绪'],['Content (mood)','Puas','愉快'],['Flexible','Fleksibel','时间灵活'],['Searching the knowledge base','Mencari dalam pangkalan pengetahuan','正在搜索知识库'],['Offline retrieval excerpts (LLM not configured)','Petikan carian luar talian (LLM tidak dikonfigurasi)','离线检索摘要（未配置大语言模型）'],['LLM generated with retrieved context','Dijana LLM menggunakan konteks yang dicari','由语言模型根据检索内容生成'],['Incorrect email or password','E-mel atau kata laluan salah','邮箱或密码不正确'],['This email is already registered','E-mel ini sudah didaftarkan','该邮箱已注册'],['Please sign in first','Sila log masuk dahulu','请先登录'],['Enter your email and password.','Masukkan e-mel dan kata laluan anda.','请输入邮箱和密码。'],['Signed out.','Telah log keluar.','已退出登录。'],['Care Circle created.','Kumpulan penjagaan telah dicipta.','护理圈已创建。'],['Registered member added.','Ahli berdaftar telah ditambah.','已添加注册成员。'],['Task added.','Tugas telah ditambah.','任务已添加。'],['Care log saved.','Log penjagaan telah disimpan.','护理日志已保存。'],['Resource added — pending verification.','Sumber ditambah — menunggu pengesahan.','资源已添加，等待验证。'],['Verification status updated.','Status pengesahan dikemas kini.','验证状态已更新。']
@@ -72,7 +151,6 @@ translations.push(
 );
 for (const [en, ms, zh] of translations) dictionary[en] = {ms, zh};
 
-// Account access and responsive navigation.
 translations.push(
   ['Navigation','Navigasi','导航'],
   ['Sidebar links','Pautan bar sisi','侧边栏链接'],
@@ -110,7 +188,6 @@ translations.push(
 );
 for (const [en, ms, zh] of translations) dictionary[en] = {ms, zh};
 
-// Email-first login, recovery, and panel controls.
 translations.push(
  ['Forgot password?','Lupa kata laluan?','忘记密码？'],
  ['Forgot your password?','Lupa kata laluan anda?','忘记您的密码？'],

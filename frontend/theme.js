@@ -1,4 +1,3 @@
-/* Presentation preference only; runs before styles to avoid a theme flash. */
 (function () {
   const key = 'carebridge_theme';
   const systemTheme = window.matchMedia('(prefers-color-scheme: dark)');
@@ -15,7 +14,7 @@
       button.setAttribute('aria-pressed', String(dark));
     });
     const browserColor = document.querySelector('meta[name="theme-color"]');
-    if (browserColor) browserColor.content = dark ? '#101c20' : '#edf5f3';
+    if (browserColor) browserColor.content = dark ? '#26231e' : '#f7f3e9';
   }
 
   window.carebridgeTheme = {

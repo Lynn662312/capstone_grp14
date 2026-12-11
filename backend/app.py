@@ -30,7 +30,7 @@ from fastapi.responses import Response
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, create_engine, delete, func, select, or_, update
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, create_engine, delete, false, func, select, or_, update
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, sessionmaker, Session
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
@@ -124,6 +124,7 @@ class Resource(Base):
     verified: Mapped[bool] = mapped_column(Boolean, default=False)
     demo: Mapped[bool] = mapped_column(Boolean, default=False)
     source: Mapped[str] = mapped_column(String(255), default='')
+    deleted: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
 
 class Knowledge(Base):
     __tablename__ = 'knowledge'
@@ -135,6 +136,8 @@ class Knowledge(Base):
     source: Mapped[str] = mapped_column(String(255), default='')
     reviewed: Mapped[bool] = mapped_column(Boolean, default=False)
     demo: Mapped[bool] = mapped_column(Boolean, default=False)
+    deleted: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    seed_title: Mapped[Optional[str]] = mapped_column(String(170))
 
 class Circle(Base):
     __tablename__ = 'circles'
@@ -285,18 +288,28 @@ class ResourceIn(BaseModel):
     name: str = Field(min_length=2, max_length=150)
     type: str = Field(min_length=2, max_length=50)
     city: str = Field(min_length=2, max_length=70)
-    address: str = ''
+    address: str = Field(default='', max_length=250)
     description: str = ''
-    phone: str = ''
-    stage: str = 'All stages'
-    source: str = ''
+    phone: str = Field(default='', max_length=60)
+    stage: str = Field(default='All stages', max_length=35)
+    source: str = Field(default='', max_length=255)
+
+    @field_validator('name', 'type', 'city', 'address', 'description', 'phone', 'stage', 'source', mode='before')
+    @classmethod
+    def trim_text(cls, value):
+        return value.strip() if isinstance(value, str) else value
 
 class KnowledgeIn(BaseModel):
     title: str = Field(min_length=3, max_length=170)
-    topic: str = 'General'
-    stage: str = 'All stages'
+    topic: str = Field(default='General', min_length=1, max_length=65)
+    stage: str = Field(default='All stages', min_length=1, max_length=35)
     body: str = Field(min_length=20)
-    source: str = ''
+    source: str = Field(default='', max_length=255)
+
+    @field_validator('title', 'topic', 'stage', 'body', 'source', mode='before')
+    @classmethod
+    def trim_text(cls, value):
+        return value.strip() if isinstance(value, str) else value
 
 class ChatTurn(BaseModel):
     role: Literal['user', 'assistant']
@@ -689,7 +702,7 @@ def reset_password(data: ResetPasswordInput, db: Session = Depends(db_session)):
 
 @app.get('/api/resources')
 def resources(search: str = '', city: str = '', type: str = '', stage: str = '', db: Session = Depends(db_session)):
-    stmt = select(Resource)
+    stmt = select(Resource).where(Resource.deleted.is_(False))
     if search.strip():
         term = f'%{search.strip()}%'
         stmt = stmt.where(or_(Resource.name.ilike(term), Resource.description.ilike(term), Resource.type.ilike(term), Resource.city.ilike(term)))
@@ -701,13 +714,13 @@ def resources(search: str = '', city: str = '', type: str = '', stage: str = '',
 
 @app.get('/api/resources/options')
 def resource_options(db: Session = Depends(db_session)):
-    return {'cities': db.scalars(select(Resource.city).distinct().order_by(Resource.city)).all(),
-            'types': db.scalars(select(Resource.type).distinct().order_by(Resource.type)).all()}
+    return {'cities': db.scalars(select(Resource.city).where(Resource.deleted.is_(False)).distinct().order_by(Resource.city)).all(),
+            'types': db.scalars(select(Resource.type).where(Resource.deleted.is_(False)).distinct().order_by(Resource.type)).all()}
 
 
 @app.get('/api/knowledge')
 def knowledge(db: Session = Depends(db_session)):
-    return [doc_out(r) for r in db.scalars(select(Knowledge).order_by(Knowledge.topic, Knowledge.title)).all()]
+    return [doc_out(r) for r in db.scalars(select(Knowledge).where(Knowledge.deleted.is_(False)).order_by(Knowledge.topic, Knowledge.title)).all()]
 
 
 def tokenize(text: str):
@@ -1022,7 +1035,7 @@ def search_knowledge_database(db: Session, query: str, limit: int = 3) -> list[K
     if not tokens:
         return []
     conditions=[column.icontains(term,autoescape=True) for term in tokens for column in (Knowledge.title, Knowledge.topic, Knowledge.body)]
-    candidates=db.scalars(select(Knowledge).where(or_(*conditions)).order_by(Knowledge.id).limit(100)).all()
+    candidates=db.scalars(select(Knowledge).where(Knowledge.deleted.is_(False), or_(*conditions)).order_by(Knowledge.id).limit(100)).all()
     def rank(doc):
         title=doc.title.casefold();body=(doc.topic+' '+doc.body).casefold()
         return sum(5 if term in title else (1 if term in body else 0) for term in tokens)
@@ -1165,8 +1178,8 @@ async def ask(data: AskInput, db: Session = Depends(db_session), credentials: HT
 
 
 async def answer_knowledge(data: AskInput, db: Session, credentials: HTTPAuthorizationCredentials | None):
-    docs = db.scalars(select(Knowledge)).all()
-    selected_guide = db.get(Knowledge,data.knowledge_id) if data.knowledge_id else None
+    docs = db.scalars(select(Knowledge).where(Knowledge.deleted.is_(False))).all()
+    selected_guide = next((doc for doc in docs if doc.id == data.knowledge_id), None) if data.knowledge_id else None
     if data.knowledge_id and not selected_guide:
         raise HTTPException(404,'Selected knowledge document not found')
     selected_guide_number = None
@@ -1577,9 +1590,13 @@ def agent_member(db: Session, circle_id: int, user: User):
     return circle
 
 
+def find_resource(db: Session, resource_id: int):
+    return db.scalar(select(Resource).where(Resource.id == resource_id, Resource.deleted.is_(False)))
+
+
 def validate_agent_item(db: Session, kind: str, item_id: str):
     if kind == 'resource':
-        if not item_id.isdigit() or not db.get(Resource, int(item_id)):
+        if not item_id.isdigit() or not find_resource(db, int(item_id)):
             raise HTTPException(404, 'Resource not found')
     else:
         path = ROOT / 'data/mock/tutorials.jsonl'
@@ -1645,7 +1662,7 @@ async def execute_agent_tool(data: AgentRequest, db: Session, user: User):
                 'source':item['source_url'],'seek_help':item['seek_help'],'reason':'Matched the question and, when selected, recent care records.',
                 'reviewed':False,'score':round(score,3)} for score,item in hits]
         elif action == 'facilities':
-            cities = db.scalars(select(Resource.city).distinct().order_by(Resource.city)).all()
+            cities = db.scalars(select(Resource.city).where(Resource.deleted.is_(False)).distinct().order_by(Resource.city)).all()
             city = data.city.strip() or next((x for x in cities if x.casefold() in question.casefold()), '')
             city_aliases={'吉隆坡':'Kuala Lumpur','八打灵再也':'Petaling Jaya','八打靈再也':'Petaling Jaya','莎阿南':'Shah Alam'}
             if city in city_aliases: city=city_aliases[city]
@@ -1656,7 +1673,7 @@ async def execute_agent_tool(data: AgentRequest, db: Session, user: User):
                 mapping = {'sleep':'Clinic','agitation':'Clinic','wandering':'Community Support','support':'Respite Care','bathing':'Home Care'}
                 service = next((mapping[need] for need in symptoms if need in mapping), '')
                 inferred = bool(service)
-            stmt = select(Resource)
+            stmt = select(Resource).where(Resource.deleted.is_(False))
             if city: stmt=stmt.where(func.lower(Resource.city)==city.casefold())
             if service: stmt=stmt.where(Resource.type==service)
             if circle and circle.stage in ('Mild','Moderate','Severe'):
@@ -1682,7 +1699,7 @@ async def execute_agent_tool(data: AgentRequest, db: Session, user: User):
             if not data.resource_id:
                 result['notice']='Select an institution to prepare appointment questions.'
             else:
-                resource=db.get(Resource,data.resource_id)
+                resource=find_resource(db,data.resource_id)
                 if not resource: raise HTTPException(404,'Resource not found')
                 result['items']=[{'id':resource.id,'name':resource.name,'phone':resource.phone,'address':resource.address,
                     'demo':resource.demo,'verified':resource.verified,'source':resource.source,
@@ -1716,7 +1733,7 @@ def get_agent_favorites(db: Session = Depends(db_session), user: User = Depends(
     results=[]
     for saved in db.scalars(select(AgentFavorite).where(AgentFavorite.user_id==user.id).order_by(AgentFavorite.id.desc())).all():
         if saved.kind == 'resource':
-            item=db.get(Resource,int(saved.item_id)) if saved.item_id.isdigit() else None
+            item=find_resource(db,int(saved.item_id)) if saved.item_id.isdigit() else None
             if item: results.append({'kind':'resource','item_id':saved.item_id,'title':item.name,'source':item.source,'demo':item.demo,'verified':item.verified})
         elif saved.item_id in tutorials:
             item=tutorials[saved.item_id]
@@ -1756,8 +1773,8 @@ def navigation(stage: str = 'Mild', need: str = 'General support', db: Session =
         'General support': ['Community Support', 'Clinic', 'Day Care']
     }
     types = categories.get(need, categories['General support'])
-    resources = db.scalars(select(Resource).where(Resource.type.in_(types), or_(Resource.stage == stage, Resource.stage == 'All stages'))).all()
-    docs = db.scalars(select(Knowledge).where(or_(Knowledge.stage == stage, Knowledge.stage == 'All stages'))).all()
+    resources = db.scalars(select(Resource).where(Resource.deleted.is_(False), Resource.type.in_(types), or_(Resource.stage == stage, Resource.stage == 'All stages'))).all()
+    docs = db.scalars(select(Knowledge).where(Knowledge.deleted.is_(False), or_(Knowledge.stage == stage, Knowledge.stage == 'All stages'))).all()
     selected = [d for d in docs if need.lower().split(' ')[0] in (d.topic + ' ' + d.title).lower()]
     return {'stage': stage, 'need': need, 'resources': [res_out(r) for r in resources][:5],
             'guides': [doc_out(d) for d in (selected or docs)][:4],
@@ -1888,9 +1905,18 @@ def confirm_care_log_draft(draft_id: str, data: LogDraftConfirmIn, db: Session =
 
 @app.get('/api/admin/overview')
 def admin_overview(db: Session = Depends(db_session), user: User = Depends(admin_user)):
-    return {'users': db.scalar(select(func.count(User.id))), 'resources': db.scalar(select(func.count(Resource.id))),
-            'verified_resources': db.scalar(select(func.count(Resource.id)).where(Resource.verified == True)),
-            'knowledge_documents': db.scalar(select(func.count(Knowledge.id))), 'care_circles': db.scalar(select(func.count(Circle.id)))}
+    return {'users': db.scalar(select(func.count(User.id))),
+            'resources': db.scalar(select(func.count(Resource.id)).where(Resource.deleted.is_(False))),
+            'verified_resources': db.scalar(select(func.count(Resource.id)).where(Resource.deleted.is_(False), Resource.verified.is_(True))),
+            'knowledge_documents': db.scalar(select(func.count(Knowledge.id)).where(Knowledge.deleted.is_(False))),
+            'care_circles': db.scalar(select(func.count(Circle.id)))}
+
+
+def lock_catalog_entry(db: Session, model, entry_id: int, missing: str):
+    entry = locked_row(db, model, model.id == entry_id, model.deleted.is_(False))
+    if not entry:
+        raise HTTPException(404, missing)
+    return entry
 
 
 @app.post('/api/admin/resources')
@@ -1902,12 +1928,31 @@ def admin_create_resource(data: ResourceIn, db: Session = Depends(db_session), u
 
 @app.patch('/api/admin/resources/{resource_id}/verified')
 def admin_verify_resource(resource_id: int, data: VerifiedIn, db: Session = Depends(db_session), user: User = Depends(admin_user)):
-    r = db.get(Resource, resource_id)
-    if not r: raise HTTPException(404, 'Resource not found')
-    if r.demo and data.verified: raise HTTPException(422, 'Demo facilities cannot be clinically verified; replace with independently checked real data.')
-    r.verified = data.verified
-    db.commit()
-    return res_out(r)
+    with write_transaction(db):
+        resource = lock_catalog_entry(db, Resource, resource_id, 'Resource not found')
+        if resource.demo and data.verified:
+            raise HTTPException(422, 'Demo facilities cannot be clinically verified; replace with independently checked real data.')
+        resource.verified = data.verified
+        return res_out(resource)
+
+
+@app.put('/api/admin/resources/{resource_id}')
+def admin_update_resource(resource_id: int, data: ResourceIn, db: Session = Depends(db_session), user: User = Depends(admin_user)):
+    with write_transaction(db):
+        resource = lock_catalog_entry(db, Resource, resource_id, 'Resource not found')
+        updates = data.model_dump()
+        if any(getattr(resource, field) != value for field, value in updates.items()):
+            resource.verified = False
+        for field, value in updates.items():
+            setattr(resource, field, value)
+        return res_out(resource)
+
+
+@app.delete('/api/admin/resources/{resource_id}', status_code=204)
+def admin_delete_resource(resource_id: int, db: Session = Depends(db_session), user: User = Depends(admin_user)):
+    with write_transaction(db):
+        resource = lock_catalog_entry(db, Resource, resource_id, 'Resource not found')
+        resource.deleted = True
 
 
 @app.post('/api/admin/knowledge')
@@ -1917,34 +1962,64 @@ def admin_create_knowledge(data: KnowledgeIn, db: Session = Depends(db_session),
     return doc_out(doc)
 
 
+@app.put('/api/admin/knowledge/{knowledge_id}')
+def admin_update_knowledge(knowledge_id: int, data: KnowledgeIn, db: Session = Depends(db_session), user: User = Depends(admin_user)):
+    with write_transaction(db):
+        doc = lock_catalog_entry(db, Knowledge, knowledge_id, 'Care guide not found')
+        updates = data.model_dump()
+        if any(getattr(doc, field) != value for field, value in updates.items()):
+            doc.reviewed = False
+        for field, value in updates.items():
+            setattr(doc, field, value)
+        return doc_out(doc)
+
+
+@app.delete('/api/admin/knowledge/{knowledge_id}', status_code=204)
+def admin_delete_knowledge(knowledge_id: int, db: Session = Depends(db_session), user: User = Depends(admin_user)):
+    with write_transaction(db):
+        doc = lock_catalog_entry(db, Knowledge, knowledge_id, 'Care guide not found')
+        doc.deleted = True
+
+
 def initialize_schema():
     Base.metadata.create_all(bind=engine)
-    # create_all preserves existing tables, so upgrade older installs in place.
+    upgrades = {
+        'care_logs': {'medications': "TEXT NOT NULL DEFAULT ''", 'incidents': "TEXT NOT NULL DEFAULT ''"},
+        'resources': {'deleted': 'BOOLEAN NOT NULL DEFAULT FALSE'},
+        'knowledge': {'deleted': 'BOOLEAN NOT NULL DEFAULT FALSE', 'seed_title': 'VARCHAR(170)'},
+    }
     with engine.begin() as connection:
         if engine.dialect.name == 'postgresql':
-            connection.exec_driver_sql(
-                "ALTER TABLE care_logs ADD COLUMN IF NOT EXISTS medications TEXT NOT NULL DEFAULT '', "
-                "ADD COLUMN IF NOT EXISTS incidents TEXT NOT NULL DEFAULT ''"
-            )
+            for table, columns in upgrades.items():
+                for name, definition in columns.items():
+                    connection.exec_driver_sql(f'ALTER TABLE {table} ADD COLUMN IF NOT EXISTS {name} {definition}')
         elif engine.dialect.name == 'sqlite':
             connection.exec_driver_sql('BEGIN IMMEDIATE')
-            columns = {row[1] for row in connection.exec_driver_sql('PRAGMA table_info(care_logs)')}
-            if 'medications' not in columns:
-                connection.exec_driver_sql("ALTER TABLE care_logs ADD COLUMN medications TEXT NOT NULL DEFAULT ''")
-            if 'incidents' not in columns:
-                connection.exec_driver_sql("ALTER TABLE care_logs ADD COLUMN incidents TEXT NOT NULL DEFAULT ''")
+            for table, columns in upgrades.items():
+                existing = {row[1] for row in connection.exec_driver_sql(f'PRAGMA table_info({table})')}
+                for name, definition in columns.items():
+                    if name not in existing:
+                        connection.exec_driver_sql(f'ALTER TABLE {table} ADD COLUMN {name} {definition}')
 
 
 def seed_demo():
     initialize_schema()
-    if DEMO_SEED:
-        with SessionLocal() as db:
-            for tutorial in TUTORIALS:
-                if not db.scalar(select(Knowledge).where(Knowledge.source == tutorial['source'], Knowledge.title == tutorial['title'])):
-                    db.add(Knowledge(**tutorial, reviewed=False, demo=True))
-            db.commit()
     if not DEMO_SEED:
         return
+    with SessionLocal() as db, db.begin():
+        known = db.scalars(select(Knowledge)).all()
+        seeded_titles = {doc.seed_title for doc in known if doc.seed_title}
+        by_source_and_title = {(doc.source, doc.title): doc for doc in known}
+        for tutorial in TUTORIALS:
+            title = tutorial['title']
+            if title in seeded_titles:
+                continue
+            existing = by_source_and_title.get((tutorial['source'], title))
+            if existing:
+                if existing.demo:
+                    existing.seed_title = title
+            else:
+                db.add(Knowledge(**tutorial, seed_title=title, reviewed=False, demo=True))
     with SessionLocal() as db:
         if db.scalar(select(User).limit(1)):
             return

@@ -562,7 +562,6 @@ class App extends React.Component {
             chatOpen: false, chatQuestion: '', chatMessages: [{ who: 'assistant', text: 'Hello! I can help you find relevant information from the caregiving knowledge base. Ask about daily routines, home safety, communication or caregiver support.' }], chatLoading: false, clearChatConfirm: false,
             newCircleName: '', recipientName: '', circleStage: 'Mild', inviteEmail: '',
             taskName: '', taskDate: '', logDate: TODAY, logMood: 'Calm', logMeals: '', logVitals: '', logBehaviors: '', logActivities: '', logNotes: '',
-            newResourceName: '', newResourceCity: '', newResourceType: 'Clinic', newResourceDescription: '', newGuideTitle: '', newGuideTopic: 'General', newGuideBody: '',
             adminOverview: null, toast: null, language: localStorage.getItem('carebridge_language') || 'en'
         };
         this.chatSessions = {};
@@ -988,41 +987,6 @@ class App extends React.Component {
             this.showToast(err.message, 'error');
         }
     }
-    async createResource() {
-        try {
-            await api('/admin/resources', 'POST', { name: this.state.newResourceName, type: this.state.newResourceType, city: this.state.newResourceCity, description: this.state.newResourceDescription });
-            this.setState({ newResourceName: '', newResourceCity: '', newResourceDescription: '' });
-            await this.refreshPublic();
-            await this.refreshPrivate();
-            this.showToast('Resource added — pending verification.');
-        }
-        catch (err) {
-            this.showToast(err.message, 'error');
-        }
-    }
-    async verifyResource(r) {
-        try {
-            await api('/admin/resources/' + r.id + '/verified', 'PATCH', { verified: !r.verified });
-            await this.refreshPublic();
-            await this.refreshPrivate();
-            this.showToast('Verification status updated.');
-        }
-        catch (err) {
-            this.showToast(err.message, 'error');
-        }
-    }
-    async createGuide() {
-        try {
-            await api('/admin/knowledge', 'POST', { title: this.state.newGuideTitle, topic: this.state.newGuideTopic, body: this.state.newGuideBody });
-            this.setState({ newGuideTitle: '', newGuideBody: '' });
-            await this.refreshPublic();
-            await this.refreshPrivate();
-            this.showToast('Knowledge document added. Source review is still required.');
-        }
-        catch (err) {
-            this.showToast(err.message, 'error');
-        }
-    }
     renderOverview() {
         const { resources, knowledge, user, circles } = this.state;
         const done = circles.reduce((n, c) => n + c.tasks.filter(t => t.done).length, 0);
@@ -1211,14 +1175,29 @@ class App extends React.Component {
     }
     renderKnowledge() {
         const { knowledge } = this.state;
+        const publishedGuides = knowledge.filter(guide => !guide.demo).sort((a, b) => b.id - a.id);
+        const starterGuides = knowledge.filter(guide => guide.demo);
         return h("div", { className: "page care-workspace guide-page" },
             h(Heading, { title: 'Care guides', subtitle: 'Browse the caregiving document library.' }),
+            publishedGuides.length > 0 && h("section", { className: "panel published-guides", "aria-labelledby": "published-guides-title" },
+                h("h2", { id: "published-guides-title" }, "Published care methods"),
+                publishedGuides.map(guide => h("details", { className: "published-guide", key: guide.id },
+                    h("summary", null, guide.title),
+                    h("small", null, guide.topic, " · ", guide.stage),
+                    !guide.reviewed && h("p", { className: "muted" }, "Clinical review pending."),
+                    h("p", { className: "published-guide-body" }, guide.body),
+                    guide.source && h("p", { className: "published-guide-source" }, "Source", " · ",
+                        /^https:\/\//i.test(guide.source)
+                            ? h("a", { href: guide.source, target: "_blank", rel: "noopener noreferrer" }, "Read original source")
+                            : guide.source),
+                    h("button", { type: "button", className: "btn btn-outline small",
+                        onClick: () => { this.openChat(); this.ask('Tell me about ' + guide.title.toLowerCase(), guide.id); } }, "Ask about this method")))),
             h("div", { className: "guide-layout" }, h(CollapsiblePanel, { id: "knowledge-library", title: "Knowledge library", className: "library-panel" },
                     h("div", { className: "library-head" },
                         h("div", { className: "quick-icon violet" },
                             h(Icon, { name: "book", size: 24 })),
                         h("p", null, "Start with practical caregiving topics.")),
-                    h("div", { className: "topic-list" }, knowledge.map(g => h("button", { className: "topic-item", key: g.id, onClick: () => { this.openChat(); this.ask('Tell me about ' + g.title.toLowerCase(), g.id); } },
+                    h("div", { className: "topic-list" }, starterGuides.map(g => h("button", { className: "topic-item", key: g.id, onClick: () => { this.openChat(); this.ask('Tell me about ' + g.title.toLowerCase(), g.id); } },
                         h("div", { className: "topic-icon" },
                             h(Icon, { name: "file", size: 17 })),
                         h("span", null,
@@ -1230,7 +1209,7 @@ class App extends React.Component {
                         h(Icon, { name: "chevron", size: 15 })))),
                     h("div", { className: "tutorial-sources" },
                         h("strong", null, "Research tutorials \u00B7 original papers"),
-                        knowledge.filter(g => /^https:\/\//.test(g.source)).map(g => h("div", { key: g.id },
+                        starterGuides.filter(g => /^https:\/\//.test(g.source)).map(g => h("div", { key: g.id },
                             h("p", null, g.title),
                             h("a", { href: g.source, target: "_blank", rel: "noopener noreferrer" }, "Read original paper \u2197")))),
                     h("div", { className: "library-note" },
@@ -1460,52 +1439,20 @@ class App extends React.Component {
             h(Notice, { kind: "warning" }, "Not a medical chart. Store only demonstration or non-sensitive information here until proper privacy, consent, access auditing and data protection measures are implemented."));
     }
     renderAdmin() {
-        const { user, resources, adminOverview, newResourceName, newResourceCity, newResourceType, newResourceDescription, newGuideTitle, newGuideTopic, newGuideBody } = this.state;
+        const { user, resources, knowledge, adminOverview } = this.state;
         return h("div", { className: "page" },
-            h(Heading, { eyebrow: "PLATFORM MANAGEMENT", title: "Admin console", subtitle: "Maintain the support directory, review pending listings and add knowledge documents." }),
-            (user === null || user === void 0 ? void 0 : user.role) !== 'admin' ? this.renderLock('Administrator access required') : h("div", null,
-                h("div", { className: "admin-stats" }, [['Users', (adminOverview === null || adminOverview === void 0 ? void 0 : adminOverview.users) || 0, 'users'], ['Resources', (adminOverview === null || adminOverview === void 0 ? void 0 : adminOverview.resources) || 0, 'building'], ['Verified', (adminOverview === null || adminOverview === void 0 ? void 0 : adminOverview.verified_resources) || 0, 'check'], ['Knowledge docs', (adminOverview === null || adminOverview === void 0 ? void 0 : adminOverview.knowledge_documents) || 0, 'book']].map(([label, value, icon]) => h("div", { className: "admin-stat", key: label },
-                    h(Icon, { name: icon, size: 22 }),
-                    h("strong", null, value),
-                    h("span", null, label)))),
-                h("div", { className: "admin-layout" },
-                    h("div", { className: "panel admin-form" },
-                        h(SectionTitle, { title: "Add support resource", label: "New entries start as unverified." }),
-                        h(Field, { label: "Resource name" },
-                            h("input", { value: newResourceName, onChange: (e) => this.setState({ newResourceName: e.target.value }), placeholder: "Official facility name" })),
-                        h("div", { className: "form-grid-two" },
-                            h(Field, { label: "City" },
-                                h("input", { value: newResourceCity, onChange: (e) => this.setState({ newResourceCity: e.target.value }), placeholder: "City" })),
-                            h(Field, { label: "Resource type" },
-                                h("select", { value: newResourceType, onChange: (e) => this.setState({ newResourceType: e.target.value }) }, ['Clinic', 'Day Care', 'Community Support', 'Home Care', 'Respite Care'].map(v => h("option", { key: v }, v))))),
-                        h(Field, { label: "Description" },
-                            h("textarea", { rows: 3, value: newResourceDescription, onChange: (e) => this.setState({ newResourceDescription: e.target.value }), placeholder: "Brief description and services" })),
-                        h("button", { className: "btn btn-primary wide", disabled: !newResourceName.trim() || !newResourceCity.trim(), onClick: () => this.createResource() },
-                            h(Icon, { name: "plus", size: 16 }),
-                            " Add resource")),
-                    h("div", { className: "panel admin-list" },
-                        h(SectionTitle, { title: "Review resources", label: "Only independently checked, non-demo entries should be marked verified." }),
-                        resources.map(r => h("div", { className: "admin-resource", key: r.id },
-                            h("div", null,
-                                h("strong", null, r.name),
-                                h("small", null,
-                                    r.city,
-                                    " \u00B7 ",
-                                    r.type)),
-                            h(Badge, { variant: r.verified ? 'verified' : 'demo' }, r.demo ? 'Sample' : r.verified ? 'Verified' : 'Pending'),
-                            !r.demo && h("button", { className: "btn btn-outline micro", onClick: () => this.verifyResource(r) }, r.verified ? 'Unverify' : 'Mark verified'))))),
-                h("div", { className: "panel knowledge-admin" },
-                    h(SectionTitle, { title: "Add a knowledge document", label: "Documents remain unreviewed until a separate clinical/source review process is completed." }),
-                    h("div", { className: "form-grid-two" },
-                        h(Field, { label: "Document title" },
-                            h("input", { value: newGuideTitle, onChange: (e) => this.setState({ newGuideTitle: e.target.value }), placeholder: "Caregiving guide title" })),
-                        h(Field, { label: "Topic" },
-                            h("select", { value: newGuideTopic, onChange: (e) => this.setState({ newGuideTopic: e.target.value }) }, ['General', 'Communication', 'Safety', 'Sleep', 'Support', 'Planning'].map(v => h("option", { key: v }, v))))),
-                    h(Field, { label: "Content" },
-                        h("textarea", { rows: 3, value: newGuideBody, onChange: (e) => this.setState({ newGuideBody: e.target.value }), placeholder: "Paste reviewed source material; include bibliographic details in your final system." })),
-                    h("button", { className: "btn btn-primary", onClick: () => this.createGuide(), disabled: !newGuideTitle.trim() || newGuideBody.length < 20 },
-                        h(Icon, { name: "plus", size: 16 }),
-                        " Add document"))));
+            h(Heading, { eyebrow: "PLATFORM MANAGEMENT", title: "Admin console", subtitle: "Manage service institutions and care guides." }),
+            user?.role !== 'admin' ? this.renderLock('Administrator access required') : h("div", null,
+                h("div", { className: "admin-stats" }, [
+                    ['Users', adminOverview?.users || 0, 'users'],
+                    ['Resources', adminOverview?.resources || 0, 'building'],
+                    ['Verified', adminOverview?.verified_resources || 0, 'check'],
+                    ['Knowledge docs', adminOverview?.knowledge_documents || 0, 'book'],
+                ].map(([label, value, icon]) => h("div", { className: "admin-stat", key: label },
+                    h(Icon, { name: icon, size: 22 }), h("strong", null, value), h("span", null, label)))),
+                h(AdminCatalog, { resources, guides: knowledge,
+                    refresh: async () => { await this.refreshPublic(); await this.refreshPrivate(); },
+                    notify: (message, type) => this.showToast(message, type) })));
     }
     renderLogin() {
         const { authMode, authName, authEmail, authPassword, authError, authInfo, showPassword, confirmPassword, resetToken, busy } = this.state;

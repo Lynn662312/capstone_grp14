@@ -88,6 +88,78 @@ def test_admin_add_and_verify(client):
     assert doc.status_code == 200 and doc.json()['reviewed'] is False
 
 
+def test_only_admin_can_publish_public_care_method(client):
+    endpoint = '/api/admin/knowledge'
+    body = 'First sample instruction.\nSecond sample instruction.'
+    method = {
+        'title': 'Example care method for publication', 'topic': 'Safety', 'stage': 'Moderate',
+        'body': body, 'source': 'https://example.test/care-method',
+    }
+    caregiver = sign_in(client, 'caregiver@demo.local')
+    admin = sign_in(client, 'admin@demo.local')
+    assert client.post(endpoint, json=method).status_code == 401
+    assert client.post(endpoint, headers=caregiver, json=method).status_code == 403
+    assert client.post(endpoint, headers=admin, json={**method, 'body': ' ' * 24}).status_code == 422
+
+    response = client.post(endpoint, headers=admin, json={**method, 'title': f"  {method['title']}  "})
+    assert response.status_code == 200, response.text
+    published = response.json()
+    assert published == {'id': published['id'], **method, 'reviewed': False, 'demo': False}
+    assert [guide for guide in client.get('/api/knowledge').json() if guide['title'] == method['title']] == [published]
+
+
+def test_admin_edits_and_removes_an_institution(client):
+    admin = sign_in(client, 'admin@demo.local')
+    caregiver = sign_in(client, 'caregiver@demo.local')
+    entry = {'name': 'Example clinic for catalog editing', 'city': 'Test City', 'type': 'Clinic',
+             'address': 'Training address', 'phone': '000-0000', 'source': 'Example reference'}
+    before = client.get('/api/admin/overview', headers=admin).json()['resources']
+    response = client.post('/api/admin/resources', headers=admin, json=entry)
+    assert response.status_code == 200, response.text
+    resource_id = response.json()['id']
+    path = f'/api/admin/resources/{resource_id}'
+    favorite = {'kind': 'resource', 'item_id': str(resource_id)}
+    assert client.post('/api/agent/favorites', headers=caregiver, json=favorite).status_code == 200
+    assert client.patch(f'{path}/verified', headers=admin, json={'verified': True}).json()['verified']
+    changed = {**entry, 'name': 'Updated example clinic', 'phone': '000-0001'}
+    assert client.put(path, headers=caregiver, json=changed).status_code == 403
+    assert client.delete(path).status_code == 401
+    assert client.delete(path, headers=caregiver).status_code == 403
+    updated = client.put(path, headers=admin, json=changed).json()
+    assert updated['id'] == resource_id and updated['phone'] == changed['phone'] and not updated['verified']
+    assert client.get('/api/resources', params={'search': changed['name']}).json() == [updated]
+    assert client.delete(path, headers=admin).status_code == 204
+    assert client.get('/api/resources', params={'search': changed['name']}).json() == []
+    assert entry['city'] not in client.get('/api/resources/options').json()['cities']
+    assert favorite['item_id'] not in {item['item_id'] for item in client.get('/api/agent/favorites', headers=caregiver).json()}
+    assert client.patch(f'{path}/verified', headers=admin, json={'verified': True}).status_code == 404
+    assert client.get('/api/admin/overview', headers=admin).json()['resources'] == before
+
+
+def test_admin_can_edit_and_remove_seeded_guide_without_it_returning(client, monkeypatch):
+    from backend import app as module
+
+    method = {'title': 'Sample guide for seed persistence', 'topic': 'Planning', 'stage': 'All stages',
+              'body': 'A sample guide for catalog testing.', 'source': 'https://example.test/seed'}
+    monkeypatch.setattr(module, 'TUTORIALS', [*module.TUTORIALS, method])
+    module.seed_demo()
+    admin = sign_in(client, 'admin@demo.local')
+    caregiver = sign_in(client, 'caregiver@demo.local')
+    seeded = next(doc for doc in client.get('/api/knowledge').json() if doc['title'] == method['title'])
+    path = f"/api/admin/knowledge/{seeded['id']}"
+    updated = {**method, 'title': 'Updated seeded guide', 'source': 'https://example.test/updated'}
+    assert client.put(path, headers=caregiver, json=updated).status_code == 403
+    assert client.delete(path, headers=caregiver).status_code == 403
+    edited = client.put(path, headers=admin, json=updated)
+    assert edited.status_code == 200 and edited.json() == {**seeded, **updated}
+    module.seed_demo()
+    assert [doc['title'] for doc in client.get('/api/knowledge').json() if 'seed' in doc['title'].lower()] == [updated['title']]
+    assert client.delete(path, headers=admin).status_code == 204
+    module.seed_demo()
+    assert all(doc['title'] not in {method['title'], updated['title']} for doc in client.get('/api/knowledge').json())
+    assert client.post('/api/knowledge/ask', json={'question': 'Explain this guide', 'knowledge_id': seeded['id']}).status_code == 404
+
+
 def test_frontend_assets(client):
     assert 'CareBridge' in client.get('/').text
     assert 'class App extends React.Component' in client.get('/static/app.js').text

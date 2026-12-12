@@ -1,0 +1,71 @@
+/* Service cards use the same paper, rule and accent colours as the chatbot. */
+.chat-widget .chat-row.service-row { max-width: 100%; }
+.chat-widget .service-row .chat-bubble { flex: 1; }
+.sm-result {
+    display: grid;
+    gap: 8px;
+    min-width: 0;
+    grid-template-columns: minmax(0, 1fr);
+    font: 400 13px/1.45 var(--edition-sans);
+    color: var(--edition-ink);
+}
+.sm-result p, .sm-result small { margin: 0; color: var(--edition-copy); }
+.sm-result small { font-size: 12px; }
+.sm-result .sm-heading { font: 700 21px/1.1 var(--edition-serif); }
+.sm-result .sm-selection { color: var(--edition-oxide); font-weight: 700; }
+.sm-result summary { cursor: pointer; font-weight: 600; color: var(--edition-oxide); padding: 7px 0; }
+.sm-result :is(button,input,select) {
+    border: 1px solid var(--edition-line);
+    border-radius: 2px;
+    font: inherit;
+    padding: 7px;
+    color: var(--edition-ink);
+    background: var(--edition-sheet);
+    min-height: 38px;
+    box-sizing: border-box;
+    max-width: 100%;
+}
+.sm-result :is(select,input:not([type=checkbox])) { width: 100%; margin-top: 3px; }
+.sm-result button { width: 100%; cursor: pointer; font-weight: 600; text-align: left; }
+.sm-result button:disabled { cursor: progress; opacity: .65; }
+.sm-result button:not(:disabled):hover { border-color: var(--edition-oxide); background: var(--edition-tag); }
+.sm-result :is(button,input,select,summary):focus-visible { outline: 2px solid var(--edition-focus); outline-offset: 1px; }
+.sm-result .sm-choice { display: grid; gap: 3px; padding: 9px 11px; font-weight: 400; }
+.sm-choice strong { display: flex; justify-content: space-between; gap: 6px; color: var(--edition-oxide); font-size: 14px; }
+.sm-choice strong span { white-space: nowrap; }
+.sm-result .sm-listing {
+    background: var(--edition-sheet);
+    padding: 10px 11px 5px;
+    border: 1px solid var(--edition-line);
+    border-left: 3px solid var(--edition-oxide);
+    display: grid;
+    gap: 4px;
+}
+.sm-result .sm-listing strong { font-size: 15px; line-height: 1.25; }
+.sm-cost { display: flex; gap: 5px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.sm-cost b { font-size: 15px; }
+.sm-cost span { padding: 2px 6px; font-weight: 600; font-size: 12px; }
+.sm-open { background: var(--edition-verified); }
+.sm-wait { background: var(--edition-tag); }
+.sm-facts { color: var(--edition-copy); }
+.sm-listing details p { margin-bottom: 6px; }
+.sm-changes { display: grid; gap: 6px; }
+.sm-alternatives .sm-choice { margin-top: 6px; }
+.sm-form {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(114px, 100%), 1fr));
+    gap: 8px;
+    align-items: end;
+    margin: 4px 0;
+}
+.sm-form label { min-width: 0; font-size: 12px; font-weight: 600; }
+.sm-form .sm-check { display: flex; gap: 5px; align-items: center; min-height: 38px; }
+.sm-form .sm-check input { min-height: auto; inline-size: 17px; block-size: 17px; flex-shrink: 0; }
+.sm-result .sm-primary, :root[data-theme] .chat-widget .chat-quick .service-start {
+    background: var(--edition-oxide);
+    color: var(--edition-action-text);
+    border-color: var(--edition-oxide);
+    text-align: center;
+}
+.sm-result .sm-primary:not(:disabled):hover { color: var(--edition-ink); }
+.sm-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }

@@ -35,13 +35,16 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, sessionmaker, Session
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from backend.facility_directory import (
-    FacilitySearch, infer_facility_filters, looks_like_facility_search, router as facility_map_router, search_facilities,
+    FacilitySearch, directory as facility_directory, infer_facility_filters, router as facility_map_router,
 )
 from backend import patient_status
 from backend.transactions import locked_row, write_transaction
 from backend.care_memory import register_memory
 from backend.care_schedule import register_schedule
-from backend.care_service_agent import register_care_service_agent
+from backend.care_service_agent import (
+    is_service_followup, looks_like_care_service_request, recommend_care_services,
+    register_care_service_agent,
+)
 from backend.assistant import register_assistant
 from backend.observability import tracer, operation, requests, request_duration, metrics_payload, log
 from opentelemetry import trace
@@ -320,6 +323,10 @@ class ChatTurn(BaseModel):
 
 
 class AskInput(BaseModel):
+    # Only public search options from the last visible service card. Never infer
+    # these from a care log, conversation summary, profile or another circle.
+    service_filters: FacilitySearch | None = None
+    apply_service_filters: bool = False
     question: str = Field(min_length=1, max_length=1000)
     profile_id: str | None = None
     knowledge_id: int | None = Field(default=None, gt=0)
@@ -1144,31 +1151,37 @@ async def status_chat_result(db: Session, user: User | None, circle_id: int | No
                             **{key: value for key, value in report.items() if key != 'answer'}}}
 
 
-def facility_map_chat_result(question: str, language: str, rewritten_query: str = '') -> dict:
-    filters = infer_facility_filters(question)
-    if rewritten_query:
-        context_filters = infer_facility_filters(rewritten_query).model_dump(exclude_defaults=True)
-        context_filters.update(filters.model_dump(exclude_defaults=True))
-        filters = FacilitySearch(**context_filters)
-    with operation('agent.facility_map'):
-        results = search_facilities(filters)
-    count = len(results)
-    if count:
-        answer = {
-            'en': f'I found {count} matching demo care facilities. Open the map to see their locations, estimated monthly prices and reviews.',
-            'zh': f'找到了 {count} 家符合条件的模拟照护机构。打开地图可查看位置、月费估算和评论。',
-            'ms': f'Saya menjumpai {count} kemudahan penjagaan contoh yang sepadan. Buka peta untuk melihat lokasi, anggaran bulanan dan ulasan.',
+async def service_chat_result(data: AskInput, language: str, followup: bool,
+                              rewritten_query: str | None = None) -> dict:
+    """Reuse the service engine without routing chat through a second HTTP request."""
+    if data.apply_service_filters and data.service_filters is None:
+        raise HTTPException(422, 'Choose the filters to apply')
+    prior = {}
+    if (followup or data.apply_service_filters) and data.service_filters is not None:
+        prior = data.service_filters.model_dump(exclude_defaults=True)
+    elif rewritten_query:
+        prior = infer_facility_filters(rewritten_query).model_dump(exclude_defaults=True)
+    # A click already specifies every constraint. Do not parse the button text
+    # (e.g. "Remove transport") or allow a model to silently re-add a filter.
+    query = '' if data.apply_service_filters else data.question
+    result = await recommend_care_services(
+        sys.modules[__name__], query, language, prior_filters=prior,
+        use_ai=data.use_llm and not data.apply_service_filters and rewritten_query is None,
+        compose_answer=False,
+    )
+    tool = result['tool_result']
+    # Preserve the /knowledge/ask contract: each item is identical to its
+    # /facilities-map row. Keep the per-result explanations separately.
+    tool['match_reasons'] = {item['id']: item.pop('match_reasons') for item in tool['items']}
+    tool['city'] = tool['facility_filters'].get('city', '').title()
+    tool['locations'] = sorted({place for row in facility_directory() for place in (row.city, row.state)})
+    if not tool['facility_filters']:
+        result['answer'] = {
+            'en': 'Choose a service type or describe the help you need.',
+            'zh': '请选择服务类型，或直接描述你需要的帮助。',
+            'ms': 'Pilih jenis jagaan atau terangkan bantuan yang diperlukan.',
         }[language]
-    else:
-        answer = {
-            'en': 'No demo facilities match these filters. Open the map to adjust the filters.',
-            'zh': '没有模拟机构符合这些条件。可以在地图上调整筛选。',
-            'ms': 'Tiada kemudahan contoh sepadan dengan penapis ini. Buka peta untuk melaraskan penapis.',
-        }[language]
-    return {'answer': answer, 'mode': 'agent_tool', 'citations': [], 'response_language': language,
-            'tool_result': {'tool': 'facilities', 'items': [row.model_dump() for row in results[:6]],
-                            'count': count, 'city': filters.city.title(),
-                            'facility_filters': filters.model_dump(exclude_defaults=True)}}
+    return {**result, 'mode': 'agent_tool', 'citations': [], 'response_language': language}
 
 
 @app.post('/api/knowledge/ask')
@@ -1244,7 +1257,9 @@ async def answer_knowledge(data: AskInput, db: Session, credentials: HTTPAuthori
     previous_status = next((turn for turn in reversed(effective_history) if turn.role == 'assistant'), None)
     status_translation = (previous_status and previous_status.tool_name == 'patient_status'
                           and patient_status.LANGUAGE_ONLY.fullmatch(data.question))
-    facility_lookup = looks_like_facility_search(data.question)
+    service_followup = data.service_filters is not None and is_service_followup(data.question)
+    facility_lookup = (data.apply_service_filters or service_followup
+                       or looks_like_care_service_request(data.question))
     if not (data.knowledge_id or selected_guide) and (
         status_translation or (patient_status.is_status_lookup(data.question) and not facility_lookup)
     ):
@@ -1257,7 +1272,9 @@ async def answer_knowledge(data: AskInput, db: Session, credentials: HTTPAuthori
     if not (data.knowledge_id or selected_guide) and facility_lookup:
         language = patient_status.pick_language(data.question, [turn.content for turn in effective_history if turn.role == 'user'],
                                                 data.response_language)
-        return facility_map_chat_result(data.question, language)
+        if data.apply_service_filters:
+            language = data.response_language or language
+        return await service_chat_result(data, language, service_followup)
     previous_care_question = next((turn.content for turn in reversed(effective_history) if turn.role == 'user' and has_care_terms(turn.content)), None) if FOLLOW_UP.fullmatch(data.question) else None
     response_language = data.response_language
     rewritten_query = ''
@@ -1334,7 +1351,7 @@ async def answer_knowledge(data: AskInput, db: Session, credentials: HTTPAuthori
         return await status_chat_result(db, user, effective_circle_id, data, rewritten_query or data.question,
                                         effective_history, response_language)
     if selected_tool == 'facilities':
-        return facility_map_chat_result(data.question, response_language or 'en', rewritten_query)
+        return await service_chat_result(data, response_language or 'en', False, rewritten_query)
     if data.use_llm and selected_tool == 'translate_record':
         if not user: raise HTTPException(401,'Please sign in to translate a care record')
         # A model decision alone cannot authorize sharing database contents.

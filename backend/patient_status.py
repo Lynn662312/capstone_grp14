@@ -32,7 +32,10 @@ LANGUAGE_ONLY = re.compile(
     r'(?:请|請|please\s+|sila\s+)?(?:(?:翻译成?|翻譯成?|译成|譯成|用|说|說|讲|講)?\s*(?:简体中文|中文|汉语|华语|英文|英语|马来语|马来文)(?:回答|给我)?|'
     r'(?:(?:answer|respond|translate|say)\s+)?(?:in|use|speak)?\s*(?:english|chinese|mandarin|malay|bahasa melayu)|(?:dalam|guna(?:kan)?) bahasa melayu)(?:\s+(?:now|please)|\s*lah)?[\s。.!！?？]*', re.I,
 )
-MALAY = re.compile(r'\b(?:ubat|pesakit|penjagaan|apakah|apa|adakah|gejala|kejadian|terkini|semalam|minggu|bagaimana|lepas|sila|yang)\b', re.I)
+MALAY = re.compile(
+    r'\b(?:ubat|pesakit|penjagaan|apakah|apa|adakah|gejala|kejadian|terkini|semalam|minggu|bagaimana|lepas|sila|yang|'
+    r'jagaan|dijaga|bekerja|bajet|sebulan|cari|cadangkan|pengangkutan|perkhidmatan|senarai menunggu)\b', re.I,
+)
 ENGLISH = re.compile(r'\b(?:what|which|did|was|were|has|have|how|the|my|patient|recent|records|meds|medication|today|yesterday|last|past|incidents|episodes)\b', re.I)
 
 FIELDS = ('mood', 'meals', 'behaviors', 'activities', 'vitals', 'medications', 'incidents', 'notes')

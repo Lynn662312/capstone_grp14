@@ -16,11 +16,12 @@ from backend.transactions import locked_row, write_transaction
 from backend.care_memory import append_turn, load_memory, prepare_preference, set_summary
 from backend.care_schedule import AvailabilityIn, AvailabilityPreviewIn, PlanPreviewIn
 from backend.care_service_agent import (
-    CLEAR_PATTERNS,
+    infer_situational_needs,
+    is_service_followup,
     looks_like_care_service_request,
     recommend_care_services,
 )
-from backend.facility_directory import FacilitySearch, infer_facility_filters, looks_like_facility_search, search_facilities
+from backend.facility_directory import FacilitySearch, infer_facility_filters
 
 
 LANGUAGES = ('en', 'zh', 'ms')
@@ -39,7 +40,7 @@ UNAVAILABLE = re.compile(
 )
 PLAN = re.compile(
     r'排班|调班|換班|换班|改班|接班|顶班|頂班|谁能上班|誰能上班|'
-    r'\b(?:rota|roster|reschedule|replan|cover (?:a|the|my) shift|find (?:someone|cover)|'
+    r'\b(?:rota|roster|reschedule|replan|cover (?:a|the|my) shift|find cover|find someone (?:to cover|for (?:a|my|the) shift)|'
     r'care(?:giver)? schedule|jadual (?:penjaga|penjagaan|syif)|ganti (?:syif|giliran))\b', re.I,
 )
 HANDOVER = re.compile(r'交接|接手.{0,10}要点|\b(?:handover|shift handoff|handoff|serah tugas|serahan tugas)\b', re.I)
@@ -47,10 +48,6 @@ PREFERENCE = re.compile(
     r'记住.{0,10}(?:以后|偏好|优先|預設)|記住.{0,10}(?:以後|偏好|優先)|(?:以后|以後)(?:都|优先|優先|默认|默認|只|偏好)|'
     r'\b(?:remember (?:that|my|this preference)|save (?:my|this) preference|from now on i prefer|'
     r'ingati|simpan pilihan saya|mulai sekarang)\b', re.I,
-)
-FACILITY_FOLLOWUP = re.compile(
-    r'预算|預算|评分|評分|便宜|接送|輪椅|轮椅|有空位|换到|換到|改成|改到|不限|不要|不用|候补|候補|口碑|好评|好評|中文|英文|马来语|馬來語|华语|華語|'
-    r'\b(?:budget|cheaper|affordable|rating|instead|wheelchair|transport|waitlist|available|any (?:city|budget|service|language)|no (?:budget|wheelchair|transport)|penilaian|bajet|termurah)\b', re.I,
 )
 FACILITY_STATUS = 'CareBridge facility matches were shown.'
 FACILITY_SUMMARY = 'Recent care facility search filters: '
@@ -111,7 +108,7 @@ def local_intent(data: AssistantInput, history: list[dict], summary: str = '') -
     question = data.question
     if data.knowledge_id:
         return 'knowledge'
-    if UNAVAILABLE.search(question):
+    if UNAVAILABLE.search(question) and not looks_like_care_service_request(question):
         return 'availability'
     if LOG_DRAFT.search(question):
         return 'log_draft'
@@ -123,13 +120,8 @@ def local_intent(data: AssistantInput, history: list[dict], summary: str = '') -
         return 'handover'
     if looks_like_care_service_request(question):
         return 'facilities'
-    is_facility_followup = (
-        FACILITY_FOLLOWUP.search(question)
-        or any(pattern.search(question) for pattern in CLEAR_PATTERNS.values())
-        or patient_status.LANGUAGE_ONLY.fullmatch(question)
-    )
-    if is_facility_followup:
-        if history and history[-1].get('content') == FACILITY_STATUS:
+    if is_service_followup(question):
+        if history and _previous_facility_query(history) is not None:
             return 'facilities'
         if not history and summary.startswith(FACILITY_SUMMARY) and not patient_status.LANGUAGE_ONLY.fullmatch(question):
             return 'facilities'
@@ -219,19 +211,47 @@ async def organize_log(core, db, user, circle, question: str, use_ai: bool) -> d
     return {**draft, 'date': values['date'], 'notes': values['notes'], 'values': values, 'organized_by_ai': organized}
 
 
+def _previous_facility_query(history: list[dict]) -> dict | None:
+    """Read a scoped snapshot or replay the guest's consecutive public filter edits."""
+    if len(history) < 2 or history[-1]['role'] != 'assistant' or history[-2]['role'] != 'user':
+        return None
+    past = history[-2]['content']
+    if history[-1]['content'] == FACILITY_STATUS and past.startswith(FACILITY_QUERY):
+        try:
+            parsed = model_json(past.removeprefix(FACILITY_QUERY))
+            return FacilitySearch.model_validate(parsed).model_dump(exclude_defaults=True)
+        except ValueError:
+            return None
+    prior = None
+    # Guest history contains at most three exchanges. Discard state on topic changes.
+    for entry in history:
+        if entry['role'] != 'user':
+            continue
+        text = entry['content']
+        if prior is not None and is_service_followup(text):
+            update = infer_situational_needs(text)
+            for key in update['clear_filters']:
+                prior.pop(key, None)
+            prior.update(update['filters'])
+        elif looks_like_care_service_request(text):
+            prior = infer_situational_needs(text)['filters']
+        else:
+            prior = None
+    return prior
+
+
 async def facility_result(core, question: str, language: str, history: list[dict], preferences: dict, summary: str,
                           use_ai: bool = False) -> dict:
-    followup = not looks_like_care_service_request(question)
-    prior = {}
-    if followup and history and history[-1].get('content') == FACILITY_STATUS:
-        past = next((entry['content'] for entry in reversed(history) if entry['role'] == 'user'), '')
-        prior = model_json(past.removeprefix(FACILITY_QUERY)) if past.startswith(FACILITY_QUERY) else (
-            infer_facility_filters(past).model_dump(exclude_defaults=True)
-        )
-    elif followup and not history and summary.startswith(FACILITY_SUMMARY):
-        prior = model_json(summary.removeprefix(FACILITY_SUMMARY))
+    prior = None
+    if is_service_followup(question):
+        if history:
+            prior = _previous_facility_query(history)
+        elif summary.startswith(FACILITY_SUMMARY):
+            prior = model_json(summary.removeprefix(FACILITY_SUMMARY))
     return await recommend_care_services(
-        core, question, language, use_ai=use_ai, prior_filters=prior, preferences=preferences,
+        core, question, language, use_ai=use_ai, prior_filters=prior,
+        # Snapshots already include preferences, less any filters the user removed.
+        preferences=preferences if prior is None else {},
     )
 
 

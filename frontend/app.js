@@ -676,7 +676,21 @@ class App extends React.Component {
         document.body.style.overflow = resourceDetail ? 'hidden' : '';
         if (chatOpen && (!previous.chatOpen || previous.chatMessages !== chatMessages || previous.chatLoading !== chatLoading)) {
             const history = document.querySelector('#care-chat-panel .chat-history');
-            if (history) history.scrollTop = history.scrollHeight;
+            if (history) {
+                const last = history.lastElementChild;
+                history.scrollTop = history.scrollHeight;
+                // Start at the heading of a tall result, not its last listing.
+                if (last?.querySelector('.sm-result')) {
+                    const alignCard = () => {
+                        if (last === history.lastElementChild) {
+                            const offset = last.getBoundingClientRect().top - history.getBoundingClientRect().top;
+                            history.scrollTop += Math.min(0, offset - 12);
+                        }
+                    };
+                    alignCard();
+                    requestAnimationFrame(alignCard);
+                }
+            }
         }
     }
     componentWillUnmount() { window.removeEventListener('keydown', this.keyboardNavigation); window.removeEventListener('pageshow', this.restoreFromProvider); window.removeEventListener('hashchange', this.consumeResetFragment); document.body.style.overflow = ''; }
@@ -847,7 +861,10 @@ class App extends React.Component {
             this.setState({ busy: false });
         }
     }
-    async ask(question, knowledgeId) {
+    applyServiceSearch(text, filters, language) {
+        this.ask(text, undefined, filters, language);
+    }
+    async ask(question, knowledgeId, serviceFilters, serviceLanguage) {
         const text = (question || this.state.chatQuestion).trim();
         if (!text || this.state.chatLoading)
             return;
@@ -877,7 +894,8 @@ class App extends React.Component {
             const { useLlm } = this.state;
             const result = await api('/knowledge/ask', 'POST', {
                 question: text, profile_id: requestProfile || null, knowledge_id: knowledgeId || null, circle_id: null,
-                use_llm: useLlm, response_language: this.state.language, conversation_mode: 'auto', history,
+                ...ServiceMatch.request(previousTool, serviceFilters),
+                use_llm: useLlm, response_language: serviceLanguage || this.state.language, conversation_mode: 'auto', history,
                 remember: !!this.state.user && useLlm, auto_personalize: useLlm, conversation_id: conversationId,
             });
             if (localStorage.getItem('carebridge_token') !== requestToken || this.state.tutorialCircleId !== requestCircle || this.state.profileId !== requestProfile)
@@ -1259,13 +1277,16 @@ class App extends React.Component {
                         h('button', { type: 'button', className: 'btn btn-outline micro', onClick: () => this.setState({ clearChatConfirm: false }) }, 'Cancel')))),
             h("div", { className: "chat-history", role: "log", tabIndex: 0, "aria-label": "Conversation" },
                 !chatMessages.length && h("p", { className: "widget-intro" }, "Ask questions about everyday dementia care."),
-                chatMessages.map((m, i) => { var _a; return h("div", { key: i, className: 'chat-row ' + m.who },
+                chatMessages.map((m, i) => { var _a; return h("div", { key: i, className: 'chat-row ' + m.who + (ServiceMatch.isMatch(m.tool_result) ? ' service-row' : '') },
                     h("div", { className: "chat-speaker" }, m.who === 'assistant' ? h(Icon, { name: "sparkles", size: 16 }) : ((_a = this.state.user) === null || _a === void 0 ? void 0 : _a.name.charAt(0)) || 'U'),
                     h("div", { className: "chat-bubble" },
-                        h("div", { className: "chat-text" }, m.text),
+                        ServiceMatch.isMatch(m.tool_result)
+                            ? h(ServiceMatch.Result, { tool: m.tool_result, language: m.tool_language || this.state.language,
+                                busy: chatLoading, onApply: (text, filters, lang) => this.applyServiceSearch(text, filters, lang) })
+                            : h("div", { className: "chat-text" }, m.text),
                         m.who === 'user' && this.state.user && h("button", { className: "btn btn-outline micro", onClick: () => this.draftFromMessage(m.text) }, "Prepare care record"),
                         m.log_draft && h(CareLogDraftCard, { draft: m.log_draft, onRefresh: () => this.refreshPrivate() }),
-                        m.tool_result && h(ChatToolResult, { result: m.tool_result, language: m.tool_language || this.state.language, onRefresh: () => this.refreshPrivate() }),
+                        m.tool_result && !ServiceMatch.isMatch(m.tool_result) && h(ChatToolResult, { result: m.tool_result, language: m.tool_language || this.state.language, onRefresh: () => this.refreshPrivate() }),
                         m.documents && m.documents.length > 0 && h("details", { className: "knowledge-documents" },
                             h("summary", null, "View knowledge document text"),
                             m.documents.map(d => h("div", { key: d.id, className: "knowledge-document" },
@@ -1311,6 +1332,8 @@ class App extends React.Component {
                         "Thinking ",
                         h("span", { className: "dots" }, "\u25CF \u25CF \u25CF")))),
             h("div", { className: "chat-quick" },
+                h(ServiceMatch.Start, { language: this.state.language, busy: chatLoading,
+                    onApply: (text, filters, lang) => this.applyServiceSearch(text, filters, lang) }),
                 familyQuestion && h("button", { type: "button", onClick: () => this.ask(familyQuestion), disabled: chatLoading }, "Try the family care question"),
                 ['How can I improve home safety?', 'Tips for repeated questions', 'How can caregivers avoid burnout?'].map(q => h("button", { key: q, onClick: () => this.ask(q), disabled: chatLoading }, q))),
             h("form", { className: "chat-compose", onSubmit: (e) => { e.preventDefault(); this.ask(); } },

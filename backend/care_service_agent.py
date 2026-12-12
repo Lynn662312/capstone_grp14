@@ -22,17 +22,20 @@ from backend.facility_directory import (
     Facility,
     FacilitySearch,
     Language,
-    SERVICE_ALIASES,
+    NON_SERVICE_GUARD,
     STATE_ALIASES,
     Service,
     Sort,
     infer_facility_filters,
+    is_option_label,
     looks_like_facility_search,
-    mentioned_option,
+    negated_option,
     normalize,
+    other_price_period,
     search_facilities,
 )
 from backend.observability import operation
+from backend.service_fit import service_options
 from backend import patient_status
 
 
@@ -65,7 +68,9 @@ SITUATIONAL_SERVICE_RULES: tuple[tuple[re.Pattern[str], str, str, dict[str, str]
     (
         re.compile(
             r'出差|旅游|旅行|休假|喘口气|喘口氣|实在太累|太累了|照顾不过来|照顧不過來|临时看|臨時看|托几天|托幾天|短期托|暂时照看|暫時照看|顶几天|頂幾天'
-            r'|\b(?:short[- ]?stay|temporary break|caregiver (?:break|burnout|exhausted|rest)|going away|out of town|for a few days|for a week|cuti|rehat sebentar|penat menjaga|sementara beberapa hari)\b',
+            r'|照(?:顾|护)者.{0,6}(?:休息|喘息)|临时托管|短住几天|临时代看'
+            r'|\b(?:short[- ]?stay|temporary break|caregiver (?:break|burnout|exhausted|rest)|need a break|'
+            r'going away|out of town|for a few days|for a week|(?:ber)?cuti|rehat sebentar|penat menjaga|sementara beberapa hari)\b',
             re.I,
         ),
         'respite',
@@ -93,7 +98,12 @@ SITUATIONAL_SERVICE_RULES: tuple[tuple[re.Pattern[str], str, str, dict[str, str]
     (
         re.compile(
             r'白天.*(?:上班|工作|没人|沒人|不在家)|工作日.*(?:没人|沒人|看护|看護|照顾|照顧)|早上送.*晚上接|白天有人看|白天帮看|白天照顧|白天照顾'
-            r'|\b(?:work(?:ing)? (?:during the )?(?:day|weekdays?)|nobody home (?:during the )?day|daytime (?:supervision|care|support)|office hours|bekerja (?:pada )?waktu siang|tiada orang di rumah waktu siang)\b',
+            r'|(?:工作|上班|出门).{0,30}白天|白天.{0,24}(?:照看|看护|看護|托管|照料|托老|有人看)'
+            r'|\b(?:work(?:ing)? (?:during the )?(?:day|weekdays?)|nobody home (?:during the )?day|'
+            r'(?:help|support|supervision|care) during the day|'
+            r'daytime (?:supervision|care|support)|office hours|spend the day|while (?:i|we) (?:am |are )?work(?:ing)?|'
+            r'bekerja (?:pada )?waktu siang|tiada orang di rumah waktu siang|(?:di)?jaga.{0,36}(?:waktu siang|siang hari)|'
+            r'(?:semasa|ketika) (?:saya|kami) bekerja)\b',
             re.I,
         ),
         'day_care',
@@ -107,7 +117,10 @@ SITUATIONAL_SERVICE_RULES: tuple[tuple[re.Pattern[str], str, str, dict[str, str]
     (
         re.compile(
             r'不想送去|不愿离家|不願離家|留在家里|留在家裡|在家照顾|在家照顧|在家照护|在家照護|上门帮|上門幫|上门照顾|上門照顧|到家里|到家裡|卧床|臥床|出不了门|出不了門'
-            r'|\b(?:stay at home|at home support|come to (?:our|my|the) house|home visit|visiting caregiver|bedridden|cannot travel|di rumah sendiri|datang ke rumah|lawatan ke rumah)\b',
+            r'|在家.{0,8}(?:来照顾|有人帮忙|有人可以来)|有人.{0,4}来家里'
+            r'|\b(?:stay at home|at home support|come to (?:our|my|the) (?:house|home)|home visits?|'
+            r'(?:look after|support|care for).{0,30}at home|'
+            r'visiting caregiver|bedridden|cannot travel|di rumah sendiri|datang ke rumah|lawatan ke rumah)\b',
             re.I,
         ),
         'home_care',
@@ -145,8 +158,8 @@ TRANSPORT_PATTERN = re.compile(
     re.I,
 )
 IMMEDIATE_PATTERN = re.compile(
-    r'尽快|盡快|马上|馬上|立刻|不要排队|不要排隊|不想等|现在就有|現在就有|立刻入住|急需'
-    r'|\b(?:immediately|right away|asap|no waitlist|urgent(?:ly)? need a slot|segera|tanpa senarai menunggu)\b',
+    r'尽快|盡快|马上|馬上|立刻|不想等|现在就有|現在就有|立刻入住|急需'
+    r'|\b(?:immediately|right away|asap|urgent(?:ly)? need a slot|segera)\b',
     re.I,
 )
 BUDGET_SOFT_PATTERN = re.compile(
@@ -166,26 +179,45 @@ APPROX_BUDGET_PATTERN = re.compile(
     r'|([0-9]{1,3}(?:[, ][0-9]{3})+|[0-9]+(?:\.[0-9]+)?)\s*([kK])?\s*(?:马币|馬幣|令吉|块|塊|元|rm|myr)?\s*(?:左右|以内|以內|上下|以下)',
     re.I,
 )
+# Clear only named requirements. In particular, rejecting a waiting list means
+# "available now", while accepting a waiting list permits *both* listing states.
+REMOVE = r'(?:不限制|不限|取消|撤销|移除|去掉|清空|清除|不需要|不要求|不用|不要|无需|無需|不需)'
+REMOVE_EN = r"\b(?:remove|clear|drop|reset|without|don['’]t need|do not need|no need for) (?:the |a |an )?"
+REMOVE_MS = r'\b(?:buang|hapus(?:kan)?|padam(?:kan)?|tanpa|tidak perlu|tak perlu|tiada keperluan untuk) '
 CLEAR_PATTERNS: dict[str, re.Pattern[str]] = {
-    'city': re.compile(r'不限(?:城市|地点|地點|地区|地區)|换任何城市|\b(?:any (?:city|location|place|area)|all (?:cities|locations)|mana[- ]?mana bandar)\b', re.I),
-    'service': re.compile(r'不限(?:服务|服務|类型|類型)|\b(?:any (?:service|type)|all (?:services|types)|mana[- ]?mana perkhidmatan)\b', re.I),
-    'max_budget': re.compile(r'不限预算|不限預算|预算不限|預算不限|\b(?:no budget limit|any budget|tiada had bajet)\b', re.I),
-    'min_rating': re.compile(r'不限评分|不限評分|\b(?:any rating|no minimum rating)\b', re.I),
-    'language': re.compile(r'不限语言|不限語言|\b(?:any language|mana[- ]?mana bahasa)\b', re.I),
-    'availability': re.compile(r'候补也行|候補也行|排队也行|排隊也行|不限空位|\b(?:waitlist is fine|waitlist ok|any availability)\b', re.I),
-    'wheelchair': re.compile(r'不需要轮椅|不需要輪椅|不用轮椅|不用輪椅|\b(?:no wheelchair needed|don\'t need wheelchair)\b', re.I),
-    'transport': re.compile(r'不需要接送|不用接送|自己送|\b(?:no transport needed|don\'t need transport|own transport)\b', re.I),
+    'city': re.compile(rf'{REMOVE}(?:城市|地点|地點|地区|地區)|(?:城市|地区)不限|换任何城市|'
+                       rf'{REMOVE_EN}(?:city|location) filter\b|\b(?:any (?:city|location|area)|all (?:cities|locations)|mana[- ]?mana bandar)\b', re.I),
+    'service': re.compile(rf'{REMOVE}(?:服务|服務|类型|類型)(?:类型|類型)?|(?:服务|类型)不限|'
+                          rf'{REMOVE_EN}service filter\b|\b(?:any (?:service|type of care)|all services|mana[- ]?mana perkhidmatan)\b', re.I),
+    'max_budget': re.compile(rf'{REMOVE}(?:月费|预算|預算|价格上限)|(?:预算|預算|月费)(?:不限|无上限|不设上限)|'
+                             rf'{REMOVE_EN}(?:monthly )?(?:budget|price cap|cost limit)\b|{REMOVE_MS}(?:had )?bajet\b|'
+                             r'\b(?:no (?:monthly )?budget (?:limit|cap)|any budget|unlimited budget|tiada had bajet)\b', re.I),
+    'min_rating': re.compile(rf'{REMOVE}(?:最低)?(?:评分|評分)|(?:评分|評分)不限|{REMOVE_EN}(?:minimum )?rating\b|'
+                             rf'{REMOVE_MS}penilaian\b|\b(?:any rating|no minimum rating|apa-apa penilaian)\b', re.I),
+    'language': re.compile(rf'{REMOVE}(?:语言|語言)|(?:语言|語言)不限|{REMOVE_EN}language filter\b|'
+                           rf'{REMOVE_MS}bahasa\b|\b(?:any language|mana[- ]?mana bahasa)\b', re.I),
+    'availability': re.compile(r'(?<!不)(?:可以接受|接受|允许|能接受)(?:候补|候補|排队|排隊)|(?:候补|候補|排队|排隊)(?:也)?(?:行|可以|没问题)|'
+                               r'不限空位|空位不限|\b(?:wait(?:ing)?\s*list (?:is )?(?:fine|okay|ok|acceptable)|'
+                               r'any availability|allow waitlist|senarai menunggu (?:pun |juga )?boleh|boleh menunggu)\b', re.I),
+    'wheelchair': re.compile(rf'{REMOVE}(?:轮椅|輪椅|无障碍|無障礙)|{REMOVE_EN}wheelchair\b|{REMOVE_MS}(?:akses )?kerusi roda\b|'
+                             r'\b(?:no wheelchair(?: access)? (?:needed|required)|optional wheelchair(?: access)?|'
+                             r'wheelchair(?: access)? (?:is )?(?:optional|not needed|not required))\b|^no wheelchair[.! ]*$', re.I),
+    'transport': re.compile(rf'{REMOVE}(?:接送|班车|交通服务)|自己(?:接)?送|{REMOVE_EN}(?:transport|shuttle|pick[- ]?up)\b|'
+                            rf'{REMOVE_MS}pengangkutan\b|\b(?:no (?:transport|pick[- ]?up) (?:needed|required)|own transport|'
+                            r'(?:optional transport|transport (?:is )?(?:optional|not needed|not required))|'
+                            r'pengangkutan (?:sendiri|tidak perlu))\b|^no transport[.! ]*$', re.I),
+    'sort': re.compile(r'恢复默认排序|默认排序|取消排序|\b(?:default order|reset sort|sort by relevance|susunan asal)\b', re.I),
 }
+RESET_FILTERS = re.compile(
+    r'^(?:请|帮我)?(?:重置|清空|清除|取消)(?:全部|所有)?(?:筛选|过滤)(?:条件)?[。.!！ ]*$|'
+    r'^(?:(?:please )?(?:reset|clear|remove) (?:all )?(?:search )?filters|(?:padam|buang) semua penapis)[.! ]*$', re.I,
+)
 
 SERVICE_SEEKING_CUE = re.compile(
     r'帮我找|幫我找|推荐|推薦|有没有|有沒有|找一家|找个|找個|哪里有|哪裡有|想找|适合|適合|哪家|比较|比較|对比|對比|服务|服務|机构|機構|中心|托护|托護|看护|看護|照护|照護|照看'
-    r'|\b(?:recommend|suggest|find|looking for|need (?:a )?(?:place|service|care|centre|center|home)|where can i|compare|options?|provider|cari|cadang(?:kan)?|perkhidmatan|tempat jagaan)\b',
-    re.I,
-)
-NON_SERVICE_GUARD = re.compile(
-    r'^(?:please\s+|请|請|sila\s+)?(?:添加任务|新增任务|记录|記錄|记下|記下|保存护理|add (?:a )?task|record (?:that|this)|log (?:this|that)|catatkan)'
-    r'|^(?:what is|what are|define|apa itu)\b|是什么[？?\s]*$|是什麼[？?\s]*$'
-    r'|怎么办|怎麼辦|怎么处理|怎麼處理|如何应对|如何應對|吃什么药|吃什麼藥|用什么药|用什麼藥|排班|调班|换班|没空|沒空|交接',
+    r'|有人可以来|多少钱|怎么收费|贵吗'
+    r'|\b(?:recommend|suggest|find|looking for|can someone|need (?:a )?(?:place|service|care|centre|center|home)|where (?:can|near)|compare|'
+    r'options?|provider|cari|cadang(?:kan)?|perkhidmatan|tempat jagaan|di mana)\b',
     re.I,
 )
 
@@ -234,7 +266,7 @@ def _canonical_location(value: str) -> str:
 def _approx_budget(question: str) -> int | None:
     text = normalize_unicode('NFKC', question).casefold()
     match = APPROX_BUDGET_PATTERN.search(text)
-    if not match:
+    if not match or other_price_period(text, match.start(), match.end()):
         return None
     raw_num = match.group(1) or match.group(3)
     suffix = match.group(2) or match.group(4)
@@ -251,14 +283,23 @@ def _approx_budget(question: str) -> int | None:
 
 def infer_situational_needs(question: str) -> dict:
     """Extract explicit + colloquial situational filters and non-diagnostic need tags."""
-    normalized = normalize_unicode('NFKC', question)
+    normalized = normalize_unicode('NFKC', question).strip()
+    if RESET_FILTERS.fullmatch(normalized):
+        return {'filters': {}, 'clear_filters': list(FacilitySearch.model_fields), 'needs': [], 'service_rationale': None}
+    # Exclude negated fragments before positive extraction so that a removed
+    # requirement contributes neither a filter nor a contradictory need label.
+    clears = []
+    for field, pattern in CLEAR_PATTERNS.items():
+        normalized, removed = pattern.subn(' ', normalized)
+        if removed:
+            clears.append(field)
     base = infer_facility_filters(normalized).model_dump(exclude_defaults=True)
     needs: list[str] = []
     service_rationale: dict[str, str] | None = None
 
-    if not base.get('service'):
+    if not base.get('service') and 'service' not in clears:
         for pattern, service, need_key, rationale in SITUATIONAL_SERVICE_RULES:
-            if pattern.search(normalized):
+            if any(not negated_option(normalized, m.start()) for m in pattern.finditer(normalized)):
                 base['service'] = service
                 needs.append(need_key)
                 service_rationale = rationale
@@ -271,7 +312,7 @@ def infer_situational_needs(question: str) -> dict:
             'memory_care': 'memory_support',
             'residential': 'overnight_care',
         }
-        mapped = service_to_need.get(base['service'])
+        mapped = service_to_need.get(base.get('service'))
         if mapped:
             needs.append(mapped)
 
@@ -308,13 +349,9 @@ def infer_situational_needs(question: str) -> dict:
         if not base.get('sort'):
             base['sort'] = 'rating_desc'
 
-    clears = [field for field, pattern in CLEAR_PATTERNS.items() if pattern.search(normalized)]
-    for field in clears:
-        base.pop(field, None)
-
     return {
         'filters': base,
-        'clear_filters': clears,
+        'clear_filters': [field for field in clears if field not in base],
         'needs': list(dict.fromkeys(needs)),
         'service_rationale': service_rationale,
     }
@@ -322,21 +359,92 @@ def infer_situational_needs(question: str) -> dict:
 
 def looks_like_care_service_request(question: str) -> bool:
     """Detect both direct facility searches and colloquial care-service requests."""
-    if looks_like_facility_search(question):
-        return True
-    normalized = normalize_unicode('NFKC', question).casefold()
+    normalized = normalize_unicode('NFKC', question).casefold().strip()
     if NON_SERVICE_GUARD.search(normalized):
         return False
     if patient_status.is_status_lookup(question):
         return False
+    if looks_like_facility_search(normalized):
+        return True
     situational = infer_situational_needs(question)
-    has_situation = bool(situational['service_rationale'] or situational['needs'])
-    has_location = bool(mentioned_option(normalized, CITY_ALIASES | STATE_ALIASES))
+    has_situation = bool(situational['filters'].get('service'))
+    has_location = bool(situational['filters'].get('city'))
     has_budget = situational['filters'].get('max_budget') is not None
     has_cue = bool(SERVICE_SEEKING_CUE.search(normalized))
-    if has_cue and (has_situation or (has_location and (has_budget or situational['filters'].get('language')))):
+    # An open request starts the service selector. A location plus a price
+    # alone could just as well be about accommodation, meals or shopping.
+    care_request = re.search(
+        r'(?:照护|照顧|照顾|护理|看护|照料|照護|護理|养老|安老|照看)(?:服务|服務|方式|选项|机构|機構|地方|爸爸|妈妈|老人|长辈|父亲|母亲)|'
+        r'\b(?:care options?|care for (?:my |our )?(?:mum|mom|dad|father|mother|parents)|'
+        r'elder(?:ly)? care|senior care|perkhidmatan (?:penjagaan|jagaan)|tempat jagaan)\b', normalized,
+    )
+    if situational['service_rationale'] and not re.search(
+        r'父母|老人|长辈|爸爸|妈妈|母亲|父亲|爷爷|奶奶|公公|婆婆|照护|照看|照顾|照料|看护|护理|失智|'
+        r'\b(?:care|caregiver|carer|patient|dementia|mother|father|parents?|mum|mom|dad|grand\w+|senior|elderly|'
+        r'ibu|ayah|emak|bapa|nenek|datuk|penjaga\w*|jagaan|dijaga|menjaga|demensia)\b', normalized,
+    ):
+        return False
+    if has_cue and (has_situation or care_request):
         return True
     return bool(situational['service_rationale'] and (has_location or has_budget or has_cue))
+
+
+def is_service_followup(question: str) -> bool:
+    """Recognise edits to a previous directory search, not a new general chat turn."""
+    text = normalize_unicode('NFKC', question).casefold().strip(' \t\n.,?!。')
+    if patient_status.LANGUAGE_ONLY.fullmatch(text):
+        return True
+    if not text or NON_SERVICE_GUARD.search(text) or patient_status.is_status_lookup(text):
+        return False
+    local = infer_situational_needs(text)
+    filters = local['filters']
+    # A complete, newly initiated search should not inherit old conditions.
+    # A price by itself can be a follow-up, but an unrelated purchase is not.
+    if re.search(r'^(?:please |请|帮我|sila )?(?:find |search for |recommend |cari |cadangkan |找|推荐)', text) and (
+        'city' in filters or 'service' in filters or looks_like_care_service_request(text)
+    ):
+        return False
+    if local['clear_filters']:
+        return True
+    if not filters:
+        return False
+    if 'max_budget' in filters and 'service' not in filters:
+        if not re.search(r'预算|預算|月费|每月|每个月|上限|\b(?:budget|bajet|monthly|sebulan|per month)\b', text):
+            if 'city' in filters and re.search(r'换成|换到|改成|改到|\b(?:switch|change|tukar|ubah)\b', text):
+                return True
+            return bool(re.fullmatch(
+                r'(?:(?:改到|改成|调到|最多|不超过|提高到|降到|under|up to|below|within|di bawah|hingga|'
+                r'how about|what about|change to|tukar ke)\s*)?(?:rm|myr|马币|令吉)?\s*[\d,. ]+k?'
+                r'\s*(?:令吉|马币|元|以内|以下|左右|呢|instead)?', text,
+            ))
+    fragment = re.sub(r'^(?:只看|只要|在|看看|(?:only |in |di |near |show me |kalau |just ))', '', text)
+    fragment = re.sub(r'(?:呢|吧|的|怎么样|试试| saja| sahaja| only| please| pula)$', '', fragment)
+    if is_option_label(fragment.strip()):
+        return True
+    if filters.get('sort') and re.search(
+        r'按(?:价格|月费|费用|评分|評分|口碑)|(?:价格|费用|评分)(?:从|排序|优先)|'
+        r'\b(?:sort by (?:rating|price|cost)|lowest (?:price|cost)|highest rating|'
+        r'ikut (?:penilaian|harga|rating)|harga (?:terendah|menaik))\b', text,
+    ):
+        return True
+    if set(filters) == {'sort'}:
+        return bool(re.fullmatch(
+            r'(?:能不能|有没有|再|更|要|来|想要|请|给我|按|最|有)*(?:便宜|实惠|价格最低|评分最高|口碑好|评分高)'
+            r'(?:一点|点|些|的|吗|呢|优先|排序|选项|机构)*'
+            r'|(?:(?:any|something|find|show|me|the|more|a|bit|much|yang|lebih|paling|can i get|saya nak|saya mahu) )*'
+            r'(?:cheap(?:er|est)?|affordable|top[- ]rated|highest rated|murah|termurah|penilaian tertinggi)'
+            r'(?: (?:ones?|options?|please|lagi|first))*', text,
+        ))
+    edit = re.search(
+        r'换(?:到|成|为|去)|換(?:到|成|為|去)|改(?:到|成|为|為)|调整到|调到|提高到|降到|换个|'
+        r'\b(?:switch(?: it)? to|change .{0,24}to|instead|rather than|what about|how about|'
+        r'tukar|ubah|ganti|bagaimana pula|kalau di|pula)\b', text,
+    )
+    if edit:
+        return True
+    if looks_like_care_service_request(text):
+        return False
+    return bool(filters.keys() - {'city', 'service', 'sort'})
 
 
 def _sanitize_llm_filters(raw_filters: dict) -> dict:
@@ -375,8 +483,6 @@ def _sanitize_llm_filters(raw_filters: dict) -> dict:
     sort = raw_filters.get('sort')
     if isinstance(sort, str) and sort in valid_sorts and sort != 'recommended':
         cleaned['sort'] = sort
-    if isinstance(raw_filters.get('q'), str) and raw_filters['q'].strip():
-        cleaned['q'] = raw_filters['q'].strip()[:80]
     return cleaned
 
 
@@ -398,9 +504,6 @@ async def _llm_extract_needs(core, question: str, language: str, prior_filters: 
         'Return ONLY one JSON object: '
         '{"filters": {"city"?: str, "service"?: str, "max_budget"?: int, "min_rating"?: float, '
         '"language"?: str, "availability"?: str, "wheelchair"?: bool, "transport"?: bool, "sort"?: str}, '
-        '"clear_filters": [field names user explicitly wants removed], '
-        '"care_needs": [0-4 short keys from: weekday_supervision, short_break, home_visit, memory_support, '
-        'overnight_care, mobility_support, transport_needed, immediate_slot, budget_sensitive, high_rating], '
         '"service_rationale": "one brief non-diagnostic sentence in target language explaining why the service fits, or empty string"}.'
     )
     user_payload = {
@@ -415,14 +518,9 @@ async def _llm_extract_needs(core, question: str, language: str, prior_filters: 
     if not raw:
         return None
     parsed = _parse_json_object(raw)
-    valid_clear = {'city', 'service', 'max_budget', 'min_rating', 'language', 'availability', 'wheelchair', 'transport', 'q'}
-    clears = [item for item in (parsed.get('clear_filters') or []) if isinstance(item, str) and item in valid_clear]
-    needs = [item for item in (parsed.get('care_needs') or []) if isinstance(item, str) and item in NEED_LABELS]
     rationale = parsed.get('service_rationale')
     return {
         'filters': _sanitize_llm_filters(parsed.get('filters') or {}),
-        'clear_filters': clears,
-        'needs': needs,
         'service_rationale': rationale.strip()[:260] if isinstance(rationale, str) and rationale.strip() else '',
     }
 
@@ -476,16 +574,6 @@ def _compute_relaxations(selected: dict) -> list[dict]:
                 'count': matches,
                 'facility_filters': relaxed_dict,
             })
-    if not relaxations and selected:
-        relaxations = [
-            {
-                'key': key,
-                'value': value,
-                'count': 0,
-                'facility_filters': {option: val for option, val in selected.items() if option != key},
-            }
-            for key, value in selected.items() if key != 'sort'
-        ]
     return relaxations
 
 
@@ -639,12 +727,18 @@ async def recommend_care_services(
     language: str = 'en',
     *,
     use_ai: bool = False,
+    compose_answer: bool = True,
     prior_filters: dict | None = None,
     preferences: dict | None = None,
 ) -> dict:
     """Run the end-to-end Care Service Recommendation Agent pipeline."""
     prior = dict(prior_filters or {})
     prefs = dict(preferences or {})
+    saved = {key: prefs[key] for key in PREFERENCE_FILTERS if key in prefs}
+    if prefs.get('facility_language'):
+        saved['language'] = prefs['facility_language']
+    if isinstance(prefs.get('facility_filters'), dict):
+        saved.update(prefs['facility_filters'])
     ai_used = False
     ai_fallback = False
 
@@ -655,22 +749,24 @@ async def recommend_care_services(
         needs = list(local['needs'])
         rationale_text = local['service_rationale'][language] if local['service_rationale'] else ''
 
-        if use_ai and core is not None:
+        if use_ai and core is not None and not patient_status.LANGUAGE_ONLY.fullmatch(question):
             try:
                 llm_info = await _llm_extract_needs(core, question, language, prior)
                 if llm_info:
                     ai_used = True
-                    # Explicit deterministic extractions take precedence over LLM guesses;
-                    # LLM fills in colloquial nuances that rules didn't catch.
-                    for key, value in llm_info['filters'].items():
-                        if key not in explicit and key not in clears:
-                            explicit[key] = value
-                    clears.update(llm_info['clear_filters'])
-                    for need in llm_info['needs']:
-                        if need not in needs:
-                            needs.append(need)
-                    if llm_info['service_rationale'] and not rationale_text:
+                    # Model suggestions can fill a gap, but cannot clear a requirement
+                    # or replace a current selection or a confirmed preference.
+                    protected = explicit.keys() | prior.keys() | saved.keys() | clears
+                    additions = {k: v for k, v in llm_info['filters'].items() if k not in protected}
+                    explicit.update(additions)
+                    if 'service' in additions:
                         rationale_text = llm_info['service_rationale']
+                        needs.extend(key for _, service, key, _ in SITUATIONAL_SERVICE_RULES
+                                     if service == additions['service'] and key not in needs)
+                    for field, key in (('transport', 'transport_needed'), ('wheelchair', 'mobility_support'),
+                                       ('availability', 'immediate_slot')):
+                        if additions.get(field) in (True, 'available') and key not in needs:
+                            needs.append(key)
                 else:
                     ai_fallback = True
             except Exception:
@@ -682,11 +778,6 @@ async def recommend_care_services(
             explicit.pop(field, None)
 
         # Merge saved long-term preferences without overriding explicit or prior values.
-        saved = {key: prefs[key] for key in PREFERENCE_FILTERS if key in prefs}
-        if prefs.get('facility_language'):
-            saved['language'] = prefs['facility_language']
-        if isinstance(prefs.get('facility_filters'), dict):
-            saved.update(prefs['facility_filters'])
         for key in explicit.keys() | prior.keys() | clears:
             saved.pop(key, None)
 
@@ -702,7 +793,7 @@ async def recommend_care_services(
         clarification_hint = _clarification_hint(selected, len(results), language)
 
         answer = ''
-        if use_ai and results and core is not None:
+        if compose_answer and use_ai and results and core is not None:
             try:
                 composed = await _llm_compose_recommendation(
                     core, question, language, selected, needs, results, clarification_hint,
@@ -744,6 +835,7 @@ async def recommend_care_services(
                 'used_preferences': saved,
                 'extracted_needs': need_labels,
                 'service_rationale': rationale_text,
+                'service_options': service_options(selected, language),
                 'clarification_hint': clarification_hint,
                 'relaxations': relaxations,
                 'ai_used': ai_used,

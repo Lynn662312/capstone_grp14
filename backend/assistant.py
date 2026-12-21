@@ -386,8 +386,11 @@ def register_assistant(app, core, schedule) -> None:
         question = data.question
         pre_local = local_intent(data, history, memory.get('summary', ''))
         crisis_kind = core.detect_crisis_kind(question, core.URGENT_TERMS)
+        injection_rule = None if crisis_kind else core.detect_prompt_injection(question)
         if crisis_kind and pre_local not in ('log_draft', 'status'):
             intent = 'urgent'
+        elif injection_rule:
+            intent = 'security_blocked'
         else:
             intent = pre_local or await choose_intent(core, data, history, memory)
         result = None
@@ -398,6 +401,12 @@ def register_assistant(app, core, schedule) -> None:
             result = {
                 'answer': core.crisis_escalation_message(crisis_kind or 'physical_emergency', language),
                 'crisis_category': crisis_kind or 'physical_emergency',
+            }
+        elif intent == 'security_blocked':
+            core.record_prompt_injection_event(db, request, user, injection_rule or 'instruction_override', commit=True)
+            result = {
+                'answer': core.prompt_injection_message(language),
+                'security_rule': injection_rule,
             }
         elif intent in ('log_draft', 'status', 'availability', 'plan', 'handover') and not circle:
             result = need_circle(language, user)

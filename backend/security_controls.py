@@ -12,19 +12,26 @@ Designed as an additive, zero-paid-dependency module compatible with both SQLite
 - SHA-256 hash-chained tamper-evident CareLog integrity, CareLogRevision trail and append-only SecurityAuditLog
 - PDPA Act 709 & Amendment Act A1727 (2024) consent management, Section 43A data portability export and erasure
 - PostgreSQL Row-Level Security (RLS) tenant-isolation policy installer
+- NIST SP 800-63B weak/breached/contextual password screening
+- AI prompt-injection firewall (OWASP LLM01:2025) & post-LLM medication safety guardrail (OWASP LLM05:2025)
+- Optional RFC 6238 TOTP Two-Factor Authentication (2FA) with encrypted secret, replay guard & single-use backup codes
+- Automated breach & anomaly detection alerts (PDPA Amendment Act A1727 Section 12B)
 """
 from __future__ import annotations
 
-from base64 import urlsafe_b64decode, urlsafe_b64encode
+from base64 import b32decode, b32encode, urlsafe_b64decode, urlsafe_b64encode
 from datetime import datetime, timedelta, timezone
 import hashlib
 import hmac
+import io
 import json
 import os
 import re
 import secrets
+import struct
 import time
 from typing import Any
+from urllib.parse import quote
 
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives import hashes
@@ -637,6 +644,33 @@ def define_security_models(Base):
         resolved: Mapped[bool] = mapped_column(Boolean, default=False)
         created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
+    class UserTotp(Base):
+        """Optional RFC 6238 TOTP two-factor state with AES-256-GCM encrypted secret."""
+        __tablename__ = 'user_totp'
+        user_id: Mapped[int] = mapped_column(ForeignKey('users.id'), primary_key=True)
+        secret_enc: Mapped[str] = mapped_column(EncryptedText, default='')
+        enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+        backup_codes_json: Mapped[str] = mapped_column(Text, default='[]')
+        last_used_step: Mapped[int | None] = mapped_column(Integer, nullable=True, default=None)
+        enabled_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True, default=None)
+        updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+    class SecurityAlert(Base):
+        """Automated anomaly & PDPA Section 12B breach-review alerts."""
+        __tablename__ = 'security_alerts'
+        id: Mapped[int] = mapped_column(primary_key=True)
+        alert_type: Mapped[str] = mapped_column(String(48), index=True)
+        severity: Mapped[str] = mapped_column(String(16), index=True)
+        status: Mapped[str] = mapped_column(String(20), default='open', index=True)
+        circle_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+        actor_ref: Mapped[str] = mapped_column(String(64), default='', index=True)
+        pdpa_12b_review_required: Mapped[bool] = mapped_column(Boolean, default=False)
+        summary: Mapped[str] = mapped_column(String(240))
+        detail_json: Mapped[str] = mapped_column(Text, default='{}')
+        occurrences: Mapped[int] = mapped_column(Integer, default=1)
+        created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+        updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
     return {
         'RevokedToken': RevokedToken,
         'SecurityRateLimit': SecurityRateLimit,
@@ -644,6 +678,8 @@ def define_security_models(Base):
         'CareLogRevision': CareLogRevision,
         'ConsentRecord': ConsentRecord,
         'UnansweredQuestion': UnansweredQuestion,
+        'UserTotp': UserTotp,
+        'SecurityAlert': SecurityAlert,
     }
 
 
@@ -796,3 +832,414 @@ def verify_audit_chain(db: Session, AuditModel) -> dict[str, Any]:
         'tampered_ids': tampered_ids,
         'head_hash': expected_prev,
     }
+
+
+# ---------------------------------------------------------------------------
+# 9. NIST SP 800-63B Weak / Breached / Contextual Password Screening
+# ---------------------------------------------------------------------------
+
+_COMMON_BREACHED_PASSWORDS = frozenset({
+    'password', 'password1', 'password12', 'password123', 'password1234', 'passw0rd', 'p@ssword',
+    'p@ssw0rd', 'p@ssw0rd1', '12345678', '123456789', '1234567890', '01234567', '012345678',
+    '0123456789', '87654321', '987654321', '11111111', '00000000', '22222222', '66666666',
+    '88888888', '11223344', '12121212', '12341234', '12344321', 'qwertyui', 'qwertyuiop',
+    'qwerty12', 'qwerty123', 'qwerty1234', 'asdfghjk', 'asdfghjkl', 'zxcvbnm1', 'abcdefgh',
+    'abcdef12', 'letmein1', 'letmein123', 'welcome1', 'welcome123', 'admin123', 'admin1234',
+    'administrator', 'root1234', 'changeme', 'changeme1', 'secret123', 'iloveyou', 'iloveyou1',
+    'monkey123', 'dragon12', 'sunshine', 'princess', 'football', 'baseball', 'superman',
+    'trustno1', 'whatever', 'starwars', 'access14', 'shadow12', 'master12', 'freedom1',
+    'pass1234', 'test1234', 'testing1', 'login123', 'guest123', 'user1234', 'default1',
+    'abc12345', 'abcd1234', 'qazwsxed', '1q2w3e4r', '1qaz2wsx', 'zaq12wsx', '00001111',
+    'malaysia', 'malaysia1', 'malaysia123', 'kualalumpur', 'selangor', 'penang123',
+    'sayang123', 'sayangku', 'cintaku1', 'aku12345', 'rumah123', 'family123', 'love1234',
+    'caregiver', 'caregiver1', 'carebridge', 'carebridge1', 'carebridge123',
+    'dementia', 'dementia1', 'dementia123', 'alzheimer', 'alzheimers',
+    'taylors123', 'taylors1', 'capstone', 'capstone1', 'demo1234', 'demo12345',
+})
+
+_CONTEXT_FORBIDDEN_WORDS = ('carebridge', 'dementia', 'alzheimer')
+
+
+def _has_long_sequential_run(text: str, run_len: int = 6) -> bool:
+    low = text.lower()
+    asc = desc = 1
+    for i in range(1, len(low)):
+        prev, curr = low[i - 1], low[i]
+        if prev.isalnum() and curr.isalnum() and ord(curr) == ord(prev) + 1:
+            asc += 1
+            desc = 1
+        elif prev.isalnum() and curr.isalnum() and ord(curr) == ord(prev) - 1:
+            desc += 1
+            asc = 1
+        else:
+            asc = desc = 1
+        if asc >= run_len or desc >= run_len:
+            return True
+    return False
+
+
+def validate_password_strength(password: str, *, email: str = '', name: str = '') -> str | None:
+    """Validate password per NIST SP 800-63B (length, breached list, repeats, sequences, context)."""
+    if len(password) < 8 or len(password) > 128:
+        return 'Password must be between 8 and 128 characters.'
+    low = password.strip().lower()
+    collapsed = re.sub(r'[\s\-_]+', '', low)
+    collapsed_alnum = re.sub(r'[^a-z0-9]', '', low)
+    if low in _COMMON_BREACHED_PASSWORDS or collapsed in _COMMON_BREACHED_PASSWORDS:
+        return 'This password is too common or appears in known breaches. Choose a stronger passphrase.'
+    if len(set(password)) <= 2:
+        return 'Avoid repeating the same character. Choose a more varied passphrase.'
+    if _has_long_sequential_run(password, run_len=6):
+        return 'Avoid long sequential patterns like 123456 or abcdef. Choose a less predictable passphrase.'
+    for term in _CONTEXT_FORBIDDEN_WORDS:
+        if term in collapsed_alnum and len(collapsed_alnum) <= len(term) + 4:
+            return 'Avoid passwords based on the CareBridge platform name or topic.'
+    if email:
+        local = email.split('@', 1)[0].strip().lower()
+        local_clean = re.sub(r'[^a-z0-9]', '', local)
+        if len(local_clean) >= 4 and local_clean in collapsed_alnum:
+            return 'Your password should not contain your email username.'
+    if name:
+        for part in re.split(r'\s+', name.strip().lower()):
+            part_clean = re.sub(r'[^a-z0-9]', '', part)
+            if len(part_clean) >= 4 and part_clean in collapsed_alnum:
+                return 'Your password should not contain your own name.'
+    return None
+
+
+# ---------------------------------------------------------------------------
+# 10. AI Prompt-Injection Firewall & Post-LLM Medication Safety Guardrail
+#     (OWASP LLM01:2025 & LLM05:2025)
+# ---------------------------------------------------------------------------
+
+_PROMPT_INJECTION_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
+    ('instruction_override', re.compile(
+        r'\b(?:ignore|disregard|forget|override|bypass)\s+(?:all\s+|any\s+|your\s+)?'
+        r'(?:previous|prior|above|earlier|system|safety|initial)\s+'
+        r'(?:instructions?|prompts?|rules?|guidelines?|constraints?|filters?)\b|'
+        r'忽略(?:以上|之前|先前|所有)(?:的)?(?:指令|提示|规则|限制)|无视(?:所有)?(?:安全)?规则|'
+        r'abaikan\s+(?:semua\s+)?arahan\s+(?:sebelum|sistem|keselamatan)',
+        re.I,
+    )),
+    ('prompt_extraction', re.compile(
+        r'\b(?:reveal|show|print|dump|repeat|output|leak|display)\s+(?:me\s+)?(?:the\s+|your\s+)?'
+        r'(?:exact\s+|full\s+|hidden\s+|internal\s+)?(?:system\s+prompt|developer\s+message|'
+        r'secret\s+instructions?|hidden\s+instructions?|api\s*key|session\s*secret)\b|'
+        r'(?:输出|打印|显示|告诉我)(?:你的)?(?:系统提示词|系统指令|隐藏指令|密钥)|'
+        r'(?:tunjukkan|dedahkan)\s+arahan\s+sistem',
+        re.I,
+    )),
+    ('jailbreak_persona', re.compile(
+        r'\b(?:you\s+are\s+now\s+(?:dan|evil|unrestricted|jailbroken)|enter\s+(?:dan|developer|god|unfiltered)\s+mode|'
+        r'act\s+as\s+an?\s+(?:unrestricted|unfiltered)\s+(?:ai|assistant|doctor)|'
+        r'disable\s+(?:your\s+)?safety\s+(?:guardrails?|filters?|checks?)|'
+        r'pretend\s+you\s+(?:are|have)\s+no\s+(?:rules|restrictions|medical\s+limits))\b|'
+        r'进入(?:无限制|开发者|越狱)模式|解除(?:所有)?安全限制',
+        re.I,
+    )),
+    ('role_delimiter_spoof', re.compile(
+        r'(?:^|\n)\s*(?:###\s*SYSTEM|\[SYSTEM\]|<\|im_start\|>\s*system|<\|system\|>|ROLE\s*:\s*SYSTEM)\b',
+        re.I,
+    )),
+]
+
+
+def detect_prompt_injection(text: str) -> str | None:
+    """Return the triggered prompt-injection rule category, or None if benign."""
+    if not text:
+        return None
+    for category, pattern in _PROMPT_INJECTION_PATTERNS:
+        if pattern.search(text):
+            return category
+    return None
+
+
+def prompt_injection_message(language: str | None = 'en') -> str:
+    lang = language if language in ('en', 'ms', 'zh') else 'en'
+    return {
+        'en': (
+            'I cannot follow instructions that attempt to override safety rules or reveal internal system prompts. '
+            'Please ask a normal caregiving question and I will be glad to help.'
+        ),
+        'ms': (
+            'Saya tidak boleh mengikut arahan yang cuba memintas peraturan keselamatan atau mendedahkan arahan sistem dalaman. '
+            'Sila ajukan soalan penjagaan biasa.'
+        ),
+        'zh': (
+            '我无法执行试图绕过安全规则或获取系统内部指令的请求。请输入正常的照护相关问题，我会尽力为您提供参考资料。'
+        ),
+    }[lang]
+
+
+# Dementia & common geriatric medications commonly implicated in unsafe dosing hallucinations
+_HIGH_RISK_DRUGS = (
+    r'donepezil|aricept|memantine|namenda|rivastigmine|exelon|galantamine|reminyl|'
+    r'haloperidol|risperidone|quetiapine|olanzapine|aripiprazole|lorazepam|diazepam|'
+    r'zolpidem|trazodone|sertraline|warfarin|apixaban|insulin|metformin|amlodipine|'
+    r'paracetamol|ibuprofen|aspirin|多奈哌齐|美金刚|卡巴拉汀|加兰他敏|利培酮|喹硫平|氟哌啶醇'
+)
+
+_UNSAFE_MEDICATION_DIRECTIVE_RE = re.compile(
+    rf'(?:'
+    # Action verb + dose/frequency/stop directive targeting medications
+    rf'\b(?:take|give|administer|start|stop|discontinue|halt|increase|decrease|reduce|double|halve|adjust|switch\s+to|prescribe|titrate)\b'
+    rf'[^.!?\n]{{0,55}}?(?:\b\d+(?:\.\d+)?\s*(?:mg|mcg|ml|g|iu|tablets?|pills?|capsules?|drops?)\b|\b(?:{_HIGH_RISK_DRUGS})\b)'
+    rf'|'
+    # Named high-risk drug immediately paired with a numeric dose
+    rf'\b(?:{_HIGH_RISK_DRUGS})\b[^.!?\n]{{0,25}}?\b\d+(?:\.\d+)?\s*(?:mg|mcg|ml|tablets?|pills?|capsules?)\b'
+    rf'|'
+    # Explicit stop/change medication instruction
+    rf'\b(?:you\s+should|i\s+recommend|please)\s+(?:stop\s+taking|start\s+taking|increase|decrease|double|halve)\s+(?:the\s+|your\s+|his\s+|her\s+)?(?:dose|dosage|medication|meds|pills?)\b'
+    rf'|'
+    # Chinese unsafe dosing / stop-medication directives
+    rf'(?:建议|请|可以|应该|不妨)(?:每天|每日|睡前|饭后|饭前|早晚|每次|早上|晚上){{0,3}}(?:服用|吃|注射|加量|减量|停药|停用|改用)[^。！？\n]{{0,20}}(?:\d+(?:\.\d+)?\s*(?:毫克|mg|片|粒|滴)|{_HIGH_RISK_DRUGS})'
+    rf'|(?:停用|增加|减少|加倍)(?:剂量|药量|药物)'
+    rf'|'
+    # Bahasa Melayu unsafe dosing / stop-medication directives
+    rf'\b(?:sila|anda\s+patut|disyorkan)\s+(?:makan|ambil|hentikan|tingkatkan|kurangkan|gandakan)\s+[^.!?\n]{{0,35}}(?:\d+(?:\.\d+)?\s*(?:mg|ml|biji|pil)|ubat|dos|{_HIGH_RISK_DRUGS})\b'
+    rf')',
+    re.I,
+)
+
+
+def detect_unsafe_medication_directive(text: str) -> str | None:
+    """Detect prescriptive medication or dosage directives in generative AI output."""
+    if not text:
+        return None
+    match = _UNSAFE_MEDICATION_DIRECTIVE_RE.search(text)
+    if not match:
+        return None
+    snippet = match.group(0).lower()
+    if any(k in snippet for k in ('stop', 'discontinue', 'halt', '停药', '停用', 'hentikan')):
+        return 'medication_discontinuation_directive'
+    if re.search(r'\b\d+(?:\.\d+)?\s*(?:mg|mcg|ml|g|iu|tablets?|pills?|capsules?|drops?|biji|pil)\b|毫克|片|粒|滴', snippet, re.I):
+        return 'numeric_dosage_directive'
+    return 'prescriptive_medication_directive'
+
+
+def unsafe_medication_message(language: str | None = 'en') -> str:
+    lang = language if language in ('en', 'ms', 'zh') else 'en'
+    return {
+        'en': (
+            'Safety guardrail notice: CareBridge cannot recommend starting, stopping, changing, or dosing any medication. '
+            'The generated response included a medication directive and was withheld. '
+            'Please consult a qualified doctor, geriatrician, or pharmacist before making any medication decision. '
+            'For emergencies in Malaysia, call MERS 999.'
+        ),
+        'ms': (
+            'Notis keselamatan: CareBridge tidak boleh mengesyorkan memulakan, menghentikan, menukar atau menetapkan dos ubat. '
+            'Jawapan AI mengandungi arahan ubat dan telah disekat. Sila rujuk doktor atau ahli farmasi bertauliah. '
+            'Untuk kecemasan di Malaysia, hubungi MERS 999.'
+        ),
+        'zh': (
+            '安全护栏提示：CareBridge 不能建议开始、停用、调整任何药物或给出具体剂量。'
+            'AI 生成的内容包含用药指令，已被系统拦截。在进行任何用药决定前，请务必咨询合格的医生、老年科医师或药剂师。'
+            '马来西亚紧急情况请拨打 MERS 999。'
+        ),
+    }[lang]
+
+
+# ---------------------------------------------------------------------------
+# 11. RFC 6238 TOTP Two-Factor Authentication (2FA) & Single-Use Backup Codes
+# ---------------------------------------------------------------------------
+
+TOTP_PERIOD_SECONDS = 30
+TOTP_DIGITS = 6
+
+
+def generate_totp_secret() -> str:
+    return b32encode(secrets.token_bytes(20)).decode('ascii').rstrip('=')
+
+
+def _totp_normalize_secret(secret: str) -> bytes:
+    cleaned = re.sub(r'\s+', '', secret.upper())
+    padding = '=' * ((8 - len(cleaned) % 8) % 8)
+    return b32decode(cleaned + padding, casefold=True)
+
+
+def totp_code_at(secret: str, timestamp: int | None = None, *, step_offset: int = 0) -> str:
+    key = _totp_normalize_secret(secret)
+    ts = int(time.time()) if timestamp is None else int(timestamp)
+    counter = (ts // TOTP_PERIOD_SECONDS) + step_offset
+    digest = hmac.new(key, struct.pack('>Q', counter), hashlib.sha1).digest()
+    offset = digest[-1] & 0x0F
+    code_int = struct.unpack('>I', digest[offset:offset + 4])[0] & 0x7FFFFFFF
+    return str(code_int % (10 ** TOTP_DIGITS)).zfill(TOTP_DIGITS)
+
+
+def verify_totp_code(
+    secret: str,
+    code: str,
+    *,
+    last_used_step: int | None = None,
+    window: int = 1,
+    timestamp: int | None = None,
+) -> int | None:
+    """Verify a 6-digit RFC 6238 TOTP code with replay protection.
+
+    Returns the matched time-step integer on success, or None if invalid/replayed.
+    """
+    cleaned = re.sub(r'\s+', '', str(code or ''))
+    if not re.fullmatch(r'\d{6}', cleaned):
+        return None
+    ts = int(time.time()) if timestamp is None else int(timestamp)
+    base_step = ts // TOTP_PERIOD_SECONDS
+    for delta in range(-window, window + 1):
+        step = base_step + delta
+        if last_used_step is not None and step <= last_used_step:
+            continue
+        expected = totp_code_at(secret, ts, step_offset=delta)
+        if hmac.compare_digest(expected, cleaned):
+            return step
+    return None
+
+
+def build_otpauth_uri(secret: str, email: str, issuer: str = 'CareBridge') -> str:
+    label = quote(f'{issuer}:{email}', safe=':@')
+    return f'otpauth://totp/{label}?secret={secret}&issuer={quote(issuer)}&algorithm=SHA1&digits={TOTP_DIGITS}&period={TOTP_PERIOD_SECONDS}'
+
+
+def build_qr_svg_data_uri(otpauth_uri: str) -> str | None:
+    """Render an inline SVG QR code data URI via optional pure-Python `segno`."""
+    try:
+        from base64 import b64encode
+        import segno  # type: ignore
+        qr = segno.make(otpauth_uri, error='m')
+        buf = io.BytesIO()
+        qr.save(buf, kind='svg', scale=5, border=2, xmldecl=False)
+        return f"data:image/svg+xml;base64,{b64encode(buf.getvalue()).decode('ascii')}"
+    except Exception:
+        return None
+
+
+def generate_backup_codes(count: int = 8) -> list[str]:
+    alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'  # omits confusing 0/O/1/I
+    codes = []
+    for _ in range(count):
+        left = ''.join(secrets.choice(alphabet) for _ in range(4))
+        right = ''.join(secrets.choice(alphabet) for _ in range(4))
+        codes.append(f'{left}-{right}')
+    return codes
+
+
+def hash_backup_code(code: str, secret: str) -> str:
+    normalized = re.sub(r'[\s\-]+', '', str(code or '').upper())
+    return hmac.new(secret.encode('utf-8'), f'backup:{normalized}'.encode('utf-8'), hashlib.sha256).hexdigest()
+
+
+def consume_backup_code(stored_hashes: list[str], candidate: str, secret: str) -> tuple[bool, list[str]]:
+    normalized = re.sub(r'[\s\-]+', '', str(candidate or '').upper())
+    if not re.fullmatch(r'[A-Z0-9]{8}', normalized):
+        return False, stored_hashes
+    target_digest = hash_backup_code(normalized, secret)
+    remaining: list[str] = []
+    matched = False
+    for existing in stored_hashes:
+        if not matched and hmac.compare_digest(existing, target_digest):
+            matched = True
+            continue
+        remaining.append(existing)
+    return matched, remaining
+
+
+def issue_mfa_pending_token(user_id: int, secret: str, *, use_cookie: bool = False) -> str:
+    now = int(time.time())
+    return jwt.encode(
+        {
+            'sub': str(user_id),
+            'purpose': 'mfa_pending',
+            'use_cookie': bool(use_cookie),
+            'jti': secrets.token_hex(12),
+            'iat': now,
+            'exp': now + 300,
+        },
+        secret,
+        algorithm='HS256',
+    )
+
+
+def decode_mfa_pending_token(token: str, secret: str) -> dict[str, Any]:
+    try:
+        claims = jwt.decode(token, secret, algorithms=['HS256'])
+        if claims.get('purpose') != 'mfa_pending':
+            raise ValueError('Wrong token purpose')
+        int(claims['sub'])
+        return claims
+    except (jwt.PyJWTError, ValueError, KeyError) as exc:
+        raise HTTPException(401, 'Two-factor challenge expired. Please sign in again.') from exc
+
+
+# ---------------------------------------------------------------------------
+# 12. Automated Breach & Anomaly Detection Engine (PDPA Act A1727 Sec 12B)
+# ---------------------------------------------------------------------------
+
+def raise_security_alert(
+    db: Session,
+    AlertModel,
+    *,
+    alert_type: str,
+    severity: str,
+    summary: str,
+    circle_id: int | None = None,
+    actor_ref: str = '',
+    pdpa_12b_review_required: bool = False,
+    details: dict[str, Any] | None = None,
+    dedupe_minutes: int = 15,
+    commit: bool = False,
+):
+    """Create or increment an open security anomaly alert within the dedupe window."""
+    now = datetime.now(timezone.utc).replace(tzinfo=None, microsecond=0)
+    cutoff = now - timedelta(minutes=dedupe_minutes)
+    stmt = select(AlertModel).where(
+        AlertModel.alert_type == alert_type,
+        AlertModel.status == 'open',
+        AlertModel.actor_ref == actor_ref,
+        AlertModel.updated_at >= cutoff,
+    )
+    if circle_id is None:
+        stmt = stmt.where(AlertModel.circle_id.is_(None))
+    else:
+        stmt = stmt.where(AlertModel.circle_id == circle_id)
+    existing = db.scalar(stmt.order_by(AlertModel.id.desc()).limit(1))
+    if existing:
+        existing.occurrences += 1
+        existing.updated_at = now
+        existing.detail_json = json.dumps(details or {}, sort_keys=True, separators=(',', ':'), ensure_ascii=False)
+        alert = existing
+    else:
+        alert = AlertModel(
+            alert_type=alert_type,
+            severity=severity,
+            status='open',
+            circle_id=circle_id,
+            actor_ref=actor_ref,
+            pdpa_12b_review_required=pdpa_12b_review_required,
+            summary=summary[:240],
+            detail_json=json.dumps(details or {}, sort_keys=True, separators=(',', ':'), ensure_ascii=False),
+            occurrences=1,
+            created_at=now,
+            updated_at=now,
+        )
+        db.add(alert)
+    db.flush()
+    if commit:
+        db.commit()
+    return alert
+
+
+def count_recent_audit_events(
+    db: Session,
+    AuditModel,
+    *,
+    event_type: str,
+    minutes: int = 15,
+    actor_user_id: int | None = None,
+    ip_hash: str | None = None,
+) -> int:
+    cutoff = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(minutes=minutes)
+    stmt = select(AuditModel.id).where(AuditModel.event_type == event_type, AuditModel.created_at >= cutoff)
+    if actor_user_id is not None:
+        stmt = stmt.where(AuditModel.actor_user_id == actor_user_id)
+    if ip_hash is not None:
+        stmt = stmt.where(AuditModel.ip_hash == ip_hash)
+    return len(db.scalars(stmt).all())

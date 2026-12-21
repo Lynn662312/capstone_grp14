@@ -1,0 +1,96 @@
+/* Role 4 Security, Tamper-Evident Integrity & PDPA Privacy Controls UI */
+.security-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 1.25rem;
+  margin-top: 1.25rem;
+}
+
+.security-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.security-kv {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  font-size: 0.9rem;
+  opacity: 0.88;
+}
+
+.security-actions-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  align-items: center;
+}
+
+.security-checkbox {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  padding: 0.65rem 0.75rem;
+  border-radius: 10px;
+  border: 1px solid rgba(120, 130, 125, 0.24);
+  cursor: pointer;
+}
+
+.security-checkbox input {
+  margin-top: 0.22rem;
+  width: auto;
+}
+
+.security-member-list,
+.security-audit-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  margin-top: 0.5rem;
+}
+
+.security-member-row,
+.security-audit-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.65rem 0.85rem;
+  border-radius: 10px;
+  border: 1px solid rgba(120, 130, 125, 0.22);
+  background: rgba(255, 255, 255, 0.45);
+}
+
+[data-theme="dark"] .security-member-row,
+[data-theme="dark"] .security-audit-row {
+  background: rgba(25, 32, 30, 0.55);
+}
+
+.hash-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.76rem;
+  padding: 0.16rem 0.5rem;
+  border-radius: 999px;
+  border: 1px solid rgba(40, 120, 95, 0.32);
+  color: inherit;
+  opacity: 0.86;
+}
+
+.danger-zone {
+  border-color: rgba(185, 55, 55, 0.38);
+}
+
+.btn-danger {
+  background: #b83333;
+  color: #ffffff;
+  border: 1px solid #9f2828;
+}
+
+.btn-danger:hover:not(:disabled) {
+  background: #9f2828;
+}

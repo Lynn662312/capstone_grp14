@@ -2,6 +2,9 @@
 declare const React: any;
 declare const ReactDOM: any;
 declare const AdminCatalog: any;
+declare const CircleSecurityPanel: any;
+declare const PrivacySecurityCenter: any;
+declare const AdminSecurityGovernance: any;
 declare namespace JSX { interface IntrinsicElements { [elemName: string]: any } interface ElementChildrenAttribute { children: {} } }
 
 const h: (...args: any[]) => any = (type: any, props: any, ...children: any[]) => {
@@ -16,7 +19,7 @@ const h: (...args: any[]) => any = (type: any, props: any, ...children: any[]) =
   return React.createElement(type, props, ...children);
 };
 
-type View = 'agent' | 'overview' | 'resources' | 'navigator' | 'knowledge' | 'circles' | 'logs' | 'admin';
+type View = 'agent' | 'overview' | 'resources' | 'navigator' | 'knowledge' | 'circles' | 'logs' | 'privacy' | 'admin';
 type Role = 'caregiver' | 'admin';
 interface User { id: number; name: string; email: string; role: Role }
 interface AuthSession { user: User; token: string }
@@ -139,7 +142,7 @@ function ResourceTile(p: { r: Resource; open: (r:Resource)=>void; key?: any }): 
 }
 async function api<T=any>(path: string, method: string='GET', body?: any): Promise<T> {
   const token = localStorage.getItem('carebridge_token');
-  const res = await fetch('/api'+path,{method,headers:{'Content-Type':'application/json', ...(token?{'Authorization':'Bearer '+token}:{})},body:body===undefined?undefined:JSON.stringify(body)});
+  const res = await fetch('/api'+path,{method,credentials:'same-origin',headers:{'Content-Type':'application/json', ...(token?{'Authorization':'Bearer '+token}:{})},body:body===undefined?undefined:JSON.stringify(body)});
   const payload = await res.json().catch(()=>({}));
   if(!res.ok) throw Error(typeof payload.detail==='string'?payload.detail:'Request failed ('+res.status+')');
   return payload as T;
@@ -386,7 +389,7 @@ class App extends React.Component {
       await this.acceptSession(result);
     }catch(err:any){this.setState({busy:false,authError:err.message})}
   }
-  logout(){localStorage.removeItem('carebridge_token');this.setState({user:null,circles:[],activeCircleId:null,tutorialCircleId:null,profileId:'',chatQuestion:'',chatMessages:this.loadHistory(null,null,''),chatLoading:false,clearChatConfirm:false,view:'overview'});this.showToast('Signed out.')}
+  logout(){api('/auth/logout','POST',{}).catch(()=>{});localStorage.removeItem('carebridge_token');this.setState({user:null,circles:[],activeCircleId:null,tutorialCircleId:null,profileId:'',chatQuestion:'',chatMessages:this.loadHistory(null,null,''),chatLoading:false,clearChatConfirm:false,view:'overview'});this.showToast('Signed out.')}
   async runNavigation() {
     this.setState({busy:true});
     try {const query='?stage='+encodeURIComponent(this.state.navStage)+'&need='+encodeURIComponent(this.state.navNeed);const navResult=await api<Navigation>('/navigation'+query);this.setState({navResult});}

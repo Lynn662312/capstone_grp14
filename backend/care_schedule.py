@@ -296,9 +296,12 @@ class ScheduleService:
     def members(self, db, circle, user):
         self.backend.agent_member(db, circle.id, user)
         Membership, User = self.backend.Membership, self.backend.User
+        now_utc = datetime.now(timezone.utc).replace(tzinfo=None)
         rows = db.execute(select(User.id, User.name, Membership.role)
                           .join(Membership, Membership.user_id == User.id)
-                          .where(Membership.circle_id == circle.id).order_by(User.id))
+                          .where(Membership.circle_id == circle.id,
+                                 or_(Membership.expires_at.is_(None), Membership.expires_at > now_utc))
+                          .order_by(User.id))
         return {row.id: {'id': row.id, 'name': row.name, 'role': row.role} for row in rows}
 
     def availability(self, db, circle_id, members, start, end):

@@ -48,6 +48,14 @@ from opentelemetry import trace
 from backend.social_auth import AccountExistsError, UnverifiedEmailError, install_social_auth
 from backend.social_auth import public_origin, session_secret_ready
 from backend.password_reset import email_delivery_ready, send_password_reset_email
+from backend.security_controls import (
+    CARE_LOG_HASH_FIELDS, ENC_PREFIX, EncryptedText, POLICY_VERSION_DEFAULT, SESSION_COOKIE_NAME, TAMPER_SENTINEL,
+    apply_security_headers, bind_postgres_rls_user, check_rate_limit, clear_session_cookie,
+    compute_care_log_hash, crisis_escalation_message, decrypt_field_value, define_security_models,
+    detect_crisis_kind, extract_session_token, hash_client_ip, hash_password, issue_jwt_token,
+    needs_password_rehash, peek_rate_limit_exceeded, postgres_rls_statements, record_audit_event,
+    redact_llm_messages, redact_malaysian_pii, set_session_cookie, verify_audit_chain, verify_password,
+)
 import json
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -65,6 +73,15 @@ SessionLocal = sessionmaker(bind=engine)
 
 class Base(DeclarativeBase):
     pass
+
+
+_SECURITY_MODELS = define_security_models(Base)
+RevokedToken = _SECURITY_MODELS['RevokedToken']
+SecurityRateLimit = _SECURITY_MODELS['SecurityRateLimit']
+SecurityAuditLog = _SECURITY_MODELS['SecurityAuditLog']
+CareLogRevision = _SECURITY_MODELS['CareLogRevision']
+ConsentRecord = _SECURITY_MODELS['ConsentRecord']
+UnansweredQuestion = _SECURITY_MODELS['UnansweredQuestion']
 
 class User(Base):
     __tablename__ = 'users'
@@ -171,6 +188,7 @@ class Membership(Base):
     circle_id: Mapped[int] = mapped_column(ForeignKey('circles.id'))
     user_id: Mapped[int] = mapped_column(ForeignKey('users.id'))
     role: Mapped[str] = mapped_column(String(30), default='member')
+    expires_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True, default=None)
 
 
 class AgentMemory(Base):
@@ -208,13 +226,15 @@ class CareLog(Base):
     created_by: Mapped[int] = mapped_column(ForeignKey('users.id'))
     date: Mapped[str] = mapped_column(String(16))
     mood: Mapped[str] = mapped_column(String(40), default='')
-    meals: Mapped[str] = mapped_column(Text, default='')
-    vitals: Mapped[str] = mapped_column(Text, default='')
-    behaviors: Mapped[str] = mapped_column(Text, default='')
-    activities: Mapped[str] = mapped_column(Text, default='')
-    notes: Mapped[str] = mapped_column(Text, default='')
-    medications: Mapped[str] = mapped_column(Text, default='', server_default='')
-    incidents: Mapped[str] = mapped_column(Text, default='', server_default='')
+    meals: Mapped[str] = mapped_column(EncryptedText, default='')
+    vitals: Mapped[str] = mapped_column(EncryptedText, default='')
+    behaviors: Mapped[str] = mapped_column(EncryptedText, default='')
+    activities: Mapped[str] = mapped_column(EncryptedText, default='')
+    notes: Mapped[str] = mapped_column(EncryptedText, default='')
+    medications: Mapped[str] = mapped_column(EncryptedText, default='', server_default='')
+    incidents: Mapped[str] = mapped_column(EncryptedText, default='', server_default='')
+    prev_hash: Mapped[str] = mapped_column(String(64), default='', server_default='')
+    entry_hash: Mapped[str] = mapped_column(String(64), default='', server_default='')
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
 
@@ -263,6 +283,7 @@ class AgentFeedback(Base):
 class AuthInput(BaseModel):
     email: str
     password: str
+    use_cookie: bool = False
 
 class Registration(AuthInput):
     name: str = Field(min_length=2, max_length=100)
@@ -355,6 +376,22 @@ class CircleIn(BaseModel):
 
 class MemberIn(BaseModel):
     email: str
+    role: Literal['member', 'temporary_carer'] = 'member'
+    expires_in_hours: int | None = Field(default=None, ge=1, le=2160)
+
+
+class ConsentIn(BaseModel):
+    data_processing: bool = True
+    ai_external_transfer: bool = False
+    policy_version: str = Field(default=POLICY_VERSION_DEFAULT, min_length=3, max_length=40)
+
+
+class AccountDeleteIn(BaseModel):
+    confirm: Literal['DELETE']
+
+
+class UnansweredResolveIn(BaseModel):
+    resolved: bool = True
 
 class TaskIn(BaseModel):
     title: str = Field(min_length=2, max_length=160)
@@ -422,6 +459,7 @@ async def observe_request(request, call_next):
             response = await call_next(request)
             status = response.status_code
             response.headers['X-Trace-ID'] = format(span.get_span_context().trace_id, '032x')
+            apply_security_headers(request, response)
             return response
         except Exception:
             span.set_status(trace.Status(trace.StatusCode.ERROR))
@@ -451,25 +489,23 @@ def db_session():
 
 
 def pass_hash(password: str) -> str:
-    salt = secrets.token_hex(16)
-    hashed = hashlib.pbkdf2_hmac('sha256', password.encode(), bytes.fromhex(salt), 350_000).hex()
-    return f'{salt}${hashed}'
+    return hash_password(password)
 
 
 def pass_ok(password: str, saved: str) -> bool:
-    try:
-        salt, digest = saved.split('$', 1)
-        actual = hashlib.pbkdf2_hmac('sha256', password.encode(), bytes.fromhex(salt), 350_000).hex()
-        return hmac.compare_digest(actual, digest)
-    except (ValueError, TypeError):
-        return False
+    return verify_password(password, saved)
 
 
-def token_for(user: User):
-    with SessionLocal() as db:
+def token_for(user: User, db: Session | None = None):
+    if db is not None:
         security_state = db.get(AccountSecurity, user.id)
         version = security_state.session_version if security_state else 0
-    return jwt.encode({'sub': str(user.id), 'ver': version, 'exp': datetime.now(timezone.utc) + timedelta(days=7)}, SESSION_SECRET, algorithm='HS256')
+    else:
+        with SessionLocal() as local_db:
+            security_state = local_db.get(AccountSecurity, user.id)
+            version = security_state.session_version if security_state else 0
+    encoded, _, _ = issue_jwt_token(user.id, version, SESSION_SECRET)
+    return encoded
 
 
 def create_social_handoff(provider: str, claims: dict) -> str:
@@ -524,21 +560,64 @@ def consume_social_handoff(ticket: str) -> dict:
 social_oauth = install_social_auth(app, SESSION_SECRET, create_social_handoff, consume_social_handoff)
 
 
-def current_user(credentials: HTTPAuthorizationCredentials | None = Depends(security), db: Session = Depends(db_session)):
-    if not credentials:
+def decode_session_claims(raw_token: str | None) -> dict:
+    if not raw_token:
         raise HTTPException(401, 'Please sign in first')
     try:
-        claims = jwt.decode(credentials.credentials, SESSION_SECRET, algorithms=['HS256'])
-        uid = int(claims['sub'])
+        claims = jwt.decode(raw_token, SESSION_SECRET, algorithms=['HS256'])
+        int(claims['sub'])
+        return claims
     except (jwt.PyJWTError, ValueError, KeyError):
         raise HTTPException(401, 'Invalid or expired session')
+
+
+def current_user(
+    credentials: HTTPAuthorizationCredentials | None = Depends(security),
+    db: Session = Depends(db_session),
+    request: Request = None,
+):
+    raw_token = extract_session_token(request, credentials, public_origin())
+    claims = decode_session_claims(raw_token)
+    uid = int(claims['sub'])
+    jti = claims.get('jti')
+    if jti and db.get(RevokedToken, str(jti)):
+        raise HTTPException(401, 'Session has been signed out. Please sign in again.')
     user = db.get(User, uid)
     if not user:
         raise HTTPException(401, 'User no longer exists')
     security_state = db.get(AccountSecurity, uid)
     if claims.get('ver', 0) != (security_state.session_version if security_state else 0):
         raise HTTPException(401, 'Session has expired. Please sign in again.')
+    bind_postgres_rls_user(db, user.id)
     return user
+
+
+def optional_current_user(
+    credentials: HTTPAuthorizationCredentials | None,
+    db: Session,
+    request: Request | None = None,
+) -> User | None:
+    if not credentials and not (request is not None and request.cookies.get(SESSION_COOKIE_NAME)):
+        return None
+    return current_user(credentials, db, request)
+
+
+def enforce_llm_rate_limit(db: Session, request: Request | None, user: User | None) -> None:
+    try:
+        limit = max(1, int(os.getenv('LLM_RATE_LIMIT_PER_WINDOW', '60')))
+    except ValueError:
+        limit = 60
+    subject = f'user:{user.id}' if user else f'ip:{hash_client_ip(request, SESSION_SECRET)}'
+    check_rate_limit(
+        db,
+        SecurityRateLimit,
+        SESSION_SECRET,
+        'llm_external',
+        [('subject', subject, limit)],
+        window_seconds=900,
+        detail='External AI request quota reached. Please wait before sending more AI requests.',
+        commit=True,
+    )
 
 
 def admin_user(user: User = Depends(current_user)):
@@ -565,26 +644,48 @@ def doc_out(r: Knowledge):
     return {x: getattr(r, x) for x in ('id', 'title', 'topic', 'stage', 'body', 'source', 'reviewed', 'demo')}
 
 
-def require_member(db: Session, circle_id: int, user: User):
+def active_membership_condition():
+    now_utc = datetime.now(timezone.utc).replace(tzinfo=None)
+    return or_(Membership.expires_at.is_(None), Membership.expires_at > now_utc)
+
+
+def get_active_membership(db: Session, circle_id: int, user_id: int) -> Membership | None:
+    return db.scalar(
+        select(Membership).where(
+            Membership.circle_id == circle_id,
+            Membership.user_id == user_id,
+            active_membership_condition(),
+        )
+    )
+
+
+def require_member(db: Session, circle_id: int, user: User, *, allow_temporary: bool = True):
+    # Strict separation of duties: system administrators cannot access private family care circles.
     circle = db.get(Circle, circle_id)
     if not circle:
         raise HTTPException(404, 'Circle not found')
-    membership = db.scalar(select(Membership).where(Membership.circle_id == circle_id, Membership.user_id == user.id))
-    if not membership and user.role != 'admin':
+    membership = get_active_membership(db, circle_id, user.id)
+    if not membership:
         raise HTTPException(403, 'You are not a member of this circle')
+    if not allow_temporary and membership.role == 'temporary_carer':
+        raise HTTPException(403, 'Temporary carers do not have permission for this action')
     return circle
 
 
 def circle_out(db: Session, circle: Circle):
+    now_utc = datetime.now(timezone.utc).replace(tzinfo=None)
     members = db.scalars(select(Membership).where(Membership.circle_id == circle.id)).all()
     tasks = db.scalars(select(Task).where(Task.circle_id == circle.id).order_by(Task.id.desc())).all()
     logs = db.scalars(select(CareLog).where(CareLog.circle_id == circle.id).order_by(CareLog.date.desc(), CareLog.id.desc())).all()
     patient = db.scalar(select(PatientProfile).where(PatientProfile.circle_id == circle.id))
     return {'patient': {'age':patient.age,'background':patient.background,'needs':patient.needs,'synthetic':patient.synthetic} if patient else None, 'id': circle.id, 'name': circle.name, 'recipient_name': circle.recipient_name,
             'stage': circle.stage, 'created_by': circle.created_by,
-            'members': [{'id': m.user_id, 'name': db.get(User, m.user_id).name, 'email': db.get(User, m.user_id).email, 'role': m.role} for m in members],
+            'members': [{'id': m.user_id, 'name': db.get(User, m.user_id).name, 'email': db.get(User, m.user_id).email, 'role': m.role,
+                         'expires_at': m.expires_at.isoformat() if m.expires_at else None,
+                         'expired': bool(m.expires_at and m.expires_at <= now_utc)} for m in members],
             'tasks': [{'id': t.id, 'title': t.title, 'due_date': t.due_date, 'assigned_to': t.assigned_to, 'done': t.done} for t in tasks],
             'logs': [{'id': l.id, 'date': l.date, **{field: getattr(l, field) for field in patient_status.FIELDS},
+                      'entry_hash': l.entry_hash or '',
                       'created_by_name': db.get(User, l.created_by).name} for l in logs]}
 
 
@@ -595,25 +696,150 @@ def health(db: Session = Depends(db_session)):
 
 
 @app.post('/api/auth/register')
-def register(data: Registration, db: Session = Depends(db_session)):
+def register(data: Registration, request: Request, response: Response, db: Session = Depends(db_session)):
+    ip_digest = hash_client_ip(request, SESSION_SECRET)
+    check_rate_limit(
+        db,
+        SecurityRateLimit,
+        SESSION_SECRET,
+        'auth_register',
+        [('ip', ip_digest, 20)],
+        window_seconds=900,
+        detail='Too many account registrations from this network. Please try again later.',
+        commit=True,
+    )
     email = data.email.lower().strip()
     if not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+', email):
         raise HTTPException(422, 'Invalid email address')
-    if len(data.password) < 8:
-        raise HTTPException(422, 'Password must be at least 8 characters')
+    if len(data.password) < 8 or len(data.password) > 128:
+        raise HTTPException(422, 'Password must be between 8 and 128 characters')
     if db.scalar(select(User).where(User.email == email)):
         raise HTTPException(409, 'This email is already registered')
     user = User(name=data.name.strip(), email=email, password_hash=pass_hash(data.password), role='caregiver')
-    db.add(user); db.commit(); db.refresh(user)
-    return {'user': user_out(user), 'token': token_for(user)}
+    db.add(user)
+    db.flush()
+    db.add(ConsentRecord(
+        user_id=user.id,
+        policy_version=POLICY_VERSION_DEFAULT,
+        data_processing=True,
+        ai_external_transfer=False,
+        ip_hash=ip_digest,
+    ))
+    record_audit_event(
+        db, SecurityAuditLog, event_type='auth.register', actor_user_id=user.id,
+        target_type='user', target_id=user.id, outcome='success', ip_hash=ip_digest,
+    )
+    db.commit()
+    db.refresh(user)
+    token = token_for(user, db)
+    if data.use_cookie or request.headers.get('x-use-session-cookie', '').lower() in ('1', 'true'):
+        set_session_cookie(response, token, request)
+    return {'user': user_out(user), 'token': token}
 
 
 @app.post('/api/auth/login')
-def login(data: AuthInput, db: Session = Depends(db_session)):
-    user = db.scalar(select(User).where(User.email == data.email.lower().strip()))
+def login(data: AuthInput, request: Request, response: Response, db: Session = Depends(db_session)):
+    email = data.email.lower().strip()
+    ip_digest = hash_client_ip(request, SESSION_SECRET)
+    fail_limits = [('email', email, 8), ('ip', ip_digest, 25)]
+    if peek_rate_limit_exceeded(db, SecurityRateLimit, SESSION_SECRET, 'auth_login_fail', fail_limits, window_seconds=900):
+        record_audit_event(
+            db, SecurityAuditLog, event_type='auth.login.rate_limited',
+            target_type='email_hash', target_id=hashlib.sha256(email.encode()).hexdigest()[:16],
+            outcome='rate_limited', ip_hash=ip_digest, commit=True,
+        )
+        raise HTTPException(429, 'Too many failed sign-in attempts. Please try again in 15 minutes.', headers={'Retry-After': '900'})
+    user = db.scalar(select(User).where(User.email == email))
     if not user or not pass_ok(data.password, user.password_hash):
+        try:
+            check_rate_limit(
+                db, SecurityRateLimit, SESSION_SECRET, 'auth_login_fail', fail_limits,
+                window_seconds=900,
+                detail='Too many failed sign-in attempts. Please try again in 15 minutes.',
+                commit=True,
+            )
+        except HTTPException:
+            record_audit_event(
+                db, SecurityAuditLog, event_type='auth.login.rate_limited',
+                actor_user_id=user.id if user else None,
+                target_type='email_hash', target_id=hashlib.sha256(email.encode()).hexdigest()[:16],
+                outcome='rate_limited', ip_hash=ip_digest, commit=True,
+            )
+            raise
+        record_audit_event(
+            db, SecurityAuditLog, event_type='auth.login.failed',
+            actor_user_id=user.id if user else None,
+            target_type='email_hash', target_id=hashlib.sha256(email.encode()).hexdigest()[:16],
+            outcome='denied', ip_hash=ip_digest, commit=True,
+        )
         raise HTTPException(401, 'Incorrect email or password')
-    return {'user': user_out(user), 'token': token_for(user)}
+    if needs_password_rehash(user.password_hash):
+        user.password_hash = pass_hash(data.password)
+    record_audit_event(
+        db, SecurityAuditLog, event_type='auth.login.succeeded',
+        actor_user_id=user.id, target_type='user', target_id=user.id,
+        outcome='success', ip_hash=ip_digest, commit=True,
+    )
+    token = token_for(user, db)
+    if data.use_cookie or request.headers.get('x-use-session-cookie', '').lower() in ('1', 'true'):
+        set_session_cookie(response, token, request)
+    return {'user': user_out(user), 'token': token}
+
+
+@app.post('/api/auth/logout')
+def logout_session(
+    request: Request,
+    response: Response,
+    credentials: HTTPAuthorizationCredentials | None = Depends(security),
+    db: Session = Depends(db_session),
+):
+    raw_token = extract_session_token(request, credentials, public_origin())
+    claims = decode_session_claims(raw_token)
+    user = current_user(credentials, db, request)
+    now = int(time.time())
+    db.execute(delete(RevokedToken).where(RevokedToken.expires_at < now))
+    jti = claims.get('jti')
+    if jti:
+        if not db.get(RevokedToken, str(jti)):
+            db.add(RevokedToken(jti=str(jti), user_id=user.id, expires_at=int(claims.get('exp', now + 86400))))
+    else:
+        state = db.get(AccountSecurity, user.id)
+        if state:
+            state.session_version += 1
+        else:
+            db.add(AccountSecurity(user_id=user.id, session_version=1))
+    record_audit_event(
+        db, SecurityAuditLog, event_type='auth.logout',
+        actor_user_id=user.id, target_type='session', target_id=str(jti or 'legacy'),
+        outcome='success', ip_hash=hash_client_ip(request, SESSION_SECRET), commit=True,
+    )
+    clear_session_cookie(response, request)
+    return {'signed_out': True}
+
+
+@app.post('/api/auth/logout-all')
+def logout_all_sessions(
+    request: Request,
+    response: Response,
+    user: User = Depends(current_user),
+    db: Session = Depends(db_session),
+):
+    state = db.get(AccountSecurity, user.id)
+    if state:
+        state.session_version += 1
+        version = state.session_version
+    else:
+        version = 1
+        db.add(AccountSecurity(user_id=user.id, session_version=version))
+    db.execute(delete(SocialLoginHandoff).where(SocialLoginHandoff.user_id == user.id))
+    record_audit_event(
+        db, SecurityAuditLog, event_type='auth.logout_all',
+        actor_user_id=user.id, target_type='user', target_id=user.id,
+        outcome='success', ip_hash=hash_client_ip(request, SESSION_SECRET),
+        details={'session_version': version}, commit=True,
+    )
+    clear_session_cookie(response, request)
+    return {'signed_out_all': True, 'session_version': version}
 
 
 @app.get('/api/auth/me')
@@ -696,6 +922,10 @@ def reset_password(data: ResetPasswordInput, db: Session = Depends(db_session)):
         db.add(AccountSecurity(user_id=row.user_id, session_version=1))
     db.execute(delete(PasswordResetToken).where(PasswordResetToken.user_id == row.user_id))
     db.execute(delete(SocialLoginHandoff).where(SocialLoginHandoff.user_id == row.user_id))
+    record_audit_event(
+        db, SecurityAuditLog, event_type='auth.password_reset.completed',
+        actor_user_id=row.user_id, target_type='user', target_id=row.user_id, outcome='success',
+    )
     db.commit()
     return {'message': 'Your password has been reset. Please sign in with your new password.'}
 
@@ -764,11 +994,15 @@ async def request_llm(messages: list[dict]) -> str | None:
     # DeepSeek's thinking tokens share the completion budget with the final text.
     # Keep thinking enabled and give both routing and generation enough room.
     budget = 4096 if translating else 2048
+    # Scrub Malaysian & general PII from outbound user/assistant payloads before leaving the server.
+    outbound_messages, pii_categories = redact_llm_messages(messages)
+    if pii_categories:
+        log.info(json.dumps({'event': 'security.pii.redacted_before_llm', 'categories': pii_categories}))
     try:
         async with httpx.AsyncClient(timeout=60) as client:
             for attempt in range(2):
                 resp = await client.post(f'{base}/chat/completions', headers={'Authorization': f'Bearer {key}'}, json={
-                    'model': model, 'temperature': 0.2, 'max_tokens': budget, 'messages': messages})
+                    'model': model, 'temperature': 0.2, 'max_tokens': budget, 'messages': outbound_messages})
                 resp.raise_for_status()
                 payload=resp.json()
                 choice = payload['choices'][0]
@@ -982,9 +1216,24 @@ def mock_profiles():
 
 
 
+def record_unanswered_question(db: Session, question: str, language: str | None, source_mode: str) -> None:
+    """Persist a zero-identity, Malaysian-PII-scrubbed retrieval miss for admin curation."""
+    scrubbed, cats = redact_malaysian_pii((question or '').strip())
+    if not scrubbed:
+        return
+    db.add(UnansweredQuestion(
+        redacted_question=scrubbed[:1000],
+        language=(language or 'en')[:8],
+        source_mode=source_mode[:32],
+        pii_redacted=bool(cats),
+        resolved=False,
+    ))
+    db.flush()
+
+
 def prepare_care_log_draft(db: Session, user: User, circle_id: int, text_value: str):
     circle = db.get(Circle, circle_id)
-    if not circle or not db.scalar(select(Membership).where(Membership.circle_id == circle_id, Membership.user_id == user.id)):
+    if not circle or not get_active_membership(db, circle_id, user.id):
         raise HTTPException(403, 'You are not a member of this care circle')
     text_value = text_value.strip()
     if not text_value:
@@ -998,9 +1247,14 @@ def prepare_care_log_draft(db: Session, user: User, circle_id: int, text_value: 
 
 
 @app.delete('/api/knowledge/conversations/{conversation_id}')
-def clear_conversation_state(conversation_id: str, db: Session = Depends(db_session), credentials: HTTPAuthorizationCredentials | None = Depends(security)):
+def clear_conversation_state(
+    conversation_id: str,
+    request: Request,
+    db: Session = Depends(db_session),
+    credentials: HTTPAuthorizationCredentials | None = Depends(security),
+):
     if not re.fullmatch(r'[a-f0-9]{32}',conversation_id): raise HTTPException(422,'Invalid conversation ID')
-    user=current_user(credentials,db) if credentials else None
+    user=optional_current_user(credentials, db, request)
     state=db.get(ClarificationState,conversation_id)
     if state:
         if state.user_id != (user.id if user else None): raise HTTPException(403,'Conversation does not belong to this account')
@@ -1108,13 +1362,18 @@ async def build_patient_status(db: Session, circle: Circle, data: PatientStatusI
 
 
 @app.post('/api/patient-status/ask')
-async def ask_patient_status(data: PatientStatusInput, db: Session = Depends(db_session),
+async def ask_patient_status(data: PatientStatusInput, request: Request, db: Session = Depends(db_session),
                              user: User = Depends(current_user)):
+    if data.use_llm:
+        enforce_llm_rate_limit(db, request, user)
     if data.circle_id:
         circle = agent_member(db, data.circle_id, user)
     else:
-        circles = db.scalars(select(Circle).join(Membership).where(Membership.user_id == user.id)
-                             .distinct().limit(2)).all()
+        circles = db.scalars(
+            select(Circle).join(Membership)
+            .where(Membership.user_id == user.id, active_membership_condition())
+            .distinct().limit(2)
+        ).all()
         if len(circles) != 1:
             raise HTTPException(422, 'Select one care recipient before querying patient status')
         circle = circles[0]
@@ -1172,12 +1431,30 @@ def facility_map_chat_result(question: str, language: str, rewritten_query: str 
 
 
 @app.post('/api/knowledge/ask')
-async def ask(data: AskInput, db: Session = Depends(db_session), credentials: HTTPAuthorizationCredentials | None = Depends(security)):
+async def ask(
+    data: AskInput,
+    request: Request,
+    db: Session = Depends(db_session),
+    credentials: HTTPAuthorizationCredentials | None = Depends(security),
+):
+    if data.use_llm:
+        pre_user = None
+        if credentials or request.cookies.get(SESSION_COOKIE_NAME):
+            try:
+                pre_user = optional_current_user(credentials, db, request)
+            except HTTPException:
+                pre_user = None
+        enforce_llm_rate_limit(db, request, pre_user)
     with write_transaction(db):
-        return await answer_knowledge(data, db, credentials)
+        return await answer_knowledge(data, db, credentials, request)
 
 
-async def answer_knowledge(data: AskInput, db: Session, credentials: HTTPAuthorizationCredentials | None):
+async def answer_knowledge(
+    data: AskInput,
+    db: Session,
+    credentials: HTTPAuthorizationCredentials | None,
+    request: Request | None = None,
+):
     docs = db.scalars(select(Knowledge).where(Knowledge.deleted.is_(False))).all()
     selected_guide = next((doc for doc in docs if doc.id == data.knowledge_id), None) if data.knowledge_id else None
     if data.knowledge_id and not selected_guide:
@@ -1190,15 +1467,18 @@ async def answer_knowledge(data: AskInput, db: Session, credentials: HTTPAuthori
     profile = next((p for p in PROFILES if p['id'] == data.profile_id), None)
     if data.profile_id and not profile:
         raise HTTPException(404, 'Demo profile not found')
-    user = current_user(credentials, db) if credentials else None
+    user = optional_current_user(credentials, db, request)
     # Do not guess which patient the user means when several circles exist.
-    # Automatic matching only considers circles of which this user is a member.
+    # Automatic matching only considers circles of which this user is an active member.
     automatic_circle_id = None
     ambiguous_patients = False
     multiple_patients = False
     if (data.auto_personalize or patient_status.is_status_lookup(data.question)) and user and not data.circle_id and not data.profile_id:
-        circles = db.scalars(select(Circle).join(Membership, Membership.circle_id == Circle.id)
-                             .where(Membership.user_id == user.id).order_by(Circle.id)).unique().all()
+        circles = db.scalars(
+            select(Circle).join(Membership, Membership.circle_id == Circle.id)
+            .where(Membership.user_id == user.id, active_membership_condition())
+            .order_by(Circle.id)
+        ).unique().all()
         if len(circles) == 1:
             automatic_circle_id = circles[0].id
         elif len(circles) > 1:
@@ -1231,7 +1511,7 @@ async def answer_knowledge(data: AskInput, db: Session, credentials: HTTPAuthori
     if data.circle_id:
         if not user:
             raise HTTPException(401, 'Please sign in first')
-        membership = db.scalar(select(Membership).where(Membership.circle_id == data.circle_id, Membership.user_id == user.id))
+        membership = get_active_membership(db, data.circle_id, user.id)
         if not membership:
             raise HTTPException(403, 'You are not a member of this circle')
     if data.remember and (not user or not data.use_llm):
@@ -1239,8 +1519,18 @@ async def answer_knowledge(data: AskInput, db: Session, credentials: HTTPAuthori
     memory_scope = f'circle:{effective_circle_id}' if (data.circle_id or (multiple_patients and effective_circle_id)) else (f'demo:{data.profile_id}' if data.profile_id else 'general')
     memory = db.scalar(select(AgentMemory).where(AgentMemory.user_id == user.id, AgentMemory.scope == memory_scope)) if data.remember and user else None
     memory_text = memory.summary if memory and not ambiguous_patients else ''
-    if URGENT_TERMS.search(data.question):
-        return {'answer':'This may be urgent. Contact local emergency services immediately when there is immediate danger or a person is missing. This demo cannot assess emergencies.', 'citations':[], 'mode':'urgent_notice', 'disclaimer':'Educational information only.'}
+    crisis_kind = detect_crisis_kind(data.question, URGENT_TERMS)
+    if crisis_kind:
+        crisis_lang = patient_status.pick_language(
+            data.question, [turn.content for turn in effective_history if turn.role == 'user'], data.response_language,
+        )
+        return {
+            'answer': crisis_escalation_message(crisis_kind, crisis_lang),
+            'citations': [],
+            'mode': 'urgent_notice',
+            'crisis_category': crisis_kind,
+            'disclaimer': 'Educational information only.',
+        }
     previous_status = next((turn for turn in reversed(effective_history) if turn.role == 'assistant'), None)
     status_translation = (previous_status and previous_status.tool_name == 'patient_status'
                           and patient_status.LANGUAGE_ONLY.fullmatch(data.question))
@@ -1448,6 +1738,7 @@ async def answer_knowledge(data: AskInput, db: Session, credentials: HTTPAuthori
         with operation('knowledge.search'):
             found=[selected_guide] if selected_guide else search_knowledge_database(db,rewritten_query or data.question)
         if not found:
+            record_unanswered_question(db, data.question, response_language or data.response_language, 'knowledge_search_empty')
             answer={'zh':'知识库中没有找到匹配的文档。请换个标题、编号或关键词再试。','ms':'Tiada dokumen sepadan ditemui. Cuba tajuk, nombor atau kata kunci lain.','en':'No matching document was found. Try another title, number or keyword.'}.get(response_language or 'en')
             return {'answer':answer,'citations':[],'documents':[],'mode':'knowledge_search_empty'}
         citations=[{'id':doc.id,'title':doc.title,'source':doc.source,'reviewed':doc.reviewed,'demo':doc.demo} for doc in found]
@@ -1482,8 +1773,8 @@ async def answer_knowledge(data: AskInput, db: Session, credentials: HTTPAuthori
         query += '\nPrior user conversation summary: ' + memory_text
     context_info = None
     if effective_circle_id:
-        user = current_user(credentials, db)
-        membership = db.scalar(select(Membership).where(Membership.circle_id == effective_circle_id, Membership.user_id == user.id))
+        user = current_user(credentials, db, request)
+        membership = get_active_membership(db, effective_circle_id, user.id)
         if not membership:
             raise HTTPException(403, 'You are not a member of this circle')
         circle = db.get(Circle, effective_circle_id)
@@ -1505,6 +1796,7 @@ async def answer_knowledge(data: AskInput, db: Session, credentials: HTTPAuthori
         except Exception:
             raise HTTPException(503, 'Vector search unavailable. Check the embedding setup and database.')
         if not hits:
+            record_unanswered_question(db, data.question, response_language or data.response_language, 'embedding_retrieval')
             return {'answer':'No tutorials are available. Consult a qualified professional.', 'citations':[], 'mode':'embedding_retrieval', 'disclaimer':'Educational information only.'}
         answer = 'Potentially relevant sample care methods (check the source and suitability with a professional):\n\n' + '\n\n'.join(
             f"[{item['method_id']}] {item['title']}: {' '.join(item['care_steps'])}\nWhen to seek help: {item['seek_help']}" for _, item in hits)
@@ -1542,6 +1834,7 @@ async def answer_knowledge(data: AskInput, db: Session, credentials: HTTPAuthori
     ranked = sorted(docs, key=score, reverse=True)
     picked = [d for d in ranked if score(d) > 0][:3]
     if not picked:
+        record_unanswered_question(db, data.question, response_language or data.response_language, 'retrieval_only')
         return {'answer': 'I could not find a sufficiently relevant document in this demo knowledge base. Please try a more specific caregiving question or consult a qualified professional.', 'citations': [], 'mode': 'retrieval_only', 'disclaimer': 'Educational information only; not a medical diagnosis.'}
     if data.use_llm and not os.getenv('LLM_API_KEY', '').strip():
         raise HTTPException(503, 'LLM is not configured. Set LLM_API_KEY on the server.')
@@ -1580,13 +1873,16 @@ async def answer_knowledge(data: AskInput, db: Session, credentials: HTTPAuthori
             'mode': mode, 'llm_fallback':llm_incomplete, 'disclaimer': 'Educational information only; not a medical diagnosis. In emergencies, contact local emergency services.'}
 
 
-def agent_member(db: Session, circle_id: int, user: User):
+def agent_member(db: Session, circle_id: int, user: User, *, allow_temporary: bool = True):
     # Administrative role does not grant access to another circle's private records.
     circle = db.get(Circle, circle_id)
     if not circle:
         raise HTTPException(404, 'Circle not found')
-    if not db.scalar(select(Membership).where(Membership.circle_id == circle_id, Membership.user_id == user.id)):
+    membership = get_active_membership(db, circle_id, user.id)
+    if not membership:
         raise HTTPException(403, 'You are not a member of this circle')
+    if not allow_temporary and membership.role == 'temporary_carer':
+        raise HTTPException(403, 'Temporary carers do not have permission for this action')
     return circle
 
 
@@ -1616,8 +1912,14 @@ async def execute_agent_tool(data: AgentRequest, db: Session, user: User):
     question = data.question.strip()
     if not question:
         raise HTTPException(422, 'Question cannot be blank')
-    if URGENT_TERMS.search(question):
-        return {'tool':'safety', 'notice':'Possible emergency: seek immediate local emergency assistance when someone is in danger or missing.', 'items':[]}
+    crisis_kind = detect_crisis_kind(question, URGENT_TERMS)
+    if crisis_kind:
+        return {
+            'tool': 'safety',
+            'crisis_category': crisis_kind,
+            'notice': crisis_escalation_message(crisis_kind, data.language),
+            'items': [],
+        }
     action = choose_tool(question) if data.action == 'auto' else data.action
     circle = agent_member(db, data.circle_id, user) if data.circle_id else None
     # Ordinary greetings and unrelated requests should not invoke retrieval.
@@ -1781,9 +2083,63 @@ def navigation(stage: str = 'Mild', need: str = 'General support', db: Session =
             'notice': 'Guided browsing only. This is not a clinical staging, diagnosis, or emergency triage tool.'}
 
 
+def append_chained_care_log(db: Session, circle_id: int, created_by: int, fields: dict) -> CareLog:
+    """Create a new CareLog row linked into the circle's tamper-evident SHA-256 hash chain."""
+    locked_row(db, Circle, Circle.id == circle_id)
+    last_hash = db.scalar(
+        select(CareLog.entry_hash)
+        .where(CareLog.circle_id == circle_id, CareLog.entry_hash != '')
+        .order_by(CareLog.id.desc())
+        .limit(1)
+    ) or 'GENESIS'
+    normalized = {key: str(fields.get(key, '') or '') for key in CARE_LOG_HASH_FIELDS}
+    entry_hash = compute_care_log_hash(last_hash, circle_id, created_by, normalized)
+    entry = CareLog(
+        circle_id=circle_id,
+        created_by=created_by,
+        prev_hash=last_hash,
+        entry_hash=entry_hash,
+        **normalized,
+    )
+    db.add(entry)
+    db.flush()
+    return entry
+
+
+def rechain_circle_logs(db: Session, circle_id: int) -> None:
+    """Recompute forward SHA-256 chain after an authorized, revision-logged CareLog edit."""
+    rows = db.scalars(select(CareLog).where(CareLog.circle_id == circle_id).order_by(CareLog.id.asc())).all()
+    prev = 'GENESIS'
+    for row in rows:
+        fields = {key: str(getattr(row, key, '') or '') for key in CARE_LOG_HASH_FIELDS}
+        row.prev_hash = prev
+        row.entry_hash = compute_care_log_hash(prev, circle_id, row.created_by, fields)
+        prev = row.entry_hash
+    db.flush()
+
+
+def erase_circle_records(db: Session, circle_id: int) -> None:
+    """Cascade-delete all dependent records belonging to a care circle (PDPA erasure)."""
+    db.execute(delete(CareLogRevision).where(CareLogRevision.circle_id == circle_id))
+    db.execute(delete(CareLogDraft).where(CareLogDraft.circle_id == circle_id))
+    db.execute(delete(CareLog).where(CareLog.circle_id == circle_id))
+    db.execute(delete(AgentDraft).where(AgentDraft.circle_id == circle_id))
+    db.execute(delete(Task).where(Task.circle_id == circle_id))
+    db.execute(delete(PatientProfile).where(PatientProfile.circle_id == circle_id))
+    db.execute(delete(DemoFamilySeed).where(DemoFamilySeed.circle_id == circle_id))
+    for extra_table in ('assistant_availability_workflows', 'circle_schedule_availability', 'circle_schedule_plans'):
+        tbl = Base.metadata.tables.get(extra_table)
+        if tbl is not None and 'circle_id' in tbl.c:
+            db.execute(delete(tbl).where(tbl.c.circle_id == circle_id))
+    db.execute(delete(Membership).where(Membership.circle_id == circle_id))
+    db.execute(delete(Circle).where(Circle.id == circle_id))
+
+
 @app.get('/api/circles')
 def list_circles(db: Session = Depends(db_session), user: User = Depends(current_user)):
-    ids = db.scalars(select(Membership.circle_id).where(Membership.user_id == user.id)).all()
+    ids = db.scalars(
+        select(Membership.circle_id).where(Membership.user_id == user.id, active_membership_condition())
+    ).all()
     return [circle_out(db, c) for c in db.scalars(select(Circle).where(Circle.id.in_(ids))).all()]
 
 
@@ -1794,23 +2150,87 @@ def create_circle(data: CircleIn, db: Session = Depends(db_session), user: User 
         db.add(circle)
         db.flush()
         db.add(Membership(circle_id=circle.id, user_id=user.id, role='owner'))
+        db.flush()
+        record_audit_event(
+            db, SecurityAuditLog, event_type='circle.created',
+            actor_user_id=user.id, circle_id=circle.id, target_type='circle', target_id=circle.id,
+        )
     return circle_out(db, circle)
 
 
 @app.post('/api/circles/{circle_id}/members')
 def add_member(circle_id: int, data: MemberIn, db: Session = Depends(db_session), user: User = Depends(current_user)):
     with write_transaction(db):
-        circle = require_member(db, circle_id, user)
-        if circle.created_by != user.id and user.role != 'admin':
+        circle = require_member(db, circle_id, user, allow_temporary=False)
+        owner_membership = get_active_membership(db, circle_id, user.id)
+        if circle.created_by != user.id and (not owner_membership or owner_membership.role != 'owner'):
             raise HTTPException(403, 'Only the circle owner can add members')
         locked_row(db, Circle, Circle.id == circle_id)
         target = db.scalar(select(User).where(User.email == data.email.lower().strip()))
         if not target:
             raise HTTPException(404, 'Account not found. Ask them to register first.')
-        if db.scalar(select(Membership).where(Membership.circle_id == circle_id, Membership.user_id == target.id)):
-            raise HTTPException(409, 'Already a member')
-        db.add(Membership(circle_id=circle_id, user_id=target.id, role='member'))
+        expires_at = None
+        if data.expires_in_hours is not None:
+            expires_at = datetime.now(timezone.utc).replace(tzinfo=None, microsecond=0) + timedelta(hours=data.expires_in_hours)
+        elif data.role == 'temporary_carer':
+            expires_at = datetime.now(timezone.utc).replace(tzinfo=None, microsecond=0) + timedelta(hours=72)
+        existing = db.scalar(select(Membership).where(Membership.circle_id == circle_id, Membership.user_id == target.id))
+        now_utc = datetime.now(timezone.utc).replace(tzinfo=None)
+        if existing:
+            if existing.expires_at is None or existing.expires_at > now_utc:
+                raise HTTPException(409, 'Already a member')
+            existing.role = data.role
+            existing.expires_at = expires_at
+        else:
+            db.add(Membership(circle_id=circle_id, user_id=target.id, role=data.role, expires_at=expires_at))
+        record_audit_event(
+            db, SecurityAuditLog, event_type='circle.member.added',
+            actor_user_id=user.id, circle_id=circle_id, target_type='user', target_id=target.id,
+            details={'role': data.role, 'expires_at': expires_at.isoformat() if expires_at else None},
+        )
     return circle_out(db, circle)
+
+
+@app.delete('/api/circles/{circle_id}/members/{member_user_id}')
+def revoke_member(circle_id: int, member_user_id: int, db: Session = Depends(db_session), user: User = Depends(current_user)):
+    with write_transaction(db):
+        circle = require_member(db, circle_id, user, allow_temporary=False)
+        owner_membership = get_active_membership(db, circle_id, user.id)
+        if circle.created_by != user.id and (not owner_membership or owner_membership.role != 'owner'):
+            raise HTTPException(403, 'Only the circle owner can revoke member access')
+        locked_row(db, Circle, Circle.id == circle_id)
+        if member_user_id == circle.created_by:
+            raise HTTPException(422, 'The circle owner cannot be revoked')
+        membership = db.scalar(
+            select(Membership).where(Membership.circle_id == circle_id, Membership.user_id == member_user_id)
+        )
+        if not membership:
+            raise HTTPException(404, 'Member not found in this circle')
+        revoked_role = membership.role
+        db.delete(membership)
+        db.execute(delete(AgentDraft).where(AgentDraft.circle_id == circle_id, AgentDraft.user_id == member_user_id, AgentDraft.completed_task_id.is_(None)))
+        db.execute(delete(CareLogDraft).where(CareLogDraft.circle_id == circle_id, CareLogDraft.user_id == member_user_id, CareLogDraft.completed_log_id.is_(None)))
+        record_audit_event(
+            db, SecurityAuditLog, event_type='circle.member.revoked',
+            actor_user_id=user.id, circle_id=circle_id, target_type='user', target_id=member_user_id,
+            details={'previous_role': revoked_role},
+        )
+    return circle_out(db, circle)
+
+
+@app.delete('/api/circles/{circle_id}')
+def delete_circle(circle_id: int, db: Session = Depends(db_session), user: User = Depends(current_user)):
+    with write_transaction(db):
+        circle = require_member(db, circle_id, user, allow_temporary=False)
+        if circle.created_by != user.id:
+            raise HTTPException(403, 'Only the circle owner can delete this care circle')
+        locked_row(db, Circle, Circle.id == circle_id)
+        erase_circle_records(db, circle_id)
+        record_audit_event(
+            db, SecurityAuditLog, event_type='circle.deleted',
+            actor_user_id=user.id, circle_id=circle_id, target_type='circle', target_id=circle_id,
+        )
+    return {'deleted': True, 'circle_id': circle_id}
 
 
 @app.post('/api/circles/{circle_id}/tasks')
@@ -1840,8 +2260,13 @@ def create_log(circle_id: int, data: LogIn, db: Session = Depends(db_session), u
         date.fromisoformat(data.date)
     except ValueError:
         raise HTTPException(422, 'Invalid date; use YYYY-MM-DD') from None
-    db.add(CareLog(circle_id=circle_id, created_by=user.id, **data.model_dump()))
-    db.commit()
+    with write_transaction(db):
+        entry = append_chained_care_log(db, circle_id, user.id, data.model_dump())
+        record_audit_event(
+            db, SecurityAuditLog, event_type='care_log.created',
+            actor_user_id=user.id, circle_id=circle_id, target_type='care_log', target_id=entry.id,
+            details={'entry_hash': entry.entry_hash[:16]},
+        )
     return circle_out(db, circle)
 
 
@@ -1851,6 +2276,9 @@ def update_care_log(log_id: int, data: LogIn, db: Session = Depends(db_session),
     entry = db.get(CareLog, log_id)
     if not entry: raise HTTPException(404, 'Care record not found')
     agent_member(db, entry.circle_id, user)
+    membership = get_active_membership(db, entry.circle_id, user.id)
+    if membership and membership.role == 'temporary_carer' and entry.created_by != user.id:
+        raise HTTPException(403, 'Temporary carers cannot modify care records created by other members')
     try:
         if not re.fullmatch(r'\d{4}-\d{2}-\d{2}', data.date): raise ValueError()
         date.fromisoformat(data.date)
@@ -1858,16 +2286,342 @@ def update_care_log(log_id: int, data: LogIn, db: Session = Depends(db_session),
     updates = data.model_dump(exclude={'medications', 'incidents'} - data.model_fields_set)
     for key,value in updates.items():
         if len(value)>2000 or (key=='mood' and len(value)>40): raise HTTPException(422, 'Care record field is too long')
-        setattr(entry,key,value)
-    db.commit()
-    return {'saved':True,'id':entry.id}
+    with write_transaction(db):
+        locked_row(db, Circle, Circle.id == entry.circle_id)
+        prior_snapshot = {key: str(getattr(entry, key, '') or '') for key in CARE_LOG_HASH_FIELDS}
+        prior_hash = entry.entry_hash or ''
+        for key, value in updates.items():
+            setattr(entry, key, value)
+        rechain_circle_logs(db, entry.circle_id)
+        db.add(CareLogRevision(
+            care_log_id=entry.id,
+            circle_id=entry.circle_id,
+            edited_by=user.id,
+            previous_snapshot_enc=json.dumps(prior_snapshot, ensure_ascii=False, sort_keys=True),
+            previous_entry_hash=prior_hash,
+            new_entry_hash=entry.entry_hash,
+        ))
+        record_audit_event(
+            db, SecurityAuditLog, event_type='care_log.updated',
+            actor_user_id=user.id, circle_id=entry.circle_id, target_type='care_log', target_id=entry.id,
+            details={'previous_hash': prior_hash[:16], 'new_hash': entry.entry_hash[:16]},
+        )
+    return {'saved':True,'id':entry.id,'entry_hash':entry.entry_hash}
+
+
+@app.get('/api/circles/{circle_id}/logs/verify-integrity')
+def verify_circle_logs_integrity(circle_id: int, db: Session = Depends(db_session), user: User = Depends(current_user)):
+    agent_member(db, circle_id, user)
+    rows = db.scalars(select(CareLog).where(CareLog.circle_id == circle_id).order_by(CareLog.id.asc())).all()
+    raw_cols = ('meals', 'vitals', 'behaviors', 'activities', 'notes', 'medications', 'incidents')
+    raw_Select = f"SELECT id, {', '.join(raw_cols)} FROM care_logs WHERE circle_id = :cid ORDER BY id ASC"
+    is_sqlite_bind = db.get_bind().dialect.name == 'sqlite'
+    raw_rows = {
+        r[0]: r[1:] for r in db.connection().exec_driver_sql(
+            raw_Select.replace(':cid', '?') if is_sqlite_bind else raw_Select.replace(':cid', '%s'),
+            (circle_id,),
+        ).fetchall()
+    }
+    tampered_ids: list[int] = []
+    legacy_unhashed = 0
+    encrypted_at_rest_logs = 0
+    expected_prev = 'GENESIS'
+    for row in rows:
+        raw_vals = raw_rows.get(row.id, ())
+        non_empty_raw = [v for v in raw_vals if v]
+        if non_empty_raw and all(isinstance(v, str) and v.startswith(ENC_PREFIX) for v in non_empty_raw):
+            encrypted_at_rest_logs += 1
+        ciphertext_bad = False
+        for v in raw_vals:
+            if isinstance(v, str) and v.startswith(ENC_PREFIX):
+                try:
+                    decrypt_field_value(v, strict=True)
+                except ValueError:
+                    ciphertext_bad = True
+        fields = {key: str(getattr(row, key, '') or '') for key in CARE_LOG_HASH_FIELDS}
+        if any(val == TAMPER_SENTINEL for val in fields.values()):
+            ciphertext_bad = True
+        if not row.entry_hash:
+            legacy_unhashed += 1
+            if ciphertext_bad and row.id not in tampered_ids:
+                tampered_ids.append(row.id)
+            continue
+        expected_hash = compute_care_log_hash(expected_prev, circle_id, row.created_by, fields)
+        if ciphertext_bad or row.prev_hash != expected_prev or row.entry_hash != expected_hash:
+            tampered_ids.append(row.id)
+        expected_prev = row.entry_hash
+    revisions_count = db.scalar(select(func.count(CareLogRevision.id)).where(CareLogRevision.circle_id == circle_id)) or 0
+    return {
+        'circle_id': circle_id,
+        'valid': len(tampered_ids) == 0,
+        'checked_logs': len(rows),
+        'encrypted_at_rest_logs': encrypted_at_rest_logs,
+        'legacy_unhashed_logs': legacy_unhashed,
+        'tampered_log_ids': tampered_ids,
+        'revisions_recorded': revisions_count,
+        'head_hash': expected_prev,
+    }
+
+
+@app.get('/api/circles/{circle_id}/logs/{log_id}/revisions')
+def list_care_log_revisions(circle_id: int, log_id: int, db: Session = Depends(db_session), user: User = Depends(current_user)):
+    agent_member(db, circle_id, user, allow_temporary=False)
+    entry = db.get(CareLog, log_id)
+    if not entry or entry.circle_id != circle_id:
+        raise HTTPException(404, 'Care record not found')
+    revs = db.scalars(
+        select(CareLogRevision)
+        .where(CareLogRevision.circle_id == circle_id, CareLogRevision.care_log_id == log_id)
+        .order_by(CareLogRevision.id.desc())
+    ).all()
+    out = []
+    for rev in revs:
+        editor = db.get(User, rev.edited_by)
+        try:
+            snapshot = json.loads(rev.previous_snapshot_enc) if rev.previous_snapshot_enc else {}
+        except json.JSONDecodeError:
+            snapshot = {}
+        out.append({
+            'id': rev.id,
+            'care_log_id': rev.care_log_id,
+            'edited_by_name': editor.name if editor else 'Former user',
+            'edited_at': rev.edited_at.isoformat(),
+            'previous_entry_hash': rev.previous_entry_hash,
+            'new_entry_hash': rev.new_entry_hash,
+            'previous_snapshot': snapshot,
+        })
+    return out
+
+
+@app.get('/api/circles/{circle_id}/audit-logs')
+def get_circle_audit_logs(circle_id: int, db: Session = Depends(db_session), user: User = Depends(current_user)):
+    circle = require_member(db, circle_id, user, allow_temporary=False)
+    owner_membership = get_active_membership(db, circle_id, user.id)
+    if circle.created_by != user.id and (not owner_membership or owner_membership.role != 'owner'):
+        raise HTTPException(403, 'Only the circle owner can view the circle security audit trail')
+    rows = db.scalars(
+        select(SecurityAuditLog)
+        .where(SecurityAuditLog.circle_id == circle_id)
+        .order_by(SecurityAuditLog.id.desc())
+        .limit(50)
+    ).all()
+    return [
+        {
+            'id': r.id,
+            'event_type': r.event_type,
+            'actor_name': (db.get(User, r.actor_user_id).name if r.actor_user_id and db.get(User, r.actor_user_id) else 'System'),
+            'target_type': r.target_type,
+            'target_id': r.target_id,
+            'outcome': r.outcome,
+            'details': json.loads(r.detail_json or '{}'),
+            'entry_hash': r.entry_hash,
+            'created_at': r.created_at.isoformat(),
+        }
+        for r in rows
+    ]
+
+
+@app.get('/api/privacy/consent')
+def get_privacy_consent(db: Session = Depends(db_session), user: User = Depends(current_user)):
+    latest = db.scalar(
+        select(ConsentRecord).where(ConsentRecord.user_id == user.id).order_by(ConsentRecord.id.desc()).limit(1)
+    )
+    history_count = db.scalar(select(func.count(ConsentRecord.id)).where(ConsentRecord.user_id == user.id)) or 0
+    return {
+        'policy_version': latest.policy_version if latest else POLICY_VERSION_DEFAULT,
+        'data_processing': latest.data_processing if latest else True,
+        'ai_external_transfer': latest.ai_external_transfer if latest else False,
+        'recorded_at': latest.recorded_at.isoformat() if latest else None,
+        'records_count': history_count,
+        'notice': 'PDPA Act 709 & Amendment Act A1727 (2024): Malaysian PII is automatically redacted before external LLM calls.',
+    }
+
+
+@app.post('/api/privacy/consent')
+def update_privacy_consent(
+    data: ConsentIn,
+    request: Request,
+    db: Session = Depends(db_session),
+    user: User = Depends(current_user),
+):
+    ip_digest = hash_client_ip(request, SESSION_SECRET)
+    record = ConsentRecord(
+        user_id=user.id,
+        policy_version=data.policy_version.strip(),
+        data_processing=data.data_processing,
+        ai_external_transfer=data.ai_external_transfer,
+        ip_hash=ip_digest,
+    )
+    db.add(record)
+    record_audit_event(
+        db, SecurityAuditLog, event_type='privacy.consent.updated',
+        actor_user_id=user.id, target_type='user', target_id=user.id,
+        ip_hash=ip_digest,
+        details={
+            'policy_version': record.policy_version,
+            'data_processing': record.data_processing,
+            'ai_external_transfer': record.ai_external_transfer,
+        },
+        commit=True,
+    )
+    return {
+        'saved': True,
+        'policy_version': record.policy_version,
+        'data_processing': record.data_processing,
+        'ai_external_transfer': record.ai_external_transfer,
+        'recorded_at': record.recorded_at.isoformat(),
+    }
+
+
+@app.get('/api/privacy/export')
+def export_personal_data(request: Request, db: Session = Depends(db_session), user: User = Depends(current_user)):
+    """PDPA Amendment Act A1727 Section 43A machine-readable data portability export."""
+    consents = db.scalars(
+        select(ConsentRecord).where(ConsentRecord.user_id == user.id).order_by(ConsentRecord.id.asc())
+    ).all()
+    memberships = db.scalars(
+        select(Membership).where(Membership.user_id == user.id, active_membership_condition())
+    ).all()
+    exported_circles = []
+    for m in memberships:
+        c = db.get(Circle, m.circle_id)
+        if not c:
+            continue
+        is_owner = (c.created_by == user.id or m.role == 'owner')
+        logs_stmt = select(CareLog).where(CareLog.circle_id == c.id)
+        if not is_owner:
+            logs_stmt = logs_stmt.where(CareLog.created_by == user.id)
+        logs = db.scalars(logs_stmt.order_by(CareLog.date.desc(), CareLog.id.desc())).all()
+        tasks = db.scalars(select(Task).where(Task.circle_id == c.id).order_by(Task.id.asc())).all() if is_owner else []
+        exported_circles.append({
+            'id': c.id,
+            'name': c.name,
+            'recipient_name': c.recipient_name,
+            'stage': c.stage,
+            'membership_role': m.role,
+            'expires_at': m.expires_at.isoformat() if m.expires_at else None,
+            'tasks': [{'id': t.id, 'title': t.title, 'due_date': t.due_date, 'done': t.done} for t in tasks],
+            'care_logs': [
+                {
+                    'id': l.id,
+                    'date': l.date,
+                    **{field: getattr(l, field) for field in CARE_LOG_HASH_FIELDS if field != 'date'},
+                    'entry_hash': l.entry_hash,
+                }
+                for l in logs
+            ],
+        })
+    memories = db.scalars(select(AgentMemory).where(AgentMemory.user_id == user.id)).all()
+    favorites = db.scalars(select(AgentFavorite).where(AgentFavorite.user_id == user.id)).all()
+    bundle = {
+        'schema': 'carebridge.pdpa.portability.v1',
+        'exported_at': datetime.now(timezone.utc).isoformat(),
+        'legal_basis': 'Malaysia Personal Data Protection (Amendment) Act 2024 (Act A1727) Section 43A',
+        'account': user_out(user),
+        'consents': [
+            {
+                'policy_version': c.policy_version,
+                'data_processing': c.data_processing,
+                'ai_external_transfer': c.ai_external_transfer,
+                'recorded_at': c.recorded_at.isoformat(),
+            }
+            for c in consents
+        ],
+        'saved_summaries': [{'scope': m.scope, 'summary': m.summary, 'updated_at': m.updated_at.isoformat()} for m in memories],
+        'favorites': [{'kind': f.kind, 'item_id': f.item_id, 'created_at': f.created_at.isoformat()} for f in favorites],
+        'circles': exported_circles,
+    }
+    digest = hashlib.sha256(json.dumps(bundle, sort_keys=True, ensure_ascii=False).encode('utf-8')).hexdigest()
+    bundle['integrity_sha256'] = digest
+    record_audit_event(
+        db, SecurityAuditLog, event_type='privacy.data_exported',
+        actor_user_id=user.id, target_type='user', target_id=user.id,
+        ip_hash=hash_client_ip(request, SESSION_SECRET),
+        details={'circles_exported': len(exported_circles), 'sha256_prefix': digest[:16]},
+        commit=True,
+    )
+    return bundle
+
+
+@app.delete('/api/privacy/account')
+def delete_own_account(
+    data: AccountDeleteIn,
+    request: Request,
+    response: Response,
+    db: Session = Depends(db_session),
+    user: User = Depends(current_user),
+):
+    """PDPA right to withdrawal of consent and erasure of personal account data."""
+    uid = user.id
+    ip_digest = hash_client_ip(request, SESSION_SECRET)
+    with write_transaction(db):
+        owned_circle_ids = db.scalars(select(Circle.id).where(Circle.created_by == uid)).all()
+        for cid in owned_circle_ids:
+            erase_circle_records(db, cid)
+        # Re-attribute any shared-circle clinical observations/plans to the remaining circle owner before erasing user row.
+        shared_circles = {
+            c.id: c.created_by
+            for c in db.scalars(select(Circle).where(Circle.created_by != uid)).all()
+        }
+        for cid, owner_id in shared_circles.items():
+            db.execute(update(CareLog).where(CareLog.circle_id == cid, CareLog.created_by == uid).values(created_by=owner_id))
+            db.execute(update(CareLogRevision).where(CareLogRevision.circle_id == cid, CareLogRevision.edited_by == uid).values(edited_by=owner_id))
+            plans_tbl = Base.metadata.tables.get('circle_schedule_plans')
+            if plans_tbl is not None:
+                db.execute(update(plans_tbl).where(plans_tbl.c.circle_id == cid, plans_tbl.c.published_by == uid).values(published_by=owner_id))
+        db.execute(update(Task).where(Task.assigned_to == uid).values(assigned_to=None))
+        db.execute(delete(CareLogDraft).where(CareLogDraft.user_id == uid))
+        db.execute(delete(AgentDraft).where(AgentDraft.user_id == uid))
+        db.execute(delete(Membership).where(Membership.user_id == uid))
+        db.execute(delete(AgentFavorite).where(AgentFavorite.user_id == uid))
+        db.execute(delete(AgentFeedback).where(AgentFeedback.user_id == uid))
+        db.execute(delete(AgentMemory).where(AgentMemory.user_id == uid))
+        db.execute(delete(ClarificationState).where(ClarificationState.user_id == uid))
+        db.execute(delete(ConsentRecord).where(ConsentRecord.user_id == uid))
+        db.execute(delete(RevokedToken).where(RevokedToken.user_id == uid))
+        db.execute(delete(PasswordResetToken).where(PasswordResetToken.user_id == uid))
+        db.execute(delete(SocialLoginHandoff).where(SocialLoginHandoff.user_id == uid))
+        db.execute(delete(SocialIdentity).where(SocialIdentity.user_id == uid))
+        db.execute(delete(AccountSecurity).where(AccountSecurity.user_id == uid))
+        db.execute(delete(DemoFamilySeed).where(DemoFamilySeed.user_id == uid))
+        for extra_table in (
+            'assistant_availability_workflows',
+            'circle_schedule_availability',
+            'care_assistant_turns',
+            'care_assistant_summaries',
+            'care_assistant_preferences',
+            'care_assistant_preference_drafts',
+        ):
+            tbl = Base.metadata.tables.get(extra_table)
+            if tbl is not None:
+                col = 'member_id' if 'member_id' in tbl.c else ('user_id' if 'user_id' in tbl.c else None)
+                if col:
+                    db.execute(delete(tbl).where(tbl.c[col] == uid))
+        # Also clean care_memory separate MetaData tables if present on engine
+        from backend import care_memory as cm
+        for tbl in (cm.thread_turns, cm.summaries, cm.preferences, cm.preference_drafts):
+            try:
+                db.execute(delete(tbl).where(tbl.c.user_id == uid))
+            except SQLAlchemyError:
+                pass
+        db.execute(delete(User).where(User.id == uid))
+        record_audit_event(
+            db, SecurityAuditLog, event_type='privacy.account_erased',
+            actor_user_id=None, target_type='erased_user_hash',
+            target_id=hashlib.sha256(str(uid).encode()).hexdigest()[:16],
+            ip_hash=ip_digest, details={'owned_circles_erased': len(owned_circle_ids)},
+        )
+    clear_session_cookie(response, request)
+    return {'erased': True, 'owned_circles_erased': len(owned_circle_ids)}
 
 
 @app.post('/api/agent/care-log-drafts')
 def make_care_log_draft(data: LogDraftIn, db: Session = Depends(db_session), user: User = Depends(current_user)):
     circle_id = data.circle_id
     if not circle_id:
-        ids = db.scalars(select(Membership.circle_id).where(Membership.user_id==user.id)).all()
+        ids = db.scalars(
+            select(Membership.circle_id).where(Membership.user_id == user.id, active_membership_condition())
+        ).all()
         if len(ids)!=1: raise HTTPException(422, 'A single care circle is needed to prepare a draft')
         circle_id=ids[0]
     with write_transaction(db):
@@ -1896,9 +2650,7 @@ def confirm_care_log_draft(draft_id: str, data: LogDraftConfirmIn, db: Session =
             raise HTTPException(422, 'Observation cannot be blank')
         if any(len(value) > (40 if key == 'mood' else 2000) for key, value in fields.items()):
             raise HTTPException(422, 'Care record field is too long')
-        entry = CareLog(circle_id=draft.circle_id, created_by=user.id, date=data.date, **fields)
-        db.add(entry)
-        db.flush()
+        entry = append_chained_care_log(db, draft.circle_id, user.id, {'date': data.date, **fields})
         draft.completed_log_id = entry.id
         return {'log_id': entry.id, 'already_confirmed': False}
 
@@ -1909,7 +2661,89 @@ def admin_overview(db: Session = Depends(db_session), user: User = Depends(admin
             'resources': db.scalar(select(func.count(Resource.id)).where(Resource.deleted.is_(False))),
             'verified_resources': db.scalar(select(func.count(Resource.id)).where(Resource.deleted.is_(False), Resource.verified.is_(True))),
             'knowledge_documents': db.scalar(select(func.count(Knowledge.id)).where(Knowledge.deleted.is_(False))),
-            'care_circles': db.scalar(select(func.count(Circle.id)))}
+            'care_circles': db.scalar(select(func.count(Circle.id))),
+            'unanswered_questions': db.scalar(select(func.count(UnansweredQuestion.id)).where(UnansweredQuestion.resolved.is_(False))),
+            'security_events': db.scalar(select(func.count(SecurityAuditLog.id)))}
+
+
+@app.get('/api/admin/unanswered-questions')
+def admin_list_unanswered_questions(
+    include_resolved: bool = False,
+    db: Session = Depends(db_session),
+    user: User = Depends(admin_user),
+):
+    stmt = select(UnansweredQuestion)
+    if not include_resolved:
+        stmt = stmt.where(UnansweredQuestion.resolved.is_(False))
+    rows = db.scalars(stmt.order_by(UnansweredQuestion.id.desc()).limit(100)).all()
+    return [
+        {
+            'id': r.id,
+            'redacted_question': r.redacted_question,
+            'language': r.language,
+            'source_mode': r.source_mode,
+            'pii_redacted': r.pii_redacted,
+            'resolved': r.resolved,
+            'created_at': r.created_at.isoformat(),
+        }
+        for r in rows
+    ]
+
+
+@app.patch('/api/admin/unanswered-questions/{question_id}')
+def admin_resolve_unanswered_question(
+    question_id: int,
+    data: UnansweredResolveIn,
+    db: Session = Depends(db_session),
+    user: User = Depends(admin_user),
+):
+    row = db.get(UnansweredQuestion, question_id)
+    if not row:
+        raise HTTPException(404, 'Unanswered question entry not found')
+    row.resolved = data.resolved
+    db.commit()
+    return {'id': row.id, 'resolved': row.resolved}
+
+
+@app.get('/api/admin/security-audit')
+def admin_security_audit(db: Session = Depends(db_session), user: User = Depends(admin_user)):
+    """System-level security telemetry and audit chain verification (excludes private circle contents)."""
+    chain_status = verify_audit_chain(db, SecurityAuditLog)
+    recent = db.scalars(
+        select(SecurityAuditLog)
+        .where(SecurityAuditLog.circle_id.is_(None))
+        .order_by(SecurityAuditLog.id.desc())
+        .limit(40)
+    ).all()
+    failed_logins = db.scalar(
+        select(func.count(SecurityAuditLog.id)).where(SecurityAuditLog.event_type == 'auth.login.failed')
+    ) or 0
+    rate_limited = db.scalar(
+        select(func.count(SecurityAuditLog.id)).where(SecurityAuditLog.outcome == 'rate_limited')
+    ) or 0
+    return {
+        'audit_chain': chain_status,
+        'failed_logins_recorded': failed_logins,
+        'rate_limited_events': rate_limited,
+        'controls': {
+            'password_kdf': 'scrypt (N=16384, r=8, p=1) with PBKDF2-SHA256 legacy upgrade',
+            'field_encryption': 'AES-256-GCM (HKDF-SHA256 separated DATA_ENCRYPTION_KEY)',
+            'pii_redaction': 'Malaysian MyKad/NRIC, +60/01x phone, email, address & labeled IDs',
+            'separation_of_duties': 'Administrators strictly blocked from private family care circles',
+            'postgres_rls_ready': True,
+        },
+        'system_events': [
+            {
+                'id': r.id,
+                'event_type': r.event_type,
+                'outcome': r.outcome,
+                'target_type': r.target_type,
+                'entry_hash': r.entry_hash[:16],
+                'created_at': r.created_at.isoformat(),
+            }
+            for r in recent
+        ],
+    }
 
 
 def lock_catalog_entry(db: Session, model, entry_id: int, missing: str):
@@ -1984,7 +2818,13 @@ def admin_delete_knowledge(knowledge_id: int, db: Session = Depends(db_session),
 def initialize_schema():
     Base.metadata.create_all(bind=engine)
     upgrades = {
-        'care_logs': {'medications': "TEXT NOT NULL DEFAULT ''", 'incidents': "TEXT NOT NULL DEFAULT ''"},
+        'care_logs': {
+            'medications': "TEXT NOT NULL DEFAULT ''",
+            'incidents': "TEXT NOT NULL DEFAULT ''",
+            'prev_hash': "VARCHAR(64) NOT NULL DEFAULT ''",
+            'entry_hash': "VARCHAR(64) NOT NULL DEFAULT ''",
+        },
+        'memberships': {'expires_at': 'TIMESTAMP'},
         'resources': {'deleted': 'BOOLEAN NOT NULL DEFAULT FALSE'},
         'knowledge': {'deleted': 'BOOLEAN NOT NULL DEFAULT FALSE', 'seed_title': 'VARCHAR(170)'},
     }
@@ -1993,6 +2833,8 @@ def initialize_schema():
             for table, columns in upgrades.items():
                 for name, definition in columns.items():
                     connection.exec_driver_sql(f'ALTER TABLE {table} ADD COLUMN IF NOT EXISTS {name} {definition}')
+            for rls_stmt in postgres_rls_statements():
+                connection.exec_driver_sql(rls_stmt)
         elif engine.dialect.name == 'sqlite':
             connection.exec_driver_sql('BEGIN IMMEDIATE')
             for table, columns in upgrades.items():
@@ -2050,7 +2892,17 @@ def seed_demo():
         db.add(circle); db.flush()
         db.add(Membership(circle_id=circle.id, user_id=caregiver.id, role='owner'))
         db.add_all([Task(circle_id=circle.id, title='Review the home safety checklist', due_date='2026-11-01'), Task(circle_id=circle.id, title='Discuss next care appointment', due_date='2026-11-03')])
-        db.add(CareLog(circle_id=circle.id, created_by=caregiver.id, date='2026-10-28', mood='Calm', meals='Sample: lunch completed', vitals='No clinical measurements entered', behaviors='Sample: settled afternoon', activities='Sample: short walk', notes='Demonstration data only.'))
+        append_chained_care_log(db, circle.id, caregiver.id, {
+            'date': '2026-10-28',
+            'mood': 'Calm',
+            'meals': 'Sample: lunch completed',
+            'vitals': 'No clinical measurements entered',
+            'behaviors': 'Sample: settled afternoon',
+            'activities': 'Sample: short walk',
+            'notes': 'Demonstration data only.',
+            'medications': '',
+            'incidents': '',
+        })
         db.commit()
 
 

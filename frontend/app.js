@@ -139,7 +139,7 @@ function ResourceTile(p) {
 }
 async function api(path, method = 'GET', body) {
     const token = localStorage.getItem('carebridge_token');
-    const res = await fetch('/api' + path, { method, headers: { 'Content-Type': 'application/json', ...(token ? { 'Authorization': 'Bearer ' + token } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
+    const res = await fetch('/api' + path, { method, credentials: 'same-origin', headers: { 'Content-Type': 'application/json', ...(token ? { 'Authorization': 'Bearer ' + token } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
     const payload = await res.json().catch(() => ({}));
     if (!res.ok)
         throw Error(typeof payload.detail === 'string' ? payload.detail : 'Request failed (' + res.status + ')');
@@ -337,7 +337,8 @@ class LogHistoryEntry extends React.Component {
                     h("small", null,
                         "By ",
                         l.created_by_name)),
-                h(Badge, { variant: "neutral" }, l.mood || 'No mood')),
+                h(Badge, { variant: "neutral" }, l.mood || 'No mood'),
+                l.entry_hash && h("span", { className: "hash-pill", title: "SHA-256 tamper-evident log digest" }, "SHA-256 " + String(l.entry_hash).slice(0, 10))),
             l.meals && h("p", null,
                 h("strong", null, "Meals:"),
                 " ",
@@ -832,7 +833,7 @@ class App extends React.Component {
             this.setState({ busy: false, authError: err.message });
         }
     }
-    logout() { localStorage.removeItem('carebridge_token'); this.setState({ user: null, circles: [], activeCircleId: null, tutorialCircleId: null, profileId: '', chatQuestion: '', chatMessages: this.loadHistory(null, null, ''), chatLoading: false, clearChatConfirm: false, view: 'overview' }); this.showToast('Signed out.'); }
+    logout() { api('/auth/logout', 'POST', {}).catch(() => { }); localStorage.removeItem('carebridge_token'); this.setState({ user: null, circles: [], activeCircleId: null, tutorialCircleId: null, profileId: '', chatQuestion: '', chatMessages: this.loadHistory(null, null, ''), chatLoading: false, clearChatConfirm: false, view: 'overview' }); this.showToast('Signed out.'); }
     async runNavigation() {
         this.setState({ busy: true });
         try {
@@ -1390,7 +1391,8 @@ class App extends React.Component {
                                 h("input", { placeholder: "person@example.com", value: inviteEmail, onChange: (e) => this.setState({ inviteEmail: e.target.value }) })),
                             h("button", { className: "btn btn-outline wide", onClick: () => this.addMember(), disabled: !inviteEmail.trim() },
                                 h(Icon, { name: "users", size: 16 }),
-                                " Add member"))))),
+                                " Add member")))),
+                circle && typeof CircleSecurityPanel !== 'undefined' && h(CircleSecurityPanel, { app: this, circle })),
             h(Notice, { kind: "warning" }, "This is a prototype, not a clinical record system. Do not enter real patient names, diagnoses, or sensitive medical data in the demo."));
     }
     renderLogs() {
@@ -1448,10 +1450,14 @@ class App extends React.Component {
                     ['Resources', adminOverview?.resources || 0, 'building'],
                     ['Verified', adminOverview?.verified_resources || 0, 'check'],
                     ['Knowledge docs', adminOverview?.knowledge_documents || 0, 'book'],
+                    ['Unanswered Qs', adminOverview?.unanswered_questions || 0, 'chat'],
+                    ['Security events', adminOverview?.security_events || 0, 'shield'],
                 ].map(([label, value, icon]) => h("div", { className: "admin-stat", key: label },
                     h(Icon, { name: icon, size: 22 }), h("strong", null, value), h("span", null, label)))),
                 h(AdminCatalog, { resources, guides: knowledge,
                     refresh: async () => { await this.refreshPublic(); await this.refreshPrivate(); },
+                    notify: (message, type) => this.showToast(message, type) }),
+                typeof AdminSecurityGovernance !== 'undefined' && h(AdminSecurityGovernance, {
                     notify: (message, type) => this.showToast(message, type) })));
     }
     renderLogin() {
@@ -1554,6 +1560,7 @@ class App extends React.Component {
                 view === 'schedule' && h(CareSchedule, { app: this }),
                 view === 'circles' && this.renderCircles(),
                 view === 'logs' && this.renderLogs(),
+                view === 'privacy' && typeof PrivacySecurityCenter !== 'undefined' && h(PrivacySecurityCenter, { app: this }),
                 view === 'admin' && this.renderAdmin())),
             h(EditorialFooter, { app: this }),
             this.renderChat()),

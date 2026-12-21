@@ -33,8 +33,13 @@ be added incrementally as development continues.
 | `POST /api/auth/social/session` | Same-origin one-use handoff exchange; 401 on expiry/replay, 403 for a different Origin. |
 | `POST /api/auth/forgot-password` | `{email}`; generic message for known/unknown/Google-only accounts. 503 if mail configuration missing; 429 for throttled requests. |
 | `POST /api/auth/reset-password` | `{token, password}`; one-use 15-minute token, password 8–128 chars. Returns message; 400 invalid/expired/used link, 422 invalid input. Revokes sessions and pending links/handoffs. |
+| `POST /api/auth/logout` | Revokes the active JWT `jti` server-side in `revoked_tokens`, clears the `HttpOnly` session cookie and records `auth.logout`. |
+| `POST /api/auth/logout-all` | Increments `account_security.session_version` to revoke all active sessions across devices, clears pending social handoffs and clears the session cookie. |
 
-Logout currently removes the browser token; there is no server logout route.
+Login and registration issue short-lived HS256 JWTs (`jti`, `ver`, `iat`, `exp`)
+returned as `Bearer` tokens by default (with opt-in `HttpOnly; SameSite=Lax`
+cookie transport via `use_cookie: true` or `X-Use-Session-Cookie: true`),
+protected by `scrypt` password hashing and per-email/per-IP brute-force lockouts.
 Google-only users continue with Google; recovery does not create a local
 password for them. Reset-token values must not be logged or placed in query strings.
 
@@ -47,9 +52,16 @@ Refresh it with `python scripts/export_openapi.py` when API routes/models change
 | Method | Path |
 | --- | --- |
 | POST | `/api/admin/knowledge` |
+| DELETE | `/api/admin/knowledge/{knowledge_id}` |
+| PUT | `/api/admin/knowledge/{knowledge_id}` |
 | GET | `/api/admin/overview` |
 | POST | `/api/admin/resources` |
+| DELETE | `/api/admin/resources/{resource_id}` |
+| PUT | `/api/admin/resources/{resource_id}` |
 | PATCH | `/api/admin/resources/{resource_id}/verified` |
+| GET | `/api/admin/security-audit` |
+| GET | `/api/admin/unanswered-questions` |
+| PATCH | `/api/admin/unanswered-questions/{question_id}` |
 | POST | `/api/agent/care-log-drafts` |
 | POST | `/api/agent/care-log-drafts/{draft_id}/confirm` |
 | POST | `/api/agent/drafts/{draft_id}/confirm` |
@@ -59,6 +71,8 @@ Refresh it with `python scripts/export_openapi.py` when API routes/models change
 | POST | `/api/agent/run` |
 | POST | `/api/auth/forgot-password` |
 | POST | `/api/auth/login` |
+| POST | `/api/auth/logout` |
+| POST | `/api/auth/logout-all` |
 | GET | `/api/auth/me` |
 | GET | `/api/auth/providers` |
 | POST | `/api/auth/register` |
@@ -69,8 +83,13 @@ Refresh it with `python scripts/export_openapi.py` when API routes/models change
 | PATCH | `/api/care-logs/{log_id}` |
 | GET | `/api/circles` |
 | POST | `/api/circles` |
+| DELETE | `/api/circles/{circle_id}` |
+| GET | `/api/circles/{circle_id}/audit-logs` |
 | POST | `/api/circles/{circle_id}/logs` |
+| GET | `/api/circles/{circle_id}/logs/verify-integrity` |
+| GET | `/api/circles/{circle_id}/logs/{log_id}/revisions` |
 | POST | `/api/circles/{circle_id}/members` |
+| DELETE | `/api/circles/{circle_id}/members/{member_user_id}` |
 | POST | `/api/circles/{circle_id}/tasks` |
 | GET | `/api/health` |
 | GET | `/api/knowledge` |
@@ -78,6 +97,11 @@ Refresh it with `python scripts/export_openapi.py` when API routes/models change
 | DELETE | `/api/knowledge/conversations/{conversation_id}` |
 | GET | `/api/mock-profiles` |
 | GET | `/api/navigation` |
+| POST | `/api/patient-status/ask` |
+| DELETE | `/api/privacy/account` |
+| GET | `/api/privacy/consent` |
+| POST | `/api/privacy/consent` |
+| GET | `/api/privacy/export` |
 | GET | `/api/resources` |
 | GET | `/api/resources/options` |
 | PATCH | `/api/tasks/{task_id}` |

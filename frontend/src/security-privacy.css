@@ -94,3 +94,113 @@
 .btn-danger:hover:not(:disabled) {
   background: #9f2828;
 }
+
+.security-status-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  align-items: center;
+}
+
+.totp-qr-wrap {
+  display: flex;
+  justify-content: center;
+  padding: 0.6rem;
+  border-radius: 10px;
+  background: #ffffff;
+  border: 1px solid rgba(120, 130, 125, 0.25);
+  width: fit-content;
+}
+
+.totp-qr {
+  width: 176px;
+  height: 176px;
+  display: block;
+}
+
+.totp-secret {
+  display: inline-block;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.86rem;
+  letter-spacing: 0.08em;
+  padding: 0.35rem 0.6rem;
+  border-radius: 8px;
+  border: 1px dashed rgba(40, 120, 95, 0.45);
+  background: rgba(40, 120, 95, 0.08);
+  user-select: all;
+  word-break: break-all;
+}
+
+.backup-codes-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.backup-codes-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(120px, 1fr));
+  gap: 0.45rem;
+}
+
+.backup-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.85rem;
+  text-align: center;
+  padding: 0.35rem 0.5rem;
+  border-radius: 6px;
+  border: 1px solid rgba(120, 130, 125, 0.3);
+  background: rgba(255, 255, 255, 0.65);
+  user-select: all;
+}
+
+[data-theme="dark"] .backup-code {
+  background: rgba(25, 32, 30, 0.72);
+}
+
+.alert-card-wide {
+  grid-column: 1 / -1;
+}
+
+.alert-severity-pill {
+  display: inline-flex;
+  align-items: center;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  padding: 0.14rem 0.48rem;
+  border-radius: 999px;
+  text-transform: uppercase;
+}
+
+.alert-severity-critical {
+  background: #9f1d1d;
+  color: #ffffff;
+}
+
+.alert-severity-high {
+  background: #b84a14;
+  color: #ffffff;
+}
+
+.alert-severity-medium {
+  background: #a16a00;
+  color: #ffffff;
+}
+
+.pdpa-badge {
+  display: inline-flex;
+  align-items: center;
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 0.14rem 0.48rem;
+  border-radius: 999px;
+  border: 1px solid rgba(185, 55, 55, 0.55);
+  color: #9f1d1d;
+  background: rgba(185, 55, 55, 0.1);
+}
+
+[data-theme="dark"] .pdpa-badge {
+  color: #ffb3b3;
+  background: rgba(185, 55, 55, 0.22);
+}

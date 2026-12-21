@@ -58,6 +58,7 @@ interface State {
   activeCircleId: number | null; options: { cities: string[]; types: string[] }; busy: boolean;
   loginOpen: boolean; authMode: 'login' | 'register' | 'forgot' | 'reset'; authName: string; authEmail: string; authPassword: string;
   authProviders: AuthProviders; authError: string; authInfo: string; showPassword: boolean; resetToken: string; confirmPassword: string;
+  mfaRequired: boolean; mfaToken: string; mfaCode: string;
   sidebarCollapsed: boolean; sidebarOpen: boolean; isMobile: boolean;
   search: string; city: string; resourceType: string; stageFilter: string; resourceDetail: Resource | null;
   navStage: string; navNeed: string; navResult: Navigation | null;
@@ -266,6 +267,7 @@ class App extends React.Component {
     profiles:[], profileId:'', tutorialCircleId:null, useLlm:true, conversationMode:'auto', view:'overview', user:null, resources:[], knowledge:[], circles:[], activeCircleId:null,
     options:{cities:[],types:[]}, busy:false, loginOpen:false, authMode:'login', authName:'', authEmail:'', authPassword:'',
     authProviders:{google:{enabled:false}}, authError:'', authInfo:'', showPassword:false, resetToken:'', confirmPassword:'',
+    mfaRequired:false, mfaToken:'', mfaCode:'',
     sidebarCollapsed:localStorage.getItem('carebridge_sidebar_collapsed')==='true', sidebarOpen:false, isMobile:window.matchMedia('(max-width:650px)').matches,
     search:'',city:'',resourceType:'',stageFilter:'',resourceDetail:null,
     navStage:'Mild',navNeed:'General support',navResult:null,
@@ -315,7 +317,7 @@ class App extends React.Component {
   componentDidUpdate(_previousProps:any, previous:State) {
     if(previous.user?.id===this.state.user?.id && previous.tutorialCircleId===this.state.tutorialCircleId && previous.profileId===this.state.profileId && previous.chatMessages!==this.state.chatMessages){try{sessionStorage.setItem(this.historyKey(this.state.user,this.state.tutorialCircleId,this.state.profileId),JSON.stringify(this.state.chatMessages.slice(-30)))}catch(_e){}}
     if(!previous.loginOpen&&this.state.loginOpen){this.authFocusReturn=document.activeElement as HTMLElement;requestAnimationFrame(()=>(document.getElementById('auth-email')||document.getElementById('auth-password'))?.focus())}
-    if(previous.authMode!==this.state.authMode&&this.state.loginOpen)requestAnimationFrame(()=>(document.getElementById('auth-email')||document.getElementById('auth-password'))?.focus());
+    if((previous.authMode!==this.state.authMode||previous.mfaRequired!==this.state.mfaRequired)&&this.state.loginOpen)requestAnimationFrame(()=>(document.getElementById('auth-mfa-code')||document.getElementById('auth-email')||document.getElementById('auth-password'))?.focus());
     if(previous.loginOpen&&!this.state.loginOpen){this.authFocusReturn?.focus()}
     if(!previous.sidebarOpen&&this.state.sidebarOpen){requestAnimationFrame(()=>document.getElementById('sidebar-toggle')?.focus())}
     document.body.style.overflow=this.state.loginOpen||this.state.sidebarOpen?'hidden':'';
@@ -358,7 +360,7 @@ class App extends React.Component {
   toggleSidebar(){if(this.state.isMobile){this.setState({sidebarOpen:!this.state.sidebarOpen});return}const sidebarCollapsed=!this.state.sidebarCollapsed;localStorage.setItem('carebridge_sidebar_collapsed',String(sidebarCollapsed));this.setState({sidebarCollapsed})}
   async acceptSession(result:AuthSession){
     localStorage.setItem('carebridge_token',result.token);
-    this.setState({user:result.user,loginOpen:false,authPassword:'',authEmail:'',authError:'',busy:false,view:'overview',tutorialCircleId:null,profileId:'',chatMessages:this.loadHistory(result.user,null,'')});
+    this.setState({user:result.user,loginOpen:false,authPassword:'',authEmail:'',authError:'',authInfo:'',mfaRequired:false,mfaToken:'',mfaCode:'',busy:false,view:'overview',tutorialCircleId:null,profileId:'',chatMessages:this.loadHistory(result.user,null,'')});
     await this.refreshPrivate(result.user);this.showToast('Welcome, '+result.user.name+'!');
   }
   socialSignIn(provider:'google'){
@@ -366,7 +368,7 @@ class App extends React.Component {
     if(!this.state.authProviders[provider].enabled){this.setState({authError:'Social sign-in is currently unavailable. Please use email.'});return}
     this.setState({busy:true,authError:''});window.location.assign('/api/auth/'+provider+'/start');
   }
-  closeAuth(){this.setState({loginOpen:false,authMode:'login',authPassword:'',confirmPassword:'',resetToken:'',authError:'',authInfo:''})}
+  closeAuth(){this.setState({loginOpen:false,authMode:'login',authPassword:'',confirmPassword:'',resetToken:'',mfaRequired:false,mfaToken:'',mfaCode:'',authError:'',authInfo:''})}
   async recoverPassword(){
     if(this.state.busy)return;
     const resetting=this.state.authMode==='reset';
@@ -385,9 +387,21 @@ class App extends React.Component {
     if(this.state.busy)return;
     this.setState({busy:true,authError:''});
     try {
-      const result=await api<AuthSession>(isRegister?'/auth/register':'/auth/login','POST',isRegister?{name:this.state.authName,email:address,password:secret}:{email:address,password:secret});
+      const result=await api<any>(isRegister?'/auth/register':'/auth/login','POST',isRegister?{name:this.state.authName,email:address,password:secret}:{email:address,password:secret});
+      if(!isRegister && result.mfa_required && result.mfa_token){
+        this.setState({busy:false,mfaRequired:true,mfaToken:result.mfa_token,mfaCode:'',authPassword:'',authError:'',authInfo:'Enter the 6-digit code from your authenticator app or an 8-character backup code.'});
+        return;
+      }
       await this.acceptSession(result);
     }catch(err:any){this.setState({busy:false,authError:err.message})}
+  }
+  async submitMfa(){
+    const code=(this.state.mfaCode||'').trim();
+    if(!code||!this.state.mfaToken){this.setState({authError:'Enter your authenticator or backup code.'});return}
+    if(this.state.busy)return;
+    this.setState({busy:true,authError:''});
+    try{const result=await api<AuthSession>('/auth/2fa/login','POST',{mfa_token:this.state.mfaToken,code});await this.acceptSession(result)}
+    catch(err:any){this.setState({busy:false,authError:err.message})}
   }
   logout(){api('/auth/logout','POST',{}).catch(()=>{});localStorage.removeItem('carebridge_token');this.setState({user:null,circles:[],activeCircleId:null,tutorialCircleId:null,profileId:'',chatQuestion:'',chatMessages:this.loadHistory(null,null,''),chatLoading:false,clearChatConfirm:false,view:'overview'});this.showToast('Signed out.')}
   async runNavigation() {
@@ -507,7 +521,7 @@ class App extends React.Component {
   renderCircles():any {const {user,newCircleName,recipientName,circleStage,inviteEmail,taskName,taskDate}=this.state;const circle=this.activeCircle();return <div className="page"><Heading eyebrow="SHARED CARE" title="Care Circles" subtitle="Coordinate care, divide responsibilities and stay connected with people you trust."/>
     {!user?this.renderLock('Your care circle, your team'):<div><div className="circles-top"><div><SectionTitle title="Your care teams" label="Only invited registered members can access a circle."/>{this.renderCirclePicker()}</div></div>
       <div className="care-grid"><div className="panel care-main">{circle?<div><div className="circle-heading"><div className="quick-icon mint"><Icon name="users" size={23}/></div><div><h2>{circle.name}</h2><p>{circle.recipient_name || 'Care recipient not specified'} · {circle.stage}</p></div></div><div className="member-avatars">{circle.members.map(m=><div className="member-tag" key={m.id}><span>{m.name.slice(0,1)}</span>{m.name} <small>· {m.role}</small></div>)}</div><div className="soft-divider"/><SectionTitle title="Shared tasks" label="Keep track of the next care activities."/><form className="inline-task-form" onSubmit={(e:any)=>{e.preventDefault();this.addTask()}}><input placeholder="New task (e.g. prepare appointment notes)" value={taskName} onChange={(e:any)=>this.setState({taskName:e.target.value})} required/><input type="date" value={taskDate} onChange={(e:any)=>this.setState({taskDate:e.target.value})}/><button className="btn btn-primary" type="submit"><Icon name="plus" size={15}/> Add</button></form><div className="task-list">{circle.tasks.map(t=><button className={'task-row '+(t.done?'done':'')} key={t.id} onClick={()=>this.toggleTask(t)}><span className="check-box">{t.done&&<Icon name="check" size={14}/>}</span><span>{t.title}</span><small>{t.due_date || 'No due date'}</small></button>)}</div>{circle.tasks.length===0&&<Empty icon="clipboard" title="No tasks yet" detail="Create your first shared care task above."/>}</div>:<Empty icon="users" title="Create a care circle" detail="Start by creating a private space for your care team."/>}</div>
-      <div className="care-side"><div className="panel small-panel"><SectionTitle title="Create a circle"/><Field label="Circle name"><input placeholder="e.g. My Family Care Team" value={newCircleName} onChange={(e:any)=>this.setState({newCircleName:e.target.value})}/></Field><Field label="Care recipient (nickname only)"><input placeholder="Optional nickname" value={recipientName} onChange={(e:any)=>this.setState({recipientName:e.target.value})}/></Field><Field label="Clinician-assessed stage"><select value={circleStage} onChange={(e:any)=>this.setState({circleStage:e.target.value})}>{STAGES.map(v=><option key={v}>{v}</option>)}<option>Not specified</option></select></Field><button className="btn btn-primary wide" onClick={()=>this.createCircle()} disabled={!newCircleName.trim()}><Icon name="plus" size={16}/> Create Care Circle</button></div>{circle&&<div className="panel small-panel"><SectionTitle title="Invite registered member" label="Add an existing account by email."/><Field label="Member email"><input placeholder="person@example.com" value={inviteEmail} onChange={(e:any)=>this.setState({inviteEmail:e.target.value})}/></Field><button className="btn btn-outline wide" onClick={()=>this.addMember()} disabled={!inviteEmail.trim()}><Icon name="users" size={16}/> Add member</button></div>}</div></div></div>}
+      <div className="care-side"><div className="panel small-panel"><SectionTitle title="Create a circle"/><Field label="Circle name"><input placeholder="e.g. My Family Care Team" value={newCircleName} onChange={(e:any)=>this.setState({newCircleName:e.target.value})}/></Field><Field label="Care recipient (nickname only)"><input placeholder="Optional nickname" value={recipientName} onChange={(e:any)=>this.setState({recipientName:e.target.value})}/></Field><Field label="Clinician-assessed stage"><select value={circleStage} onChange={(e:any)=>this.setState({circleStage:e.target.value})}>{STAGES.map(v=><option key={v}>{v}</option>)}<option>Not specified</option></select></Field><button className="btn btn-primary wide" onClick={()=>this.createCircle()} disabled={!newCircleName.trim()}><Icon name="plus" size={16}/> Create Care Circle</button></div></div></div>{circle&&typeof CircleSecurityPanel!=='undefined'&&<CircleSecurityPanel app={this} circle={circle}/>}</div>}
       <Notice kind="warning">This is a prototype, not a clinical record system. Do not enter real patient names, diagnoses, or sensitive medical data in the demo.</Notice>
     </div>}
   renderLogs():any {const {user,logDate,logMood,logMeals,logVitals,logBehaviors,logActivities,logNotes}=this.state;const circle=this.activeCircle();return <div className="page"><Heading eyebrow="DAILY CARE TRACKING" title="Daily care logs" subtitle="Record day-to-day observations and share a clear, organized update with your care circle."/>
@@ -524,20 +538,25 @@ class App extends React.Component {
           ['Resources', adminOverview?.resources || 0, 'building'],
           ['Verified', adminOverview?.verified_resources || 0, 'check'],
           ['Knowledge docs', adminOverview?.knowledge_documents || 0, 'book'],
+          ['Open alerts', adminOverview?.open_security_alerts || 0, 'bell'],
         ].map(([label, value, icon]) => <div className="admin-stat" key={label}>
           <Icon name={icon} size={22}/><strong>{value}</strong><span>{label}</span>
         </div>)}</div>
         <AdminCatalog resources={resources} guides={knowledge}
           refresh={async () => { await this.refreshPublic(); await this.refreshPrivate(); }}
           notify={(message: string, type?: Toast['type']) => this.showToast(message, type)}/>
+        {typeof AdminSecurityGovernance !== 'undefined' && <AdminSecurityGovernance notify={(message: string, type?: Toast['type']) => this.showToast(message, type)}/>}
       </div>}
     </div>;
   }
   renderLogin():any {
-    const {authMode,authName,authEmail,authPassword,authError,authInfo,showPassword,confirmPassword,resetToken,busy}=this.state;
+    const {authMode,authName,authEmail,authPassword,authError,authInfo,showPassword,confirmPassword,resetToken,mfaRequired,mfaCode,busy}=this.state;
     const recovery=authMode==='forgot'||authMode==='reset';
     const titles={login:'Welcome back',register:'A little more support starts here',forgot:'Forgot your password?',reset:'Choose a new password'};
     const descriptions={login:'Sign in to your space for shared care.',register:'Create an account and bring your care team together.',forgot:'Enter your email and we will send you a reset link.',reset:'Choose a strong password to keep your care space secure.'};
+    if(mfaRequired){
+      return <div className="modal-backdrop auth-backdrop" onClick={()=>this.closeAuth()}><section className="auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-title" onClick={(e:any)=>e.stopPropagation()}><button className="modal-x" aria-label="Close sign-in" onClick={()=>this.closeAuth()}><Icon name="close"/></button><div className="auth-content"><span className="auth-welcome eyebrow">TWO-FACTOR SECURITY</span><h2 id="auth-title">Two-factor verification</h2><p>Enter the 6-digit code from your authenticator app or an 8-character backup code.</p>{authError&&<div className="auth-error" role="alert"><Icon name="info" size={17}/><span>{authError}</span></div>}{authInfo&&<div className="auth-info" role="status"><Icon name="check" size={17}/><span>{authInfo}</span></div>}<form onSubmit={(e:any)=>{e.preventDefault();this.submitMfa()}} aria-busy={busy}><Field label="Authenticator or backup code"><input id="auth-mfa-code" required autoComplete="one-time-code" maxLength={16} value={mfaCode} onChange={(e:any)=>this.setState({mfaCode:e.target.value})} placeholder="123456 or ABCD-EFGH"/></Field><button className="btn btn-primary wide auth-submit" type="submit" disabled={busy||mfaCode.trim().length<6}>{busy?'Verifying...':'Verify and sign in'}<Icon name="arrow" size={17}/></button></form><button type="button" className="auth-back-link" disabled={busy} onClick={()=>this.setState({mfaRequired:false,mfaToken:'',mfaCode:'',authError:'',authInfo:''})}>Back to sign in</button></div></section></div>;
+    }
     return <div className="modal-backdrop auth-backdrop" onClick={()=>this.closeAuth()}>
       <section className="auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-title" aria-describedby="auth-description" onClick={(e:any)=>e.stopPropagation()}>
         <button className="modal-x" aria-label="Close sign-in" onClick={()=>this.closeAuth()}><Icon name="close"/></button>

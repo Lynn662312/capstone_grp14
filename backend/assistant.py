@@ -5,7 +5,7 @@ import re
 import secrets
 from typing import Literal
 
-from fastapi import Depends, HTTPException
+from fastapi import Depends, HTTPException, Request
 from fastapi.encoders import jsonable_encoder
 from pydantic import BaseModel, Field, ValidationError, field_validator
 from sqlalchemy import ForeignKey, String, Text, select
@@ -366,9 +366,11 @@ def register_assistant(app, core, schedule) -> None:
             return payload
 
     @app.post('/api/assistant/chat')
-    async def assistant_chat(data: AssistantInput, db=Depends(core.db_session), credentials=Depends(core.security)):
+    async def assistant_chat(data: AssistantInput, request: Request, db=Depends(core.db_session), credentials=Depends(core.security)):
         thread_id = data.thread_id or secrets.token_hex(16)
-        user = core.current_user(credentials, db) if credentials else None
+        user = core.optional_current_user(credentials, db, request)
+        if data.use_ai:
+            core.enforce_llm_rate_limit(db, request, user)
         circle = resolve_circle(db, user, data.circle_id)
         circle_id = circle.id if circle else None
         memory = load_memory(db, user.id, thread_id, circle_id) if user else {
@@ -382,19 +384,30 @@ def register_assistant(app, core, schedule) -> None:
         language = patient_status.pick_language(data.question, user_messages,
                                                 preferences.get('language') or data.language)
         question = data.question
-        intent = await choose_intent(core, data, history, memory)
+        pre_local = local_intent(data, history, memory.get('summary', ''))
+        crisis_kind = core.detect_crisis_kind(question, core.URGENT_TERMS)
+        injection_rule = None if crisis_kind else core.detect_prompt_injection(question)
+        if crisis_kind and pre_local not in ('log_draft', 'status'):
+            intent = 'urgent'
+        elif injection_rule:
+            intent = 'security_blocked'
+        else:
+            intent = pre_local or await choose_intent(core, data, history, memory)
         result = None
         private = intent not in ('facilities', 'preference')
         status_lookup = None
 
-        if core.URGENT_TERMS.search(question) and intent not in ('log_draft', 'status'):
-            intent = 'urgent'
-            result = {'answer': localized(
-                language,
-                'If there is immediate danger or a person is missing now, contact local emergency services.',
-                '如果现在有人走失或处于紧急危险中，请立即联系当地紧急服务。',
-                'Jika ada bahaya segera atau seseorang sedang hilang, hubungi perkhidmatan kecemasan setempat.',
-            )}
+        if intent == 'urgent':
+            result = {
+                'answer': core.crisis_escalation_message(crisis_kind or 'physical_emergency', language),
+                'crisis_category': crisis_kind or 'physical_emergency',
+            }
+        elif intent == 'security_blocked':
+            core.record_prompt_injection_event(db, request, user, injection_rule or 'instruction_override', commit=True)
+            result = {
+                'answer': core.prompt_injection_message(language),
+                'security_rule': injection_rule,
+            }
         elif intent in ('log_draft', 'status', 'availability', 'plan', 'handover') and not circle:
             result = need_circle(language, user)
         elif intent == 'log_draft':

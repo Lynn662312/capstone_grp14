@@ -14,6 +14,10 @@ services:
         value: "3.12.14"
       - key: SESSION_SECRET
         generateValue: true
+      - key: DATA_ENCRYPTION_KEY
+        generateValue: true
+      - key: SESSION_TTL_HOURS
+        value: "24"
       - key: DATABASE_URL
         sync: false
       - key: DEMO_SEED

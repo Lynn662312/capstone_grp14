@@ -12,6 +12,7 @@ const editorialCareNav = [
     ['schedule', 'Care schedule'],
     ['logs', 'Daily Care Logs'],
     ['agent', 'Care Agent'],
+    ['privacy', 'Privacy & security'],
 ];
 
 function photoUrl(file) {

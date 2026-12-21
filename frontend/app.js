@@ -139,7 +139,7 @@ function ResourceTile(p) {
 }
 async function api(path, method = 'GET', body) {
     const token = localStorage.getItem('carebridge_token');
-    const res = await fetch('/api' + path, { method, headers: { 'Content-Type': 'application/json', ...(token ? { 'Authorization': 'Bearer ' + token } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
+    const res = await fetch('/api' + path, { method, credentials: 'same-origin', headers: { 'Content-Type': 'application/json', ...(token ? { 'Authorization': 'Bearer ' + token } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
     const payload = await res.json().catch(() => ({}));
     if (!res.ok)
         throw Error(typeof payload.detail === 'string' ? payload.detail : 'Request failed (' + res.status + ')');
@@ -337,7 +337,8 @@ class LogHistoryEntry extends React.Component {
                     h("small", null,
                         "By ",
                         l.created_by_name)),
-                h(Badge, { variant: "neutral" }, l.mood || 'No mood')),
+                h(Badge, { variant: "neutral" }, l.mood || 'No mood'),
+                l.entry_hash && h("span", { className: "hash-pill", title: "SHA-256 tamper-evident log digest" }, "SHA-256 " + String(l.entry_hash).slice(0, 10))),
             l.meals && h("p", null,
                 h("strong", null, "Meals:"),
                 " ",
@@ -556,6 +557,7 @@ class App extends React.Component {
             profiles: [], profileId: '', tutorialCircleId: null, useLlm: false, view: 'overview', user: null, resources: [], knowledge: [], circles: [], activeCircleId: null,
             options: { cities: [], types: [] }, busy: false, loginOpen: false, authMode: 'login', authName: '', authEmail: '', authPassword: '',
             authProviders: { google: { enabled: false } }, authError: '', authInfo: '', showPassword: false, resetToken: '', confirmPassword: '',
+            mfaRequired: false, mfaToken: '', mfaCode: '',
             publicStatus: 'loading',
             search: '', city: '', resourceType: '', stageFilter: '', resourceDetail: null,
             navStage: 'Mild', navNeed: 'General support', navResult: null,
@@ -665,8 +667,8 @@ class App extends React.Component {
             this.authFocusReturn = document.activeElement;
             window.scrollTo({ top: 0, behavior: 'instant' });
         }
-        if (loginOpen && (!previous.loginOpen || previous.authMode !== authMode))
-            requestAnimationFrame(() => (document.getElementById('auth-email') || document.getElementById('auth-password'))?.focus());
+        if (loginOpen && (!previous.loginOpen || previous.authMode !== authMode || previous.mfaRequired !== this.state.mfaRequired))
+            requestAnimationFrame(() => (document.getElementById('auth-mfa-code') || document.getElementById('auth-email') || document.getElementById('auth-password'))?.focus());
         if (previous.loginOpen && !loginOpen) this.authFocusReturn?.focus();
         if (!previous.resourceDetail && resourceDetail) {
             this.detailFocusReturn = document.activeElement;
@@ -776,7 +778,7 @@ class App extends React.Component {
     }
     async acceptSession(result) {
         localStorage.setItem('carebridge_token', result.token);
-        this.setState({ user: result.user, loginOpen: false, authMode: 'login', authPassword: '', authEmail: '', authError: '', authInfo: '', showPassword: false, busy: false, tutorialCircleId: null, profileId: '', chatMessages: this.loadHistory(result.user, null, '') });
+        this.setState({ user: result.user, loginOpen: false, authMode: 'login', authPassword: '', authEmail: '', authError: '', authInfo: '', showPassword: false, mfaRequired: false, mfaToken: '', mfaCode: '', busy: false, tutorialCircleId: null, profileId: '', chatMessages: this.loadHistory(result.user, null, '') });
         await this.refreshPrivate(result.user);
         this.showToast('Welcome, ' + result.user.name + '!');
     }
@@ -790,7 +792,7 @@ class App extends React.Component {
         this.setState({ busy: true, authError: '' });
         window.location.assign('/api/auth/' + provider + '/start');
     }
-    closeAuth() { this.setState({ loginOpen: false, authMode: 'login', authPassword: '', confirmPassword: '', resetToken: '', authError: '', authInfo: '' }); }
+    closeAuth() { this.setState({ loginOpen: false, authMode: 'login', authPassword: '', confirmPassword: '', resetToken: '', mfaRequired: false, mfaToken: '', mfaCode: '', authError: '', authInfo: '' }); }
     async recoverPassword() {
         if (this.state.busy)
             return;
@@ -826,13 +828,34 @@ class App extends React.Component {
         this.setState({ busy: true, authError: '' });
         try {
             const result = await api(isRegister ? '/auth/register' : '/auth/login', 'POST', isRegister ? { name: this.state.authName, email: address, password: secret } : { email: address, password: secret });
+            if (!isRegister && result.mfa_required && result.mfa_token) {
+                this.setState({ busy: false, mfaRequired: true, mfaToken: result.mfa_token, mfaCode: '', authPassword: '', authError: '', authInfo: 'Enter the 6-digit code from your authenticator app or an 8-character backup code.' });
+                return;
+            }
             await this.acceptSession(result);
         }
         catch (err) {
             this.setState({ busy: false, authError: err.message });
         }
     }
-    logout() { localStorage.removeItem('carebridge_token'); this.setState({ user: null, circles: [], activeCircleId: null, tutorialCircleId: null, profileId: '', chatQuestion: '', chatMessages: this.loadHistory(null, null, ''), chatLoading: false, clearChatConfirm: false, view: 'overview' }); this.showToast('Signed out.'); }
+    async submitMfa() {
+        const code = (this.state.mfaCode || '').trim();
+        if (!code || !this.state.mfaToken) {
+            this.setState({ authError: 'Enter your authenticator or backup code.' });
+            return;
+        }
+        if (this.state.busy)
+            return;
+        this.setState({ busy: true, authError: '' });
+        try {
+            const result = await api('/auth/2fa/login', 'POST', { mfa_token: this.state.mfaToken, code });
+            await this.acceptSession(result);
+        }
+        catch (err) {
+            this.setState({ busy: false, authError: err.message });
+        }
+    }
+    logout() { api('/auth/logout', 'POST', {}).catch(() => { }); localStorage.removeItem('carebridge_token'); this.setState({ user: null, circles: [], activeCircleId: null, tutorialCircleId: null, profileId: '', chatQuestion: '', chatMessages: this.loadHistory(null, null, ''), chatLoading: false, clearChatConfirm: false, view: 'overview' }); this.showToast('Signed out.'); }
     async runNavigation() {
         this.setState({ busy: true });
         try {
@@ -1383,14 +1406,8 @@ class App extends React.Component {
                                     h("option", null, "Not specified"))),
                             h("button", { className: "btn btn-primary wide", onClick: () => this.createCircle(), disabled: !newCircleName.trim() },
                                 h(Icon, { name: "plus", size: 16 }),
-                                " Create Care Circle")),
-                        circle && h("div", { className: "panel small-panel" },
-                            h(SectionTitle, { title: "Invite registered member", label: "Add an existing account by email." }),
-                            h(Field, { label: "Member email" },
-                                h("input", { placeholder: "person@example.com", value: inviteEmail, onChange: (e) => this.setState({ inviteEmail: e.target.value }) })),
-                            h("button", { className: "btn btn-outline wide", onClick: () => this.addMember(), disabled: !inviteEmail.trim() },
-                                h(Icon, { name: "users", size: 16 }),
-                                " Add member"))))),
+                                " Create Care Circle")))),
+                circle && typeof CircleSecurityPanel !== 'undefined' && h(CircleSecurityPanel, { app: this, circle })),
             h(Notice, { kind: "warning" }, "This is a prototype, not a clinical record system. Do not enter real patient names, diagnoses, or sensitive medical data in the demo."));
     }
     renderLogs() {
@@ -1448,17 +1465,46 @@ class App extends React.Component {
                     ['Resources', adminOverview?.resources || 0, 'building'],
                     ['Verified', adminOverview?.verified_resources || 0, 'check'],
                     ['Knowledge docs', adminOverview?.knowledge_documents || 0, 'book'],
+                    ['Unanswered Qs', adminOverview?.unanswered_questions || 0, 'chat'],
+                    ['Security events', adminOverview?.security_events || 0, 'shield'],
+                    ['Open alerts', adminOverview?.open_security_alerts || 0, 'bell'],
                 ].map(([label, value, icon]) => h("div", { className: "admin-stat", key: label },
                     h(Icon, { name: icon, size: 22 }), h("strong", null, value), h("span", null, label)))),
                 h(AdminCatalog, { resources, guides: knowledge,
                     refresh: async () => { await this.refreshPublic(); await this.refreshPrivate(); },
+                    notify: (message, type) => this.showToast(message, type) }),
+                typeof AdminSecurityGovernance !== 'undefined' && h(AdminSecurityGovernance, {
                     notify: (message, type) => this.showToast(message, type) })));
     }
     renderLogin() {
-        const { authMode, authName, authEmail, authPassword, authError, authInfo, showPassword, confirmPassword, resetToken, busy } = this.state;
+        const { authMode, authName, authEmail, authPassword, authError, authInfo, showPassword, confirmPassword, resetToken, mfaRequired, mfaCode, busy } = this.state;
         const recovery = authMode === 'forgot' || authMode === 'reset';
         const titles = { login: 'Sign in to CareBridge', register: 'Create an account', forgot: 'Forgot your password?', reset: 'Choose a new password' };
         const descriptions = { login: 'Sign in to your space for shared care.', register: 'Create an account and bring your care team together.', forgot: 'Enter your email and we will send you a reset link.', reset: 'Choose a strong password to keep your care space secure.' };
+        if (mfaRequired) {
+            return h("section", { className: "edition-wrap account-page care-workspace", "aria-labelledby": "auth-title" },
+                h(FamilyPhoto, { className: "account-photo" }),
+                h("div", { className: "account-form" },
+                    h("button", { type: "button", className: "map-link account-back", onClick: () => this.closeAuth() }, "Back"),
+                    h("h1", { id: "auth-title" }, "Two-factor verification"),
+                    h("p", { id: "auth-description" }, "Enter the 6-digit code from your authenticator app or an 8-character single-use backup code."),
+                    authError && h("div", { className: "auth-error", role: "alert" },
+                        h(Icon, { name: "info", size: 17 }),
+                        h("span", null, authError)),
+                    authInfo && h("div", { className: "auth-info", role: "status" },
+                        h(Icon, { name: "check", size: 17 }),
+                        h("span", null, authInfo)),
+                    h("form", { onSubmit: (e) => { e.preventDefault(); this.submitMfa(); }, "aria-busy": busy },
+                        h(Field, { label: "Authenticator or backup code" },
+                            h("input", { id: "auth-mfa-code", required: true, autoComplete: "one-time-code", maxLength: 16, value: mfaCode, onChange: (e) => this.setState({ mfaCode: e.target.value }), placeholder: "123456 or ABCD-EFGH" })),
+                        h("button", { className: "btn btn-primary wide auth-submit", type: "submit", disabled: busy || mfaCode.trim().length < 6 },
+                            busy ? 'Verifying...' : 'Verify and sign in',
+                            h(Icon, { name: "arrow", size: 17 }))),
+                    h("button", { type: "button", className: "auth-back-link", disabled: busy, onClick: () => this.setState({ mfaRequired: false, mfaToken: '', mfaCode: '', authError: '', authInfo: '' }) }, "Back to sign in"),
+                    h("div", { className: "modal-fineprint" },
+                        h(Icon, { name: "shield", size: 13 }),
+                        h("span", null, "Protected by RFC 6238 TOTP two-factor authentication with replay protection."))));
+        }
         return h("section", { className: "edition-wrap account-page care-workspace", "aria-labelledby": "auth-title" },
             h(FamilyPhoto, { className: "account-photo" }),
             h("div", { className: "account-form" },
@@ -1554,6 +1600,7 @@ class App extends React.Component {
                 view === 'schedule' && h(CareSchedule, { app: this }),
                 view === 'circles' && this.renderCircles(),
                 view === 'logs' && this.renderLogs(),
+                view === 'privacy' && typeof PrivacySecurityCenter !== 'undefined' && h(PrivacySecurityCenter, { app: this }),
                 view === 'admin' && this.renderAdmin())),
             h(EditorialFooter, { app: this }),
             this.renderChat()),

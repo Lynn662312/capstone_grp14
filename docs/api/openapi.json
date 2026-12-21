@@ -1,6 +1,20 @@
 {
   "components": {
     "schemas": {
+      "AccountDeleteIn": {
+        "properties": {
+          "confirm": {
+            "const": "DELETE",
+            "title": "Confirm",
+            "type": "string"
+          }
+        },
+        "required": [
+          "confirm"
+        ],
+        "title": "AccountDeleteIn",
+        "type": "object"
+      },
       "AgentItem": {
         "properties": {
           "item_id": {
@@ -251,6 +265,137 @@
         "title": "AskInput",
         "type": "object"
       },
+      "AssignedShift": {
+        "properties": {
+          "date": {
+            "format": "date",
+            "title": "Date",
+            "type": "string"
+          },
+          "end_time": {
+            "pattern": "^(?:(?:[01]\\d|2[0-3]):[0-5]\\d|24:00)$",
+            "title": "End Time",
+            "type": "string"
+          },
+          "member_id": {
+            "exclusiveMinimum": 0.0,
+            "title": "Member Id",
+            "type": "integer"
+          },
+          "start_time": {
+            "pattern": "^(?:(?:[01]\\d|2[0-3]):[0-5]\\d|24:00)$",
+            "title": "Start Time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start_time",
+          "end_time",
+          "date",
+          "member_id"
+        ],
+        "title": "AssignedShift",
+        "type": "object"
+      },
+      "AssistantInput": {
+        "properties": {
+          "circle_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Circle Id"
+          },
+          "history": {
+            "items": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "propertyNames": {
+                "enum": [
+                  "role",
+                  "content"
+                ]
+              },
+              "type": "object"
+            },
+            "maxItems": 6,
+            "title": "History",
+            "type": "array"
+          },
+          "knowledge_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Knowledge Id"
+          },
+          "language": {
+            "default": "en",
+            "enum": [
+              "en",
+              "zh",
+              "ms"
+            ],
+            "title": "Language",
+            "type": "string"
+          },
+          "page": {
+            "default": "",
+            "maxLength": 50,
+            "title": "Page",
+            "type": "string"
+          },
+          "question": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Question",
+            "type": "string"
+          },
+          "schedule": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScheduleOptions"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "thread_id": {
+            "anyOf": [
+              {
+                "pattern": "^[a-f0-9]{32}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thread Id"
+          },
+          "use_ai": {
+            "default": false,
+            "title": "Use Ai",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "question"
+        ],
+        "title": "AssistantInput",
+        "type": "object"
+      },
       "AuthInput": {
         "properties": {
           "email": {
@@ -260,6 +405,11 @@
           "password": {
             "title": "Password",
             "type": "string"
+          },
+          "use_cookie": {
+            "default": false,
+            "title": "Use Cookie",
+            "type": "boolean"
           }
         },
         "required": [
@@ -267,6 +417,126 @@
           "password"
         ],
         "title": "AuthInput",
+        "type": "object"
+      },
+      "AvailabilityIn": {
+        "properties": {
+          "blocks": {
+            "items": {
+              "$ref": "#/components/schemas/DatedSlot"
+            },
+            "maxItems": 248,
+            "title": "Blocks",
+            "type": "array"
+          },
+          "confirm": {
+            "const": true,
+            "title": "Confirm",
+            "type": "boolean"
+          },
+          "end": {
+            "format": "date",
+            "title": "End",
+            "type": "string"
+          },
+          "start": {
+            "format": "date",
+            "title": "Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start",
+          "end",
+          "blocks",
+          "confirm"
+        ],
+        "title": "AvailabilityIn",
+        "type": "object"
+      },
+      "AvailabilityPreviewIn": {
+        "properties": {
+          "end": {
+            "format": "date",
+            "title": "End",
+            "type": "string"
+          },
+          "start": {
+            "format": "date",
+            "title": "Start",
+            "type": "string"
+          },
+          "text": {
+            "maxLength": 1600,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start",
+          "end",
+          "text"
+        ],
+        "title": "AvailabilityPreviewIn",
+        "type": "object"
+      },
+      "CareServiceRecommendIn": {
+        "properties": {
+          "current_filters": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Current Filters",
+            "type": "object"
+          },
+          "language": {
+            "default": "en",
+            "enum": [
+              "en",
+              "zh",
+              "ms"
+            ],
+            "title": "Language",
+            "type": "string"
+          },
+          "query": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Query",
+            "type": "string"
+          },
+          "use_ai": {
+            "default": false,
+            "title": "Use Ai",
+            "type": "boolean"
+          },
+          "use_saved_preferences": {
+            "default": true,
+            "title": "Use Saved Preferences",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "title": "CareServiceRecommendIn",
         "type": "object"
       },
       "ChatTurn": {
@@ -311,7 +581,8 @@
                   "facilities",
                   "compare",
                   "extract",
-                  "translate_record"
+                  "translate_record",
+                  "patient_status"
                 ],
                 "type": "string"
               },
@@ -354,6 +625,181 @@
         "title": "CircleIn",
         "type": "object"
       },
+      "ConsentIn": {
+        "properties": {
+          "ai_external_transfer": {
+            "default": false,
+            "title": "Ai External Transfer",
+            "type": "boolean"
+          },
+          "data_processing": {
+            "default": true,
+            "title": "Data Processing",
+            "type": "boolean"
+          },
+          "policy_version": {
+            "default": "PDPA-A1727-2026.1",
+            "maxLength": 40,
+            "minLength": 3,
+            "title": "Policy Version",
+            "type": "string"
+          }
+        },
+        "title": "ConsentIn",
+        "type": "object"
+      },
+      "DatedSlot": {
+        "properties": {
+          "date": {
+            "format": "date",
+            "title": "Date",
+            "type": "string"
+          },
+          "end_time": {
+            "pattern": "^(?:(?:[01]\\d|2[0-3]):[0-5]\\d|24:00)$",
+            "title": "End Time",
+            "type": "string"
+          },
+          "start_time": {
+            "pattern": "^(?:(?:[01]\\d|2[0-3]):[0-5]\\d|24:00)$",
+            "title": "Start Time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start_time",
+          "end_time",
+          "date"
+        ],
+        "title": "DatedSlot",
+        "type": "object"
+      },
+      "Facility": {
+        "properties": {
+          "availability": {
+            "enum": [
+              "available",
+              "waitlist"
+            ],
+            "title": "Availability",
+            "type": "string"
+          },
+          "city": {
+            "title": "City",
+            "type": "string"
+          },
+          "demo": {
+            "const": true,
+            "title": "Demo",
+            "type": "boolean"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "languages": {
+            "items": {
+              "enum": [
+                "en",
+                "ms",
+                "zh",
+                "ta"
+              ],
+              "type": "string"
+            },
+            "minItems": 1,
+            "title": "Languages",
+            "type": "array"
+          },
+          "latitude": {
+            "maximum": 90.0,
+            "minimum": -90.0,
+            "title": "Latitude",
+            "type": "number"
+          },
+          "longitude": {
+            "maximum": 180.0,
+            "minimum": -180.0,
+            "title": "Longitude",
+            "type": "number"
+          },
+          "monthly_cost_myr": {
+            "exclusiveMinimum": 0.0,
+            "title": "Monthly Cost Myr",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "rating": {
+            "maximum": 5.0,
+            "minimum": 1.0,
+            "title": "Rating",
+            "type": "number"
+          },
+          "reviews": {
+            "items": {
+              "$ref": "#/components/schemas/Review"
+            },
+            "minItems": 1,
+            "title": "Reviews",
+            "type": "array"
+          },
+          "service": {
+            "enum": [
+              "day_care",
+              "residential",
+              "respite",
+              "home_care",
+              "memory_care"
+            ],
+            "title": "Service",
+            "type": "string"
+          },
+          "staffing": {
+            "title": "Staffing",
+            "type": "string"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          },
+          "transport": {
+            "title": "Transport",
+            "type": "boolean"
+          },
+          "wheelchair": {
+            "title": "Wheelchair",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "city",
+          "state",
+          "service",
+          "latitude",
+          "longitude",
+          "monthly_cost_myr",
+          "rating",
+          "reviews",
+          "languages",
+          "availability",
+          "wheelchair",
+          "transport",
+          "staffing",
+          "description",
+          "demo"
+        ],
+        "title": "Facility",
+        "type": "object"
+      },
       "ForgotPasswordInput": {
         "properties": {
           "email": {
@@ -391,11 +837,14 @@
           },
           "source": {
             "default": "",
+            "maxLength": 255,
             "title": "Source",
             "type": "string"
           },
           "stage": {
             "default": "All stages",
+            "maxLength": 35,
+            "minLength": 1,
             "title": "Stage",
             "type": "string"
           },
@@ -407,6 +856,8 @@
           },
           "topic": {
             "default": "General",
+            "maxLength": 65,
+            "minLength": 1,
             "title": "Topic",
             "type": "string"
           }
@@ -420,20 +871,55 @@
       },
       "LogDraftConfirmIn": {
         "properties": {
+          "activities": {
+            "default": "",
+            "title": "Activities",
+            "type": "string"
+          },
+          "behaviors": {
+            "default": "",
+            "title": "Behaviors",
+            "type": "string"
+          },
           "date": {
             "title": "Date",
             "type": "string"
           },
-          "notes": {
+          "incidents": {
+            "default": "",
             "maxLength": 2000,
-            "minLength": 1,
+            "title": "Incidents",
+            "type": "string"
+          },
+          "meals": {
+            "default": "",
+            "title": "Meals",
+            "type": "string"
+          },
+          "medications": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Medications",
+            "type": "string"
+          },
+          "mood": {
+            "default": "",
+            "title": "Mood",
+            "type": "string"
+          },
+          "notes": {
+            "default": "",
             "title": "Notes",
+            "type": "string"
+          },
+          "vitals": {
+            "default": "",
+            "title": "Vitals",
             "type": "string"
           }
         },
         "required": [
-          "date",
-          "notes"
+          "date"
         ],
         "title": "LogDraftConfirmIn",
         "type": "object"
@@ -481,9 +967,21 @@
             "title": "Date",
             "type": "string"
           },
+          "incidents": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Incidents",
+            "type": "string"
+          },
           "meals": {
             "default": "",
             "title": "Meals",
+            "type": "string"
+          },
+          "medications": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Medications",
             "type": "string"
           },
           "mood": {
@@ -513,12 +1011,275 @@
           "email": {
             "title": "Email",
             "type": "string"
+          },
+          "expires_in_hours": {
+            "anyOf": [
+              {
+                "maximum": 2160.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires In Hours"
+          },
+          "role": {
+            "default": "member",
+            "enum": [
+              "member",
+              "temporary_carer"
+            ],
+            "title": "Role",
+            "type": "string"
           }
         },
         "required": [
           "email"
         ],
         "title": "MemberIn",
+        "type": "object"
+      },
+      "PatientStatusInput": {
+        "properties": {
+          "circle_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Circle Id"
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/ChatTurn"
+            },
+            "maxItems": 6,
+            "title": "History",
+            "type": "array"
+          },
+          "question": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Question",
+            "type": "string"
+          },
+          "response_language": {
+            "anyOf": [
+              {
+                "enum": [
+                  "en",
+                  "zh",
+                  "ms"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Response Language"
+          },
+          "use_llm": {
+            "default": false,
+            "title": "Use Llm",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "question"
+        ],
+        "title": "PatientStatusInput",
+        "type": "object"
+      },
+      "PlanPreviewIn": {
+        "properties": {
+          "base_plan_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Plan Id"
+          },
+          "end": {
+            "format": "date",
+            "title": "End",
+            "type": "string"
+          },
+          "replan_dates": {
+            "items": {
+              "format": "date",
+              "type": "string"
+            },
+            "maxItems": 31,
+            "title": "Replan Dates",
+            "type": "array"
+          },
+          "slots": {
+            "items": {
+              "$ref": "#/components/schemas/Slot"
+            },
+            "maxItems": 8,
+            "minItems": 1,
+            "title": "Slots",
+            "type": "array"
+          },
+          "start": {
+            "format": "date",
+            "title": "Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start",
+          "end",
+          "slots"
+        ],
+        "title": "PlanPreviewIn",
+        "type": "object"
+      },
+      "PlanPublishIn": {
+        "properties": {
+          "base_plan_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Plan Id"
+          },
+          "confirm": {
+            "const": true,
+            "title": "Confirm",
+            "type": "boolean"
+          },
+          "end": {
+            "format": "date",
+            "title": "End",
+            "type": "string"
+          },
+          "replan_dates": {
+            "items": {
+              "format": "date",
+              "type": "string"
+            },
+            "maxItems": 31,
+            "title": "Replan Dates",
+            "type": "array"
+          },
+          "shifts": {
+            "items": {
+              "$ref": "#/components/schemas/AssignedShift"
+            },
+            "maxItems": 248,
+            "title": "Shifts",
+            "type": "array"
+          },
+          "slots": {
+            "items": {
+              "$ref": "#/components/schemas/Slot"
+            },
+            "maxItems": 8,
+            "minItems": 1,
+            "title": "Slots",
+            "type": "array"
+          },
+          "start": {
+            "format": "date",
+            "title": "Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start",
+          "end",
+          "slots",
+          "shifts",
+          "confirm"
+        ],
+        "title": "PlanPublishIn",
+        "type": "object"
+      },
+      "PreferenceDraftInput": {
+        "properties": {
+          "key": {
+            "enum": [
+              "language",
+              "city",
+              "max_budget",
+              "service",
+              "facility_language",
+              "min_rating",
+              "availability",
+              "wheelchair",
+              "transport"
+            ],
+            "title": "Key",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "key",
+          "value"
+        ],
+        "title": "PreferenceDraftInput",
+        "type": "object"
+      },
+      "PreferenceEditInput": {
+        "properties": {
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "value"
+        ],
+        "title": "PreferenceEditInput",
         "type": "object"
       },
       "Registration": {
@@ -536,6 +1297,11 @@
           "password": {
             "title": "Password",
             "type": "string"
+          },
+          "use_cookie": {
+            "default": false,
+            "title": "Use Cookie",
+            "type": "boolean"
           }
         },
         "required": [
@@ -571,6 +1337,7 @@
         "properties": {
           "address": {
             "default": "",
+            "maxLength": 250,
             "title": "Address",
             "type": "string"
           },
@@ -593,16 +1360,19 @@
           },
           "phone": {
             "default": "",
+            "maxLength": 60,
             "title": "Phone",
             "type": "string"
           },
           "source": {
             "default": "",
+            "maxLength": 255,
             "title": "Source",
             "type": "string"
           },
           "stage": {
             "default": "All stages",
+            "maxLength": 35,
             "title": "Stage",
             "type": "string"
           },
@@ -619,6 +1389,112 @@
           "city"
         ],
         "title": "ResourceIn",
+        "type": "object"
+      },
+      "Review": {
+        "properties": {
+          "author": {
+            "title": "Author",
+            "type": "string"
+          },
+          "comment": {
+            "title": "Comment",
+            "type": "string"
+          },
+          "rating": {
+            "maximum": 5.0,
+            "minimum": 1.0,
+            "title": "Rating",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "author",
+          "rating",
+          "comment"
+        ],
+        "title": "Review",
+        "type": "object"
+      },
+      "ScheduleOptions": {
+        "properties": {
+          "base_plan_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Plan Id"
+          },
+          "end": {
+            "format": "date",
+            "title": "End",
+            "type": "string"
+          },
+          "replan_dates": {
+            "items": {
+              "format": "date",
+              "type": "string"
+            },
+            "maxItems": 31,
+            "title": "Replan Dates",
+            "type": "array"
+          },
+          "slots": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                },
+                "maxItems": 8,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slots"
+          },
+          "start": {
+            "format": "date",
+            "title": "Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start",
+          "end"
+        ],
+        "title": "ScheduleOptions",
+        "type": "object"
+      },
+      "Slot": {
+        "properties": {
+          "end_time": {
+            "pattern": "^(?:(?:[01]\\d|2[0-3]):[0-5]\\d|24:00)$",
+            "title": "End Time",
+            "type": "string"
+          },
+          "start_time": {
+            "pattern": "^(?:(?:[01]\\d|2[0-3]):[0-5]\\d|24:00)$",
+            "title": "Start Time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start_time",
+          "end_time"
+        ],
+        "title": "Slot",
         "type": "object"
       },
       "TaskIn": {
@@ -652,6 +1528,17 @@
           "done"
         ],
         "title": "TaskStatus",
+        "type": "object"
+      },
+      "UnansweredResolveIn": {
+        "properties": {
+          "resolved": {
+            "default": true,
+            "title": "Resolved",
+            "type": "boolean"
+          }
+        },
+        "title": "UnansweredResolveIn",
         "type": "object"
       },
       "ValidationError": {
@@ -778,6 +1665,93 @@
         "summary": "Admin Create Knowledge"
       }
     },
+    "/api/admin/knowledge/{knowledge_id}": {
+      "delete": {
+        "operationId": "admin_delete_knowledge_api_admin_knowledge__knowledge_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "knowledge_id",
+            "required": true,
+            "schema": {
+              "title": "Knowledge Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Admin Delete Knowledge"
+      },
+      "put": {
+        "operationId": "admin_update_knowledge_api_admin_knowledge__knowledge_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "knowledge_id",
+            "required": true,
+            "schema": {
+              "title": "Knowledge Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KnowledgeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Admin Update Knowledge"
+      }
+    },
     "/api/admin/overview": {
       "get": {
         "operationId": "admin_overview_api_admin_overview_get",
@@ -840,6 +1814,93 @@
         "summary": "Admin Create Resource"
       }
     },
+    "/api/admin/resources/{resource_id}": {
+      "delete": {
+        "operationId": "admin_delete_resource_api_admin_resources__resource_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "resource_id",
+            "required": true,
+            "schema": {
+              "title": "Resource Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Admin Delete Resource"
+      },
+      "put": {
+        "operationId": "admin_update_resource_api_admin_resources__resource_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "resource_id",
+            "required": true,
+            "schema": {
+              "title": "Resource Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResourceIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Admin Update Resource"
+      }
+    },
     "/api/admin/resources/{resource_id}/verified": {
       "patch": {
         "operationId": "admin_verify_resource_api_admin_resources__resource_id__verified_patch",
@@ -890,6 +1951,123 @@
           }
         ],
         "summary": "Admin Verify Resource"
+      }
+    },
+    "/api/admin/security-audit": {
+      "get": {
+        "description": "System-level security telemetry and audit chain verification (excludes private circle contents).",
+        "operationId": "admin_security_audit_api_admin_security_audit_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Admin Security Audit"
+      }
+    },
+    "/api/admin/unanswered-questions": {
+      "get": {
+        "operationId": "admin_list_unanswered_questions_api_admin_unanswered_questions_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "include_resolved",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Include Resolved",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Admin List Unanswered Questions"
+      }
+    },
+    "/api/admin/unanswered-questions/{question_id}": {
+      "patch": {
+        "operationId": "admin_resolve_unanswered_question_api_admin_unanswered_questions__question_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "question_id",
+            "required": true,
+            "schema": {
+              "title": "Question Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnansweredResolveIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Admin Resolve Unanswered Question"
       }
     },
     "/api/agent/care-log-drafts": {
@@ -1169,6 +2347,493 @@
         "summary": "Run Agent"
       }
     },
+    "/api/assistant/availability/{workflow_id}/confirm": {
+      "post": {
+        "operationId": "confirm_workflow_api_assistant_availability__workflow_id__confirm_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workflow_id",
+            "required": true,
+            "schema": {
+              "title": "Workflow Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AvailabilityIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Confirm Workflow"
+      }
+    },
+    "/api/assistant/chat": {
+      "post": {
+        "operationId": "assistant_chat_api_assistant_chat_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssistantInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Assistant Chat"
+      }
+    },
+    "/api/assistant/memory": {
+      "get": {
+        "operationId": "get_memory_api_assistant_memory_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "thread_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^[A-Za-z0-9_-]{1,64}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Thread Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "circle_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Circle Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Memory",
+        "tags": [
+          "assistant memory"
+        ]
+      }
+    },
+    "/api/assistant/memory/preferences/drafts": {
+      "post": {
+        "operationId": "draft_preference_api_assistant_memory_preferences_drafts_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreferenceDraftInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Draft Preference",
+        "tags": [
+          "assistant memory"
+        ]
+      }
+    },
+    "/api/assistant/memory/preferences/drafts/{draft_id}/confirm": {
+      "post": {
+        "operationId": "apply_preference_api_assistant_memory_preferences_drafts__draft_id__confirm_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "draft_id",
+            "required": true,
+            "schema": {
+              "title": "Draft Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Apply Preference",
+        "tags": [
+          "assistant memory"
+        ]
+      }
+    },
+    "/api/assistant/memory/preferences/{key}": {
+      "delete": {
+        "operationId": "delete_preference_api_assistant_memory_preferences__key__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "enum": [
+                "language",
+                "city",
+                "max_budget",
+                "service",
+                "facility_language",
+                "min_rating",
+                "availability",
+                "wheelchair",
+                "transport"
+              ],
+              "title": "Key",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Delete Preference",
+        "tags": [
+          "assistant memory"
+        ]
+      },
+      "patch": {
+        "operationId": "edit_preference_api_assistant_memory_preferences__key__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "enum": [
+                "language",
+                "city",
+                "max_budget",
+                "service",
+                "facility_language",
+                "min_rating",
+                "availability",
+                "wheelchair",
+                "transport"
+              ],
+              "title": "Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreferenceEditInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Edit Preference",
+        "tags": [
+          "assistant memory"
+        ]
+      }
+    },
+    "/api/assistant/memory/summary": {
+      "delete": {
+        "operationId": "clear_summary_api_assistant_memory_summary_delete",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "circle_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Circle Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Clear Summary",
+        "tags": [
+          "assistant memory"
+        ]
+      }
+    },
+    "/api/assistant/memory/thread/{thread_id}": {
+      "delete": {
+        "operationId": "clear_thread_api_assistant_memory_thread__thread_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "thread_id",
+            "required": true,
+            "schema": {
+              "title": "Thread Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "circle_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Circle Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Clear Thread",
+        "tags": [
+          "assistant memory"
+        ]
+      }
+    },
     "/api/auth/forgot-password": {
       "post": {
         "operationId": "forgot_password_api_auth_forgot_password_post",
@@ -1239,6 +2904,48 @@
           }
         },
         "summary": "Login"
+      }
+    },
+    "/api/auth/logout": {
+      "post": {
+        "operationId": "logout_session_api_auth_logout_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Logout Session"
+      }
+    },
+    "/api/auth/logout-all": {
+      "post": {
+        "operationId": "logout_all_sessions_api_auth_logout_all_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Logout All Sessions"
       }
     },
     "/api/auth/me": {
@@ -1492,6 +3199,50 @@
         "summary": "Update Care Log"
       }
     },
+    "/api/care-services/recommend": {
+      "post": {
+        "operationId": "recommend_endpoint_api_care_services_recommend_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CareServiceRecommendIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Recommend Endpoint",
+        "tags": [
+          "care service agent"
+        ]
+      }
+    },
     "/api/circles": {
       "get": {
         "operationId": "list_circles_api_circles_get",
@@ -1552,6 +3303,90 @@
         "summary": "Create Circle"
       }
     },
+    "/api/circles/{circle_id}": {
+      "delete": {
+        "operationId": "delete_circle_api_circles__circle_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "circle_id",
+            "required": true,
+            "schema": {
+              "title": "Circle Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Delete Circle"
+      }
+    },
+    "/api/circles/{circle_id}/audit-logs": {
+      "get": {
+        "operationId": "get_circle_audit_logs_api_circles__circle_id__audit_logs_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "circle_id",
+            "required": true,
+            "schema": {
+              "title": "Circle Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Circle Audit Logs"
+      }
+    },
     "/api/circles/{circle_id}/logs": {
       "post": {
         "operationId": "create_log_api_circles__circle_id__logs_post",
@@ -1602,6 +3437,99 @@
           }
         ],
         "summary": "Create Log"
+      }
+    },
+    "/api/circles/{circle_id}/logs/verify-integrity": {
+      "get": {
+        "operationId": "verify_circle_logs_integrity_api_circles__circle_id__logs_verify_integrity_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "circle_id",
+            "required": true,
+            "schema": {
+              "title": "Circle Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Verify Circle Logs Integrity"
+      }
+    },
+    "/api/circles/{circle_id}/logs/{log_id}/revisions": {
+      "get": {
+        "operationId": "list_care_log_revisions_api_circles__circle_id__logs__log_id__revisions_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "circle_id",
+            "required": true,
+            "schema": {
+              "title": "Circle Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "log_id",
+            "required": true,
+            "schema": {
+              "title": "Log Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Care Log Revisions"
       }
     },
     "/api/circles/{circle_id}/members": {
@@ -1656,6 +3584,433 @@
         "summary": "Add Member"
       }
     },
+    "/api/circles/{circle_id}/members/{member_user_id}": {
+      "delete": {
+        "operationId": "revoke_member_api_circles__circle_id__members__member_user_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "circle_id",
+            "required": true,
+            "schema": {
+              "title": "Circle Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "member_user_id",
+            "required": true,
+            "schema": {
+              "title": "Member User Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Revoke Member"
+      }
+    },
+    "/api/circles/{circle_id}/schedule": {
+      "get": {
+        "operationId": "overview_api_circles__circle_id__schedule_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "circle_id",
+            "required": true,
+            "schema": {
+              "title": "Circle Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "start",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Start"
+            }
+          },
+          {
+            "in": "query",
+            "name": "end",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "End"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Overview",
+        "tags": [
+          "care schedule"
+        ]
+      }
+    },
+    "/api/circles/{circle_id}/schedule/availability": {
+      "put": {
+        "operationId": "confirm_availability_api_circles__circle_id__schedule_availability_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "circle_id",
+            "required": true,
+            "schema": {
+              "title": "Circle Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AvailabilityIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Confirm Availability",
+        "tags": [
+          "care schedule"
+        ]
+      }
+    },
+    "/api/circles/{circle_id}/schedule/availability/preview": {
+      "post": {
+        "operationId": "preview_availability_api_circles__circle_id__schedule_availability_preview_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "circle_id",
+            "required": true,
+            "schema": {
+              "title": "Circle Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AvailabilityPreviewIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Preview Availability",
+        "tags": [
+          "care schedule"
+        ]
+      }
+    },
+    "/api/circles/{circle_id}/schedule/handover": {
+      "get": {
+        "operationId": "handover_api_circles__circle_id__schedule_handover_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "circle_id",
+            "required": true,
+            "schema": {
+              "title": "Circle Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date"
+            }
+          },
+          {
+            "in": "query",
+            "name": "language",
+            "required": false,
+            "schema": {
+              "default": "en",
+              "enum": [
+                "en",
+                "zh",
+                "ms"
+              ],
+              "title": "Language",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Handover",
+        "tags": [
+          "care schedule"
+        ]
+      }
+    },
+    "/api/circles/{circle_id}/schedule/plan/preview": {
+      "post": {
+        "operationId": "preview_plan_api_circles__circle_id__schedule_plan_preview_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "circle_id",
+            "required": true,
+            "schema": {
+              "title": "Circle Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanPreviewIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Preview Plan",
+        "tags": [
+          "care schedule"
+        ]
+      }
+    },
+    "/api/circles/{circle_id}/schedule/plans": {
+      "post": {
+        "operationId": "publish_plan_api_circles__circle_id__schedule_plans_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "circle_id",
+            "required": true,
+            "schema": {
+              "title": "Circle Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanPublishIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Publish Plan",
+        "tags": [
+          "care schedule"
+        ]
+      }
+    },
     "/api/circles/{circle_id}/tasks": {
       "post": {
         "operationId": "create_task_api_circles__circle_id__tasks_post",
@@ -1706,6 +4061,200 @@
           }
         ],
         "summary": "Create Task"
+      }
+    },
+    "/api/facilities-map": {
+      "get": {
+        "operationId": "facilities_map_api_facilities_map_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 120,
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "city",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 80,
+              "title": "City",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "service",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 60,
+              "title": "Service",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "max_budget",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Max Budget"
+            }
+          },
+          {
+            "in": "query",
+            "name": "min_rating",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 5,
+                  "minimum": 1,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Min Rating"
+            }
+          },
+          {
+            "in": "query",
+            "name": "language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "en",
+                    "ms",
+                    "zh",
+                    "ta"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Language"
+            }
+          },
+          {
+            "in": "query",
+            "name": "availability",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "available",
+                    "waitlist"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Availability"
+            }
+          },
+          {
+            "in": "query",
+            "name": "wheelchair",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Wheelchair"
+            }
+          },
+          {
+            "in": "query",
+            "name": "transport",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Transport"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "default": "recommended",
+              "enum": [
+                "recommended",
+                "price_asc",
+                "rating_desc"
+              ],
+              "title": "Sort",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Facility"
+                  },
+                  "title": "Response Facilities Map Api Facilities Map Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Facilities Map",
+        "tags": [
+          "facility directory"
+        ]
       }
     },
     "/api/health": {
@@ -1885,6 +4434,171 @@
           }
         },
         "summary": "Navigation"
+      }
+    },
+    "/api/patient-status/ask": {
+      "post": {
+        "operationId": "ask_patient_status_api_patient_status_ask_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PatientStatusInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Ask Patient Status"
+      }
+    },
+    "/api/privacy/account": {
+      "delete": {
+        "description": "PDPA right to withdrawal of consent and erasure of personal account data.",
+        "operationId": "delete_own_account_api_privacy_account_delete",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountDeleteIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Delete Own Account"
+      }
+    },
+    "/api/privacy/consent": {
+      "get": {
+        "operationId": "get_privacy_consent_api_privacy_consent_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Privacy Consent"
+      },
+      "post": {
+        "operationId": "update_privacy_consent_api_privacy_consent_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConsentIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Update Privacy Consent"
+      }
+    },
+    "/api/privacy/export": {
+      "get": {
+        "description": "PDPA Amendment Act A1727 Section 43A machine-readable data portability export.",
+        "operationId": "export_personal_data_api_privacy_export_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Export Personal Data"
       }
     },
     "/api/resources": {

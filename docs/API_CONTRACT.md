@@ -24,15 +24,21 @@ be added incrementally as development continues.
 
 | Endpoint | Behaviour |
 | --- | --- |
-| `POST /api/auth/register` | Name/email/password; returns `{user, token}`. |
-| `POST /api/auth/login` | Email/password; returns `{user, token}`. |
+| `POST /api/auth/register` | Name/email/password; NIST SP 800-63B weak/breached/contextual password screening; returns `{user, token}`. |
+| `POST /api/auth/login` | Email/password (optional inline `totp_code`/`backup_code`); returns `{user, token}`, or `{mfa_required: true, mfa_token}` when TOTP 2FA is enabled. |
+| `POST /api/auth/2fa/login` | Exchanges short-lived `mfa_token` + 6-digit TOTP code (replay-protected) or single-use backup code for `{user, token}`. Rate-limited (5 failures / 15 min). |
+| `GET /api/auth/2fa/status` | Returns `{enabled, backup_codes_remaining, enabled_at, requires_password_to_disable}`. |
+| `POST /api/auth/2fa/setup` | Generates AES-256-GCM encrypted TOTP secret, `otpauth://` URI, and inline SVG QR code (`data:image/svg+xml;base64,...`). |
+| `POST /api/auth/2fa/enable` | Verifies initial 6-digit TOTP code, enables 2FA, and returns 8 single-use backup codes once (HMAC-SHA256 hashed at rest). |
+| `POST /api/auth/2fa/backup-codes/regenerate` | Issues 8 fresh backup codes after verifying a non-replayed 6-digit TOTP code. |
+| `POST /api/auth/2fa/disable` | Disables 2FA after verifying current password (for local accounts) and valid TOTP or backup code. |
 | `GET /api/auth/me` | Current authorized user; 401 for invalid/revoked sessions. |
 | `GET /api/auth/providers` | Google configuration readiness only. Apple is absent. |
 | `GET /api/auth/google/start` | Starts Google authorization; redirects to UI with safe error if unavailable. |
 | `GET /api/auth/google/callback` | Validates code, state and ID token; redirects without app tokens in the URL. |
 | `POST /api/auth/social/session` | Same-origin one-use handoff exchange; 401 on expiry/replay, 403 for a different Origin. |
 | `POST /api/auth/forgot-password` | `{email}`; generic message for known/unknown/Google-only accounts. 503 if mail configuration missing; 429 for throttled requests. |
-| `POST /api/auth/reset-password` | `{token, password}`; one-use 15-minute token, password 8–128 chars. Returns message; 400 invalid/expired/used link, 422 invalid input. Revokes sessions and pending links/handoffs. |
+| `POST /api/auth/reset-password` | `{token, password}`; one-use 15-minute token, password 8–128 chars screened against NIST SP 800-63B rules (token preserved on 422 weak-password rejection). Returns message; 400 invalid/expired/used link, 422 invalid input. Revokes sessions and pending links/handoffs. |
 | `POST /api/auth/logout` | Revokes the active JWT `jti` server-side in `revoked_tokens`, clears the `HttpOnly` session cookie and records `auth.logout`. |
 | `POST /api/auth/logout-all` | Increments `account_security.session_version` to revoke all active sessions across devices, clears pending social handoffs and clears the session cookie. |
 
@@ -59,6 +65,8 @@ Refresh it with `python scripts/export_openapi.py` when API routes/models change
 | DELETE | `/api/admin/resources/{resource_id}` |
 | PUT | `/api/admin/resources/{resource_id}` |
 | PATCH | `/api/admin/resources/{resource_id}/verified` |
+| GET | `/api/admin/security-alerts` |
+| PATCH | `/api/admin/security-alerts/{alert_id}` |
 | GET | `/api/admin/security-audit` |
 | GET | `/api/admin/unanswered-questions` |
 | PATCH | `/api/admin/unanswered-questions/{question_id}` |
@@ -69,6 +77,12 @@ Refresh it with `python scripts/export_openapi.py` when API routes/models change
 | POST | `/api/agent/favorites` |
 | POST | `/api/agent/feedback` |
 | POST | `/api/agent/run` |
+| POST | `/api/auth/2fa/backup-codes/regenerate` |
+| POST | `/api/auth/2fa/disable` |
+| POST | `/api/auth/2fa/enable` |
+| POST | `/api/auth/2fa/login` |
+| POST | `/api/auth/2fa/setup` |
+| GET | `/api/auth/2fa/status` |
 | POST | `/api/auth/forgot-password` |
 | POST | `/api/auth/login` |
 | POST | `/api/auth/logout` |
@@ -90,6 +104,7 @@ Refresh it with `python scripts/export_openapi.py` when API routes/models change
 | GET | `/api/circles/{circle_id}/logs/{log_id}/revisions` |
 | POST | `/api/circles/{circle_id}/members` |
 | DELETE | `/api/circles/{circle_id}/members/{member_user_id}` |
+| GET | `/api/circles/{circle_id}/security-alerts` |
 | POST | `/api/circles/{circle_id}/tasks` |
 | GET | `/api/health` |
 | GET | `/api/knowledge` |

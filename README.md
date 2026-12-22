@@ -1,72 +1,113 @@
-# CareBridge — Dementia Care Digital Support & Resource Navigation Platform
+<div align="center">
 
-CareBridge is a capstone prototype for families caring for a person with
-dementia. It brings together shared care logs, care tutorials, a care-service
-directory and an AI care assistant, so families can find information, record
-daily observations and prepare questions for medical visits.
+# CareBridge
 
-**Live demo:** https://carebridge.lime3.dev
+### Dementia Care Digital Support & Resource Navigation Platform
 
-> Academic demo only, not a clinical system. Patients, care logs and
-> facilities are fictional, and tutorials have not been clinically reviewed.
-> Do not enter real patient data or use it for diagnosis or treatment.
+*One shared space for families caring for a loved one with dementia:
+care logs, trusted guidance, local services and an AI care assistant.*
 
-## Main features
+[![Live Demo](https://img.shields.io/badge/Live_Demo-carebridge.lime3.dev-0F766E?style=for-the-badge&logo=googlechrome&logoColor=white)](https://carebridge.lime3.dev)
+[![Security CI](https://github.com/Lynn662312/capstone_grp14/actions/workflows/security-ci.yml/badge.svg)](https://github.com/Lynn662312/capstone_grp14/actions/workflows/security-ci.yml)
 
-| Area | What it does |
-|---|---|
-| AI care assistant | Answers in English, Bahasa Melayu or Chinese. Uses recent chat and long-term summaries to choose between a direct answer, a knowledge-base lookup, tutorial retrieval or a care tool. Runs offline (retrieval only) without an LLM key. |
-| Care circles & logs | Family members share a care circle with permission checks. Care logs and tasks can be drafted from natural language and are saved only after the family confirms. |
-| Tutorials & resources | Search tutorials and care services, filter by stage and city, bookmark and rate them. Admins manage resources. |
-| Accounts & security | Email/password and Google login, password reset by email, 2FA, encrypted care-log fields, audit log, PostgreSQL row-level security. |
-| Languages | UI in English, Bahasa Melayu and Chinese. |
+![Python](https://img.shields.io/badge/Python-3.12-3776AB?style=flat-square&logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=flat-square&logo=fastapi&logoColor=white)
+![React](https://img.shields.io/badge/React-TypeScript-3178C6?style=flat-square&logo=react&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-RLS-4169E1?style=flat-square&logo=postgresql&logoColor=white)
+![OpenAI](https://img.shields.io/badge/AI-gpt--6--luna-412991?style=flat-square&logo=openai&logoColor=white)
+![Render](https://img.shields.io/badge/Hosted_on-Render-46E3B7?style=flat-square&logo=render&logoColor=black)
+![Languages](https://img.shields.io/badge/UI-EN_%7C_BM_%7C_中文-F59E0B?style=flat-square)
+![Status](https://img.shields.io/badge/Status-Academic_Demo-64748B?style=flat-square)
 
-More detail: [FEATURES.md](FEATURES.md), [AGENT_GUIDE.md](AGENT_GUIDE.md),
-API docs at `/docs` when the server is running.
+**Capstone Project · Group 14**
 
-**Tech stack:** React + TypeScript frontend (prebuilt, no Node.js needed to
-run), Python FastAPI + SQLAlchemy backend, SQLite (local) or PostgreSQL.
+[Live Demo](https://carebridge.lime3.dev) ·
+[Features](#features) ·
+[Quick Start](#quick-start) ·
+[Deployment](#deployment) ·
+[Team](#team) ·
+[中文说明](#中文说明)
 
-## Quick start (local)
+</div>
 
-Requires Python 3.11+.
+---
+
+> [!IMPORTANT]
+> **Academic demo, not a clinical system.** Patients, care logs and facilities
+> are fictional, and tutorials have not been clinically reviewed. Do not enter
+> real patient data or use CareBridge for diagnosis or treatment.
+
+## Overview
+
+Caring for someone with dementia is shared work, often spread across family
+members, clinics and community services. CareBridge brings that work into one
+place. Families keep a shared care log, learn from structured tutorials, find
+suitable care services, and ask an AI assistant that answers from the family's
+own records and the tutorial library, with sources, in English, Bahasa Melayu
+or Chinese.
+
+## Features
+
+| | Area | What it does |
+|---|---|---|
+| 🤖 | **AI care assistant** | Chooses between a direct answer, a knowledge-base lookup, tutorial retrieval or a care tool, using recent chat and long-term summaries. Falls back to offline retrieval without an API key. |
+| 👨‍👩‍👧 | **Care circles & logs** | Family members share a care circle with permission checks. Care logs and tasks can be drafted from plain language and are saved only after the family confirms. |
+| 📚 | **Tutorials & services** | Search tutorials and care services, filter by stage, bookmark and rate them. Admins curate resources. |
+| 🔐 | **Security & privacy** | Email and Google login, password reset by email, 2FA, encrypted care-log fields, tamper-evident audit log, PostgreSQL row-level security, PII redaction before any AI call. |
+| 🌏 | **Multilingual** | Interface in English, Bahasa Melayu and Chinese. |
+
+More detail: [FEATURES.md](FEATURES.md) · [AGENT_GUIDE.md](AGENT_GUIDE.md) ·
+interactive API docs at `/docs`.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    B[Browser] -->|HTTPS| F[FastAPI service<br/>website + /api]
+    F --> D[(PostgreSQL<br/>row-level security)]
+    F -->|PII redacted| L[OpenAI gpt-6-luna<br/>or DeepSeek]
+    F --> G[Google sign-in]
+    F --> R[Resend email]
+```
+
+A single FastAPI service serves both the prebuilt React frontend and the API,
+so the site runs on one origin with no separate frontend host or Node.js build.
+
+## Quick start
+
+Requires **Python 3.11+**.
 
 ```bash
 git clone https://github.com/Lynn662312/capstone_grp14.git
 cd capstone_grp14
 
 python -m venv .venv
-# Windows PowerShell:
-.venv\Scripts\Activate.ps1
-# macOS / Linux:
-source .venv/bin/activate
+.venv\Scripts\Activate.ps1          # Windows PowerShell
+# source .venv/bin/activate         # macOS / Linux
 
 python -m pip install -r backend/requirements.txt
-
-# Create your local config (then edit .env)
-cp .env.example .env          # Windows: copy .env.example .env
+cp .env.example .env                # Windows: copy .env.example .env
 
 python -m uvicorn backend.app:app --reload --host 127.0.0.1 --port 8000
 ```
 
-Open http://127.0.0.1:8000 (API docs: http://127.0.0.1:8000/docs).
-On Windows you can also double-click `start_windows.bat` after installing.
+Open **http://127.0.0.1:8000** and sign in with the demo account
+`caregiver@demo.local` / `Demo12345!`. API docs: http://127.0.0.1:8000/docs.
 
-- Local SQLite is used by default and seeds the demo account
-  `caregiver@demo.local` / `Demo12345!`.
-- PostgreSQL: see [POSTGRESQL.md](POSTGRESQL.md). Fictional family demo
-  accounts: [FAMILY_DEMO.md](FAMILY_DEMO.md).
+- Local SQLite is used by default and seeds demo data automatically.
+- PostgreSQL: [POSTGRESQL.md](POSTGRESQL.md). Fictional family accounts:
+  [FAMILY_DEMO.md](FAMILY_DEMO.md).
 - Use `127.0.0.1`, not `localhost`, so it matches `PUBLIC_BASE_URL` and the
   Google redirect URI.
 
 ## Configuration
 
-All settings live in `.env` (template: [.env.example](.env.example)). Nothing
-is required for a basic local demo. The main keys:
+All settings live in `.env` (template: [.env.example](.env.example)). A basic
+local demo needs none of them.
 
 | Key | Needed for |
 |---|---|
-| `SESSION_SECRET`, `DATA_ENCRYPTION_KEY` | Always in production (random, 32+ characters) |
+| `SESSION_SECRET`, `DATA_ENCRYPTION_KEY` | Production (random, 32+ characters) |
 | `PUBLIC_BASE_URL` | Google login, password-reset links, secure cookies |
 | `DATABASE_URL` | PostgreSQL (empty = SQLite) |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google login ([setup](docs/setup/AUTHENTICATION.md)) |
@@ -74,44 +115,41 @@ is required for a basic local demo. The main keys:
 | `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL` | AI assistant |
 | `EMBEDDING_SEARCH` | BGE-M3 semantic search ([EMBEDDING.md](EMBEDDING.md)) |
 
-### AI provider (DeepSeek or OpenAI)
+### AI provider
 
-Any OpenAI-compatible API works. Set one of these in `.env` and restart:
+The project uses **OpenAI `gpt-6-luna`**. Any OpenAI-compatible API works, so
+DeepSeek can be swapped in by changing three lines:
 
 ```dotenv
-# DeepSeek
+# OpenAI (default)
+LLM_BASE_URL=https://api.openai.com/v1
+LLM_MODEL=gpt-6-luna
+LLM_REASONING_EFFORT=low
+LLM_API_KEY=your-key
+
+# or DeepSeek
 LLM_BASE_URL=https://api.deepseek.com
 LLM_MODEL=deepseek-chat
 LLM_API_KEY=your-key
-
-# or OpenAI
-LLM_BASE_URL=https://api.openai.com/v1
-LLM_MODEL=gpt-4o-mini
-LLM_API_KEY=your-key
 ```
 
-Without a key the assistant still does offline retrieval, but not
-model-driven answers. Personal data (MyKad, phone, email, address) is
-redacted before any text is sent to the provider.
+Without a key the assistant still answers with offline retrieval. Personal data
+(MyKad, phone, email, address) is redacted before any text leaves the server.
 
 ## Deployment
 
-Production runs as a single Render web service at
-https://carebridge.lime3.dev. Follow [DEPLOY_RENDER.md](DEPLOY_RENDER.md).
-
-## Tests
-
-```bash
-python -m pip install pytest "numpy>=1.26,<3"
-python -m pytest -q backend/tests
-```
+Production runs as one Render web service at
+**[carebridge.lime3.dev](https://carebridge.lime3.dev)**, deployed from the
+`deploy` branch. Step-by-step guide: [DEPLOY_RENDER.md](DEPLOY_RENDER.md).
 
 ## Development
 
-Frontend source is in `frontend/src/` (`app.tsx`, CSS). After changing the
-TSX, rebuild:
-
 ```bash
+# Tests
+python -m pip install pytest "numpy>=1.26,<3"
+python -m pytest -q backend/tests
+
+# Rebuild the frontend after editing frontend/src/app.tsx
 tsc frontend/src/app.tsx --target ES2019 --module none --jsx react --jsxFactory h --lib es2020,dom --strict --skipLibCheck --outDir frontend
 ```
 
@@ -124,9 +162,21 @@ tsc frontend/src/app.tsx --target ES2019 --module none --jsx react --jsxFactory 
 | `reports/` | Sample evaluation results |
 | `docs/` | Architecture, API contract, security, milestones ([index](docs/README.md)) |
 
-Authentication, privacy and clinical review are at demo level only. A real
-deployment for patients would need further security hardening, consent,
-data-correction/deletion processes and professional review.
+## Team
+
+| Member | Role |
+|---|---|
+| **Kean Fong** | Frontend & UI Engineer |
+| **Eian** | Backend & Database Engineer |
+| **PF** | AI, RAG & Knowledge Engineer |
+| **James** | Security, Authentication & Privacy Engineer |
+| **Lynn** | Deployment, Operations & Integration Engineer |
+
+Roles and responsibilities: [docs/TEAM_ROLES_AND_RESPONSIBILITIES.md](docs/TEAM_ROLES_AND_RESPONSIBILITIES.md).
+
+<sub>Authentication, privacy and clinical review are at demo level. Use with real
+patients would require further security hardening, consent processes,
+data-correction and deletion workflows, and professional review.</sub>
 
 ---
 

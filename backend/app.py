@@ -1319,6 +1319,18 @@ class LLMOutputError(LLMServiceError):
     """The provider returned no complete final answer."""
 
 
+OPENAI_REASONING_MODEL_PREFIXES = ('gpt-5', 'gpt-6', 'o1', 'o3', 'o4')
+
+
+def llm_request_body(model: str, messages: list[dict], budget: int) -> dict:
+    """OpenAI reasoning models (e.g. gpt-6-luna) reject temperature/max_tokens."""
+    if model.strip().lower().startswith(OPENAI_REASONING_MODEL_PREFIXES):
+        effort = os.getenv('LLM_REASONING_EFFORT', 'low').strip().lower() or 'low'
+        # Reasoning tokens share this budget; low effort leaves room for the answer.
+        return {'model': model, 'reasoning_effort': effort, 'max_completion_tokens': budget, 'messages': messages}
+    return {'model': model, 'temperature': 0.2, 'max_tokens': budget, 'messages': messages}
+
+
 async def request_llm(messages: list[dict]) -> str | None:
     key = os.getenv('LLM_API_KEY', '')
     if not key:
@@ -1337,8 +1349,8 @@ async def request_llm(messages: list[dict]) -> str | None:
     try:
         async with httpx.AsyncClient(timeout=60) as client:
             for attempt in range(2):
-                resp = await client.post(f'{base}/chat/completions', headers={'Authorization': f'Bearer {key}'}, json={
-                    'model': model, 'temperature': 0.2, 'max_tokens': budget, 'messages': outbound_messages})
+                resp = await client.post(f'{base}/chat/completions', headers={'Authorization': f'Bearer {key}'},
+                                         json=llm_request_body(model, outbound_messages, budget))
                 resp.raise_for_status()
                 payload=resp.json()
                 choice = payload['choices'][0]

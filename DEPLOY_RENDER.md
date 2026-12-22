@@ -63,12 +63,12 @@ instance, or an external PostgreSQL (Neon, Supabase), for a longer-lived demo.
    | `GOOGLE_CLIENT_SECRET` | Google OAuth client secret |
    | `RESEND_API_KEY` | Resend API key (sending access) |
    | `EMAIL_FROM` | `CareBridge <no-reply@lime3.dev>` (domain must be verified in Resend, step 5) |
-   | `LLM_API_KEY` | DeepSeek API key, or empty for offline mode |
+   | `LLM_API_KEY` | OpenAI API key (model `gpt-6-luna`), or empty for offline mode |
 
    These are already set by the Blueprint and need no input:
    `SESSION_SECRET` and `DATA_ENCRYPTION_KEY` (randomly generated),
    `PUBLIC_BASE_URL=https://carebridge.lime3.dev`, `DEMO_SEED=true`,
-   `EMBEDDING_SEARCH=false`, `LLM_BASE_URL`, `LLM_MODEL`,
+   `EMBEDDING_SEARCH=false`, `LLM_BASE_URL`, `LLM_MODEL=gpt-6-luna`, `LLM_REASONING_EFFORT=low`,
    `SECURITY_RATE_LIMIT_ENABLED=true`, `PYTHON_VERSION`.
 4. Click **Apply / Deploy Blueprint** and wait until the service is **Live**.
 

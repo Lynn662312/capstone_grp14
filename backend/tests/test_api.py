@@ -864,6 +864,25 @@ def test_llm_increases_budget_after_reasoning_exhausts_it(client,monkeypatch):
     assert [item['max_tokens'] for item in sent]==[2048,4096]
 
 
+def test_openai_reasoning_model_uses_max_completion_tokens_without_temperature(client,monkeypatch):
+    import httpx,asyncio,json
+    import backend.app as module
+    monkeypatch.setenv('LLM_API_KEY','fake-only');monkeypatch.setenv('LLM_MODEL','gpt-6-luna')
+    monkeypatch.delenv('LLM_REASONING_EFFORT',raising=False)
+    real_client=httpx.AsyncClient;sent=[]
+    def handler(request):
+        sent.append(json.loads(request.content))
+        if len(sent)==1:return httpx.Response(200,json={'choices':[{'message':{'content':None},'finish_reason':'length'}]})
+        return httpx.Response(200,json={'choices':[{'message':{'content':'Final answer'},'finish_reason':'stop'}]})
+    monkeypatch.setattr(module.httpx,'AsyncClient',lambda timeout:real_client(transport=httpx.MockTransport(handler),timeout=timeout))
+    assert asyncio.run(module.request_llm([{'role':'system','content':'Test'},{'role':'user','content':'demo'}]))=='Final answer'
+    assert [item['max_completion_tokens'] for item in sent]==[2048,4096]
+    assert all(item['model']=='gpt-6-luna' and item['reasoning_effort']=='low' for item in sent)
+    assert not any('temperature' in item or 'max_tokens' in item for item in sent)
+    deepseek=module.llm_request_body('deepseek-chat',[],2048)
+    assert deepseek['temperature']==0.2 and deepseek['max_tokens']==2048 and 'reasoning_effort' not in deepseek
+
+
 def test_provider_content_filter_is_not_bypassed_by_retrieval_fallback(client,monkeypatch):
     import httpx,asyncio
     import backend.app as module

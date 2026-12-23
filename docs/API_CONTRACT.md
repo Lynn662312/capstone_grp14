@@ -59,6 +59,7 @@ Refresh it with `python scripts/export_openapi.py` when API routes/models change
 | --- | --- |
 | GET | `/api/admin/administrators` |
 | POST | `/api/admin/administrators` |
+| POST | `/api/admin/preview-session` |
 | POST | `/api/admin/knowledge` |
 | DELETE | `/api/admin/knowledge/{knowledge_id}` |
 | PUT | `/api/admin/knowledge/{knowledge_id}` |
@@ -196,9 +197,9 @@ An account with role `admin` manages public content, anonymous feedback and
 other administrator accounts only. It signs in to its own console (`/admin`),
 which uses the caregiver site's colours and type with a sidebar menu;
 caregiver pages such as `/`, `/circles` or `/chat` open the console instead.
-The console's Preview switch shows the caregiver site as a visitor sees it
-(public pages only) until it is switched off; public addresses such as
-`/knowledge` open that preview.
+The console's Preview switch signs that browser tab in to a demo caregiver
+account until it is switched off; public addresses such as `/knowledge` open
+the preview too.
 
 - **No private family data.** An administrator cannot create a care circle
   (`POST /api/circles` returns 403), cannot be added to one (`POST
@@ -246,6 +247,17 @@ The console's Preview switch shows the caregiver site as a visitor sees it
   email. `details` is filled only for changes to guides, listings, questions,
   alerts and administrator accounts. Publishing, editing and removing guides
   and listings, verifying listings, and question updates are all logged.
+- **Preview account.** `POST /api/admin/preview-session` returns `{user,
+  token}` for the demo caregiver account `preview.caregiver@demo.local`,
+  creating it the first time with one made-up care circle ("Demo Family Care
+  Circle"), a care recipient profile, tasks and two care logs. It has a random
+  password nobody knows, so a session only comes from this endpoint. The
+  console keeps that token in the tab's `sessionStorage` (the admin's own
+  session stays put) and signs it out with `POST /api/auth/logout` when the
+  preview ends. Questions it asks are not queued for review, and the activity
+  log names it "Preview demo account". Every administrator shares the same
+  account, so changes made in a preview stay for the next one. Real families'
+  circles remain closed to administrators.
 - **Administrator accounts.** `GET /api/admin/administrators` lists
   `{id, name, email, is_you}`. `POST /api/admin/administrators` with
   `{name, email, password}` creates another administrator (201). The password

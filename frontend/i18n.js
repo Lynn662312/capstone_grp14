@@ -442,3 +442,9 @@ const adminConsoleTranslationsV3 = [
     ['This is the site as caregivers and visitors see it. Private pages, such as care circles and logs, stay hidden from administrators.', 'Inilah laman seperti yang dilihat oleh penjaga dan pelawat. Halaman peribadi, seperti bulatan penjagaan dan log, tersembunyi daripada pentadbir.', '这是照护者和访客看到的网站。照护圈和记录等私人页面不会向管理员显示。'],
 ];
 for (const [en, ms, zh] of adminConsoleTranslationsV3) dictionary[en] = {ms, zh};
+
+const adminConsoleTranslationsV4 = [
+    ['You are signed in as the demo caregiver account. Its care circle, logs and tasks are made up, so try anything here.', 'Anda log masuk sebagai akaun penjaga demo. Bulatan penjagaan, log dan tugasnya adalah rekaan, jadi cubalah apa sahaja di sini.', '你正以演示照护者账户登录。它的照护圈、记录和任务都是虚构的，可以随意尝试。'],
+    ['Your admin session has ended. Please sign in again.', 'Sesi pentadbir anda telah tamat. Sila log masuk semula.', '你的管理员会话已结束，请重新登录。'],
+];
+for (const [en, ms, zh] of adminConsoleTranslationsV4) dictionary[en] = {ms, zh};

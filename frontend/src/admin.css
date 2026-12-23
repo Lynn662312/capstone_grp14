@@ -29,6 +29,31 @@
     font-weight: 750;
 }
 
+/* Dark mode: the console swaps the caregiver site's warm brown for a cool
+   slate with a mint accent taken from the CareBridge logo. Only the console
+   changes; the caregiver site (and the preview of it) keeps its own colours. */
+:root[data-theme="dark"] .editorial-app.admin-app {
+    --edition-paper: #11161c;
+    --edition-sheet: #19212a;
+    --edition-ink: #eef3f6;
+    --edition-copy: #b3c0c9;
+    --edition-line: #36444f;
+    --edition-keyline: #8fa1ad;
+    --edition-oxide: #7fd4b8;
+    --edition-action-text: #0b1c16;
+    --edition-wash: #1f2a33;
+    --edition-tag: #213a38;
+    --edition-verified: #1f3a32;
+    --edition-focus: #9dc9ef;
+    --edition-shadow: #050709;
+    --edition-elev: 0 10px 30px rgba(0, 0, 0, 0.35);
+    --edition-elev-hover: 0 16px 38px rgba(0, 0, 0, 0.45);
+    background: var(--edition-paper);
+    color-scheme: dark;
+}
+:root[data-theme="dark"] .editorial-app.admin-app .home-stat .home-stat-icon { background: #213a38; color: #9ee3cb; }
+:root[data-theme="dark"] .editorial-app.admin-app ::selection { background: #7fd4b8; color: #0b1c16; }
+
 /* Shell: the caregiver header on top, a sidebar on the left */
 .admin-shell { min-block-size: 100vh; }
 .admin-topbar-inner { display: flex; align-items: center; gap: 18px; min-block-size: 74px; padding-inline: 24px; }

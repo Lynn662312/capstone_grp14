@@ -2166,6 +2166,28 @@
         "summary": "Admin Overview"
       }
     },
+    "/api/admin/preview-session": {
+      "post": {
+        "description": "Signs an administrator in to the demo caregiver account for a preview.",
+        "operationId": "admin_preview_session_api_admin_preview_session_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Admin Preview Session"
+      }
+    },
     "/api/admin/resources": {
       "post": {
         "operationId": "admin_create_resource_api_admin_resources_post",

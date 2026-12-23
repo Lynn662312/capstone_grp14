@@ -142,6 +142,44 @@ def test_questions_can_be_deleted_for_good(client):
     assert any(e['event_type'] == 'question.bulk_deleted' and e['details'] == {'count': removed_before} for e in events)
 
 
+def test_preview_signs_in_to_a_demo_caregiver_account(client):
+    from backend.app import PREVIEW_EMAIL, SessionLocal, UnansweredQuestion, record_unanswered_question, User
+    admin = sign_in(client, 'admin@demo.local')
+    caregiver = sign_in(client, 'caregiver@demo.local')
+    assert client.post('/api/admin/preview-session', headers=caregiver).status_code == 403
+
+    first = client.post('/api/admin/preview-session', headers=admin).json()
+    assert first['user']['email'] == PREVIEW_EMAIL and first['user']['role'] == 'caregiver'
+    preview = {'Authorization': 'Bearer ' + first['token']}
+    circles = client.get('/api/circles', headers=preview).json()
+    assert [c['name'] for c in circles] == ['Demo Family Care Circle']
+    assert client.get('/api/circles', headers=admin).json() == []  # the admin itself still sees no circles
+
+    # A second preview reuses the same account and made-up circle.
+    second = client.post('/api/admin/preview-session', headers=admin).json()
+    assert second['user']['id'] == first['user']['id']
+    assert len(client.get('/api/circles', headers={'Authorization': 'Bearer ' + second['token']}).json()) == 1
+
+    # Nobody can sign in to it with a password.
+    assert client.post('/api/auth/login', json={'email': PREVIEW_EMAIL, 'password': 'Demo12345!'}).status_code == 401
+
+    # Questions asked while previewing are not queued for review.
+    with SessionLocal() as db, db.begin():
+        account = db.query(User).filter_by(email=PREVIEW_EMAIL).one()
+        record_unanswered_question(db, 'zzz preview only question', 'en', 'retrieval_only', account)
+    with SessionLocal() as db:
+        assert db.query(UnansweredQuestion).filter(UnansweredQuestion.redacted_question.contains('preview only')).count() == 0
+
+    # Switching the preview off signs that session out.
+    assert client.post('/api/auth/logout', headers=preview).status_code == 200
+    assert client.get('/api/auth/me', headers=preview).status_code == 401
+
+    events = client.get('/api/admin/security-audit', headers=admin).json()['system_events']
+    assert any(e['event_type'] == 'admin.preview_started' and e['actor']['kind'] == 'admin' for e in events)
+    logout = next(e for e in events if e['event_type'] == 'auth.logout' and e['actor']['kind'] == 'preview')
+    assert logout['actor']['name'] == 'Preview demo account'
+
+
 def test_older_statuses_are_renamed_at_startup(client):
     from backend.app import SessionLocal, UnansweredQuestion, group_unanswered_questions
     with SessionLocal() as db, db.begin():

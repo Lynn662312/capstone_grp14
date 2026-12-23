@@ -1717,6 +1717,8 @@ def record_unanswered_question(db: Session, question: str, language: str | None,
     No account, circle, IP or session is stored. Dates are kept to the day, and
     a repeat of an open question adds to its count instead of a new row.
     """
+    if is_preview_account(user):
+        return  # administrators testing the site, not real caregivers
     scrubbed, redacted = anonymise_question(db, question, user)
     if not scrubbed:
         return
@@ -3419,6 +3421,59 @@ def admin_resolve_unanswered_question(
     return unanswered_out(row)
 
 
+# The demo caregiver account administrators sign in to when they preview the
+# site. It holds only made-up data, so previewing never shows a real family's
+# records. Nobody knows its password: a session comes only from the endpoint
+# below.
+PREVIEW_EMAIL = 'preview.caregiver@demo.local'
+
+
+def is_preview_account(user: User | None) -> bool:
+    return bool(user) and user.email == PREVIEW_EMAIL
+
+
+def ensure_preview_account(db: Session) -> User:
+    account = db.scalar(select(User).where(User.email == PREVIEW_EMAIL))
+    if account is None:
+        account = User(name='Aminah Yusof', email=PREVIEW_EMAIL, password_hash=pass_hash(secrets.token_urlsafe(32)), role='caregiver')
+        db.add(account)
+        db.flush()
+        db.add(ConsentRecord(user_id=account.id, policy_version=POLICY_VERSION_DEFAULT, data_processing=True, ai_external_transfer=False))
+    if account.role != 'caregiver':
+        raise HTTPException(409, 'The preview account is not a caregiver account.')
+    if db.scalar(select(Membership).where(Membership.user_id == account.id).limit(1)) is None:
+        today = date.today()
+        circle = Circle(name='Demo Family Care Circle', recipient_name='Mak Siti', stage='Moderate', created_by=account.id)
+        db.add(circle)
+        db.flush()
+        db.add(Membership(circle_id=circle.id, user_id=account.id, role='owner'))
+        db.add(PatientProfile(circle_id=circle.id, age=78, synthetic=True,
+                              background='Made-up person for previewing the site. Retired teacher who enjoys old P. Ramlee songs.',
+                              needs='Reminders for afternoon medicines; gets restless in the early evening.'))
+        db.add_all([
+            Task(circle_id=circle.id, title='Book the memory clinic follow-up', due_date=(today + timedelta(days=2)).isoformat(), assigned_to=account.id),
+            Task(circle_id=circle.id, title='Check the bathroom grab rails', due_date=(today + timedelta(days=5)).isoformat()),
+            Task(circle_id=circle.id, title='Refill the weekly pill box', due_date=(today - timedelta(days=1)).isoformat(), assigned_to=account.id),
+        ])
+        for days_ago, entry in ((2, {'mood': 'Calm', 'meals': 'Nasi lemak for breakfast, soup at lunch', 'activities': 'Short walk and old songs',
+                                     'behaviors': 'Settled most of the day', 'notes': 'Slept well.'}),
+                                (1, {'mood': 'Restless', 'meals': 'Ate half of dinner', 'activities': 'Folded laundry together',
+                                     'behaviors': 'Asked for her late husband in the evening', 'notes': 'Calmer after a warm drink.'})):
+            append_chained_care_log(db, circle.id, account.id, {
+                'date': (today - timedelta(days=days_ago)).isoformat(), 'vitals': '', 'medications': '', 'incidents': '', **entry})
+    return account
+
+
+@app.post('/api/admin/preview-session')
+def admin_preview_session(request: Request, db: Session = Depends(db_session), user: User = Depends(admin_user)):
+    """Signs an administrator in to the demo caregiver account for a preview."""
+    account = ensure_preview_account(db)
+    record_audit_event(db, SecurityAuditLog, event_type='admin.preview_started', actor_user_id=user.id,
+                       target_type='user', target_id=account.id, ip_hash=hash_client_ip(request, SESSION_SECRET))
+    db.commit()
+    return {'user': user_out(account), 'token': token_for(account, db)}
+
+
 @app.delete('/api/admin/unanswered-questions/{question_id}', status_code=204)
 def admin_delete_unanswered_question(question_id: int, db: Session = Depends(db_session), user: User = Depends(admin_user)):
     """Delete one question from the database for good."""
@@ -3468,6 +3523,8 @@ def audit_actor(db: Session, actor_id: int | None, event_type: str, cache: dict)
             cache[actor_id] = {'kind': 'deleted', 'name': 'Deleted account', 'detail': 'Account #' + str(actor_id)}
         elif account.role == 'admin':
             cache[actor_id] = {'kind': 'admin', 'name': account.name, 'detail': account.email}
+        elif is_preview_account(account):
+            cache[actor_id] = {'kind': 'preview', 'name': 'Preview demo account', 'detail': 'Used by administrators to preview the site'}
         else:
             cache[actor_id] = {'kind': 'member', 'name': 'Caregiver account #' + str(account.id), 'detail': mask_email(account.email)}
     return cache[actor_id]

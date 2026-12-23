@@ -140,7 +140,8 @@ function ResourceTile(p) {
                 h(Icon, { name: "arrow", size: 15 }))));
 }
 async function api(path, method = 'GET', body) {
-    const token = localStorage.getItem('carebridge_token');
+    // An administrator's preview tab uses the demo caregiver's session.
+    const token = sessionStorage.getItem('carebridge_preview_token') || localStorage.getItem('carebridge_token');
     const res = await fetch('/api' + path, { method, credentials: 'same-origin', headers: { 'Content-Type': 'application/json', ...(token ? { 'Authorization': 'Bearer ' + token } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
     const payload = await res.json().catch(() => ({}));
     if (!res.ok)
@@ -640,7 +641,7 @@ class App extends React.Component {
             profileSecurity: null,
             publicStatus: 'loading',
             search: '', city: '', resourceType: '', stageFilter: '', resourceDetail: null,
-            knowledgeArticleId: null, knowledgePage: 1, knowledgeTopic: '', knowledgeQuery: '', careMethods: [], researchPapers: {}, researchStatus: 'idle', adminSection: 'overview', adminPreview: null,
+            knowledgeArticleId: null, knowledgePage: 1, knowledgeTopic: '', knowledgeQuery: '', careMethods: [], researchPapers: {}, researchStatus: 'idle', adminSection: 'overview', adminPreview: typeof readAdminPreview === 'function' ? readAdminPreview() : null,
             navStage: 'Mild', navNeed: 'General support', navResult: null,
             chatOpen: false, chatQuestion: '', chatMessages: [{ who: 'assistant', text: 'Hello! I can help you find relevant information from the caregiving knowledge base. Ask about daily routines, home safety, communication or caregiver support.' }], chatLoading: false, clearChatConfirm: false,
             newCircleName: '', recipientName: '', circleStage: 'Mild', inviteEmail: '',
@@ -1056,7 +1057,7 @@ class App extends React.Component {
             this.setState({ busy: false, authError: err.message });
         }
     }
-    logout() { api('/auth/logout', 'POST', {}).catch(() => { }); localStorage.removeItem('carebridge_token'); this.setState({ user: null, circles: [], activeCircleId: null, tutorialCircleId: null, profileId: '', chatQuestion: '', chatMessages: this.loadHistory(null, null, ''), chatLoading: false, clearChatConfirm: false, view: 'overview', adminPreview: null }); this.showToast('Signed out.'); }
+    logout() { if (this.state.adminPreview && typeof endAdminPreview === 'function') return endAdminPreview(this); api('/auth/logout', 'POST', {}).catch(() => { }); localStorage.removeItem('carebridge_token'); this.setState({ user: null, circles: [], activeCircleId: null, tutorialCircleId: null, profileId: '', chatQuestion: '', chatMessages: this.loadHistory(null, null, ''), chatLoading: false, clearChatConfirm: false, view: 'overview', adminPreview: null }); this.showToast('Signed out.'); }
     async runNavigation() {
         this.setState({ busy: true });
         try {

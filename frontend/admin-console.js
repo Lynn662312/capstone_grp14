@@ -8,6 +8,23 @@
 
 const ADMIN_SECTIONS = ['overview', 'questions', 'guides', 'services', 'security', 'admins'];
 // Pages a caregiver uses that an administrator never sees.
+// While an administrator previews the caregiver site, this tab signs in to the
+// demo caregiver account: its token is kept in sessionStorage (this tab only,
+// read first by api()), and the admin's own session stays in localStorage.
+const ADMIN_PREVIEW_KEY = 'carebridge_admin_preview';
+const PREVIEW_TOKEN_KEY = 'carebridge_preview_token';
+
+function readAdminPreview() {
+    try {
+        const marker = JSON.parse(sessionStorage.getItem(ADMIN_PREVIEW_KEY) || 'null');
+        if (marker && marker.user && sessionStorage.getItem(PREVIEW_TOKEN_KEY)) return marker;
+        sessionStorage.removeItem(ADMIN_PREVIEW_KEY);
+        sessionStorage.removeItem(PREVIEW_TOKEN_KEY);
+    }
+    catch (_e) { }
+    return null;
+}
+
 // Public pages an administrator sees through the caregiver preview.
 const PUBLIC_VIEWS = ['knowledge', 'resources', 'navigator'];
 const CAREGIVER_ONLY_VIEWS = ['overview', 'agent', 'schedule', 'circles', 'logs', 'chat', 'profile'];
@@ -48,7 +65,8 @@ const AUDIT_EVENTS = {
     'resource.verified_changed': ['Changed a listing\u2019s verification', 'admin'],
     'question.updated': ['Updated an unanswered question', 'admin'],
     'question.deleted': ['Deleted an unanswered question', 'admin'],
-    'question.bulk_deleted': ['Deleted every removed question', 'admin'],
+    'question.bulk_deleted': ['Deleted the removed questions', 'admin'],
+    'admin.preview_started': ['Previewed the site as the demo caregiver', 'admin'],
     'admin.account_created': ['Created an administrator account', 'admin'],
     'security_alert.status_changed': ['Updated a security alert', 'admin'],
 };
@@ -142,7 +160,8 @@ function auditTarget(event) {
     const d = event.details || {};
     if (d.title) return '\u201C' + d.title + '\u201D';
     if (d.name) return '\u201C' + d.name + '\u201D';
-    if (event.event_type === 'question.bulk_deleted') return (d.count === 1 ? '1 question' : (d.count || 0) + ' questions');
+    if (event.event_type === 'question.bulk_deleted') return '(' + (d.count === 1 ? '1 question' : (d.count || 0) + ' questions') + ')';
+    if (event.event_type === 'admin.preview_started') return '';
     if (event.event_type === 'question.deleted') return 'Question #' + event.target_id;
     if (event.target_type === 'unanswered_question') return 'Question #' + event.target_id + (d.status ? ' \u2192 ' + (QUESTION_STATUS_LABEL[d.status] || d.status) : '') + (d.remark_changed ? ' (remark edited)' : '');
     if (event.target_type === 'security_alert') return 'Alert #' + event.target_id + (d.status ? ' \u2192 ' + d.status : '');
@@ -877,15 +896,35 @@ class AdminConsole extends React.Component {
         this.app.changeView('privacy');
     }
 
-    // Shows the caregiver site as a visitor sees it. The admin account is set
+    // Signs this tab in to the demo caregiver account. The admin session is set
     // aside, not signed out, and comes back when the preview is switched off.
-    startPreview(view) {
+    async startPreview(view) {
+        if (this.startingPreview) return;
+        this.startingPreview = true;
         const app = this.app;
+        const admin = app.state.user;
+        const section = this.currentSection() || 'overview';
         this.setState({ navOpen: false });
+        const session = await this.run(() => api('/admin/preview-session', 'POST', {}));
+        this.startingPreview = false;
+        if (!session || !session.token) {
+            if (!this.currentSection()) this.go('overview');
+            return;
+        }
+        const marker = { user: admin, token: localStorage.getItem('carebridge_token'), section, previewUserId: session.user.id };
+        try {
+            sessionStorage.setItem(PREVIEW_TOKEN_KEY, session.token);
+            sessionStorage.setItem(ADMIN_PREVIEW_KEY, JSON.stringify(marker));
+        }
+        catch (_e) {
+            app.showToast('This browser blocked the preview. Allow site storage and try again.', 'error');
+            return;
+        }
         app.setState({
-            adminPreview: { user: app.state.user, section: this.currentSection() || 'overview' },
-            user: null, view: view || 'overview', chatOpen: false, loginOpen: false, resourceDetail: null, knowledgeArticleId: null,
-        }, () => window.scrollTo(0, 0));
+            adminPreview: marker, user: session.user, circles: [], activeCircleId: null, tutorialCircleId: null, profileId: '',
+            chatMessages: app.loadHistory(session.user, null, ''), view: view || 'overview',
+            chatOpen: false, loginOpen: false, resourceDetail: null, knowledgeArticleId: null,
+        }, () => { window.scrollTo(0, 0); app.refreshPrivate(session.user); });
     }
 
     render() {
@@ -937,16 +976,34 @@ class AdminConsole extends React.Component {
 // The on/off switch for previewing the caregiver site.
 function AdminPreviewSwitch({ on, onChange }) {
     return h('button', { type: 'button', role: 'switch', 'aria-checked': on ? 'true' : 'false', className: 'admin-switch' + (on ? ' on' : ''), onClick: onChange,
-        title: on ? 'Switch off to go back to the admin console' : 'See the site as caregivers see it' },
+        title: on ? 'Switch off to go back to the admin console' : 'Sign in to the demo caregiver account and see the site as caregivers do' },
         h('span', { className: 'admin-switch-track', 'aria-hidden': 'true' }, h('span', { className: 'admin-switch-knob' })),
         h('span', { className: 'admin-switch-label' }, 'Preview'));
 }
 
-function endAdminPreview(app, section) {
-    const preview = app.state.adminPreview;
-    if (!preview) return;
-    app.setState({ user: preview.user, adminPreview: null, view: 'admin', adminSection: section || preview.section,
-        chatOpen: false, loginOpen: false, resourceDetail: null, knowledgeArticleId: null }, () => window.scrollTo(0, 0));
+// Signs the demo account out of this tab and brings back the admin session.
+async function endAdminPreview(app, section) {
+    const marker = app.state.adminPreview;
+    if (!marker || app.endingPreview) return;
+    app.endingPreview = true;
+    if (sessionStorage.getItem(PREVIEW_TOKEN_KEY)) await api('/auth/logout', 'POST', {}).catch(() => { });
+    sessionStorage.removeItem(PREVIEW_TOKEN_KEY);
+    sessionStorage.removeItem(ADMIN_PREVIEW_KEY);
+    // A sign-out from inside the preview may have cleared the admin token.
+    if (!localStorage.getItem('carebridge_token') && marker.token) localStorage.setItem('carebridge_token', marker.token);
+    let admin = null;
+    try { admin = await api('/auth/me'); } catch (_e) { }
+    app.endingPreview = false;
+    const reset = { adminPreview: null, circles: [], activeCircleId: null, tutorialCircleId: null, profileId: '', chatOpen: false, resourceDetail: null, knowledgeArticleId: null };
+    if (admin && admin.role === 'admin') {
+        app.setState({ ...reset, user: admin, chatMessages: app.loadHistory(admin, null, ''), view: 'admin', adminSection: section || marker.section, loginOpen: false },
+            () => { window.scrollTo(0, 0); app.refreshPrivate(admin); });
+    }
+    else {
+        localStorage.removeItem('carebridge_token');
+        app.setState({ ...reset, user: null, chatMessages: app.loadHistory(null, null, ''), view: 'overview', loginOpen: true });
+        app.showToast('Your admin session has ended. Please sign in again.', 'error');
+    }
 }
 
 // Shown above the caregiver site while an administrator previews it.
@@ -956,12 +1013,12 @@ class AdminPreviewBar extends React.Component {
 
     check() {
         const app = this.props.app;
-        const { adminPreview, user, view, adminSection } = app.state;
-        if (!adminPreview) return;
-        // Someone signed in from the preview: that account replaces the admin one.
-        if (user) app.setState({ adminPreview: null });
+        const { adminPreview, user, view, adminSection, authRestoring } = app.state;
+        if (!adminPreview || app.endingPreview || authRestoring || !app.routeReady) return;
         // Back or Forward reached an admin page: leave the preview for it.
-        else if (view === 'admin') endAdminPreview(app, adminSection);
+        if (view === 'admin') endAdminPreview(app, adminSection);
+        // The demo account was signed out or deleted from inside the preview.
+        else if (!user) endAdminPreview(app);
     }
 
     render() {
@@ -969,7 +1026,7 @@ class AdminPreviewBar extends React.Component {
         return h('div', { className: 'admin-preview-bar', role: 'region', 'aria-label': 'Caregiver site preview' },
             h('div', { className: 'admin-preview-inner' },
                 h(Icon, { name: 'eye', size: 17 }),
-                h('p', null, h('strong', null, 'Preview. '), h('span', null, 'This is the site as caregivers and visitors see it. Private pages, such as care circles and logs, stay hidden from administrators.')),
+                h('p', null, h('strong', null, 'Preview. '), h('span', null, 'You are signed in as the demo caregiver account. Its care circle, logs and tasks are made up, so try anything here.')),
                 h(AdminPreviewSwitch, { on: true, onChange: () => endAdminPreview(app) })));
     }
 }

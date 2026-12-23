@@ -391,10 +391,10 @@ def test_agent_authorization_and_ordinary_chat(client):
 
 
 def test_agent_records_comparison_and_task_confirmation(client):
-    from datetime import date, timedelta
+    from backend.care_schedule import today_local
     owner=sign_in(client,'caregiver@demo.local')
     circle=client.get('/api/circles',headers=owner).json()[0]['id']
-    today=date.today().isoformat()
+    today=today_local().isoformat()
     payload={'date':today,'mood':'Calm','meals':'Breakfast','vitals':'private vitals','behaviors':'awake at night','activities':'Walk','notes':'sleep problem'}
     assert client.post(f'/api/circles/{circle}/logs',headers=owner,json=payload).status_code==200
     summary=client.post('/api/agent/run',headers=owner,json={'question':'summary','action':'summary','circle_id':circle}).json()

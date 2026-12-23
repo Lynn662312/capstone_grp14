@@ -569,6 +569,8 @@ function routeFromPath(pathname) {
     if (parts[0] === 'admin' && parts.length === 2 && ['questions', 'guides', 'services', 'security', 'admins'].includes(parts[1])) return { view: 'admin', adminSection: parts[1] };
     // The guide editor: /admin/guides/new and /admin/guides/{id}.
     if (parts[0] === 'admin' && parts.length === 3 && parts[1] === 'guides' && (parts[2] === 'new' || numeric(parts[2]))) return { view: 'admin', adminSection: 'guides/' + parts[2] };
+    // The listing editor: /admin/services/new and /admin/services/{id}.
+    if (parts[0] === 'admin' && parts.length === 3 && parts[1] === 'services' && (parts[2] === 'new' || numeric(parts[2]))) return { view: 'admin', adminSection: 'services/' + parts[2] };
     const view = parts.length === 1 && Object.keys(VIEW_PATHS).find(key => VIEW_PATHS[key] === '/' + parts[0]);
     return view ? { view } : { view: 'overview', unknown: true };
 }
@@ -690,9 +692,9 @@ class App extends React.Component {
         };
         this.updateTitle = () => {
             const article = this.state.view === 'knowledge' && this.state.knowledgeArticleId && this.findGuide(this.state.knowledgeArticleId);
-            const adminTitles = { questions: 'Unanswered questions', guides: 'Manage care guides', 'guides/new': 'New care guide', services: 'Service listings', security: 'Security and audit', admins: 'Administrators' };
+            const adminTitles = { questions: 'Unanswered questions', guides: 'Manage care guides', 'guides/new': 'New care guide', services: 'Service listings', 'services/new': 'New service listing', security: 'Security and audit', admins: 'Administrators' };
             const adminSection = this.state.adminSection || '';
-            const adminTitle = adminTitles[adminSection] || (adminSection.startsWith('guides/') ? 'Edit care guide' : '');
+            const adminTitle = adminTitles[adminSection] || (adminSection.startsWith('guides/') ? 'Edit care guide' : adminSection.startsWith('services/') ? 'Edit service listing' : '');
             const pageTitle = this.state.view === 'admin' && adminTitle ? adminTitle : VIEW_TITLES[this.state.view] || 'Home';
             document.title = (this.state.resourceDetail ? cleanDisplayLabel(this.state.resourceDetail.name) : article ? article.title : pageTitle) + ' \u00B7 CareBridge';
         };
@@ -1755,15 +1757,20 @@ class App extends React.Component {
     // A knowledge-database guide, with its body exactly as written.
     renderKnowledgeBody(k) {
         const host = sourceHost(k.source);
+        const citations = (k.citations || []).filter(c => c && c.title);
         return [
             h("div", { key: "body", className: "article-body" }, k.body),
             h("section", { key: "source", id: "guide-sources", className: "article-source", "aria-labelledby": "guide-sources-title" },
-                h("h2", { id: "guide-sources-title", tabIndex: -1 }, "Source"),
+                h("h2", { id: "guide-sources-title", tabIndex: -1 }, citations.length ? "Sources" : "Source"),
                 host
                     ? h("ul", { className: "article-source-list" },
                         this.renderSourceLink(k.source, host === 'pmc.ncbi.nlm.nih.gov' ? 'Read the original paper' : 'Read the original source',
                             host === 'pmc.ncbi.nlm.nih.gov' ? 'Published paper \u00B7 PubMed Central' : 'Source'))
-                    : h("p", null, k.source || 'Published by a CareBridge administrator')),
+                    : h("p", null, k.source || 'Published by a CareBridge administrator'),
+                citations.length > 0 && h("ul", { className: "article-source-list article-citations", "aria-label": "Further reading" },
+                    citations.map((c, i) => sourceHost(c.url)
+                        ? this.renderSourceLink(c.url, c.title, 'Further reading', 'citation-' + i)
+                        : h("li", { key: 'citation-' + i, className: "article-citation-text" }, h("small", null, 'Further reading'), h("span", null, c.title))))),
         ];
     }
     jumpToSection(id) {
@@ -2321,16 +2328,31 @@ class App extends React.Component {
                 h(Icon, { name: "close" })),
             h("div", { className: "resource-icon large" },
                 h(Icon, { name: "building", size: 28 })),
-            h(Badge, { variant: r.verified ? 'verified' : 'neutral' }, r.verified ? 'Verified partner' : 'Directory listing'),
+            h(Badge, { variant: r.verified ? 'verified' : 'neutral' }, r.verified ? 'Verified' : r.demo ? 'Sample listing' : 'Directory listing'),
             h("h2", { id: "resource-detail-title" }, cleanDisplayLabel(r.name)),
             h("p", null, r.description),
             h("div", { className: "detail-lines" },
                 h("div", null,
                     h(Icon, { name: "pin", size: 17 }),
                     h("span", null,
-                        r.city,
+                        r.city + (r.state && r.state !== r.city ? ', ' + r.state : ''),
                         " \u00B7 ",
                         r.address || 'Address not provided')),
+                Number.isFinite(r.latitude) && Number.isFinite(r.longitude) && h("div", null,
+                    h(Icon, { name: "map", size: 17 }),
+                    h("span", null, h("a", { href: 'https://www.openstreetmap.org/?mlat=' + r.latitude + '&mlon=' + r.longitude + '#map=17/' + r.latitude + '/' + r.longitude,
+                        target: "_blank", rel: "noopener noreferrer" }, 'View on OpenStreetMap', h("span", { className: "visually-hidden" }, " (opens in a new tab)"), " \u2197"))),
+                r.phone && h("div", null,
+                    h(Icon, { name: "chat", size: 17 }),
+                    h("span", null, h("a", { href: 'tel:' + r.phone.replace(/[^0-9+]/g, '') }, r.phone))),
+                /^https?:\/\//i.test(r.website || '') && h("div", null,
+                    h(Icon, { name: "compass", size: 17 }),
+                    h("span", null, h("a", { href: r.website, target: "_blank", rel: "noopener noreferrer" },
+                        r.website.replace(/^https?:\/\/(www\.)?/i, '').replace(/\/$/, ''), h("span", { className: "visually-hidden" }, " (opens in a new tab)"), " \u2197"))),
+                r.verified && r.verified_on && h("div", null,
+                    h(Icon, { name: "check", size: 17 }),
+                    h("span", null, 'Checked by CareBridge on', ' ', new Intl.DateTimeFormat({ en: 'en-MY', ms: 'ms-MY', zh: 'zh-MY' }[this.state.language] || 'en-MY',
+                        { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(r.verified_on + 'T00:00:00')))),
                 h("div", null,
                     h(Icon, { name: "heart", size: 17 }),
                     h("span", null,
@@ -2339,7 +2361,9 @@ class App extends React.Component {
                         r.stage)),
                 h("div", null,
                     h(Icon, { name: "file", size: 17 }),
-                    h("span", null, r.source || 'Source not supplied'))),
+                    h("span", null, sourceHost(r.source)
+                        ? h("a", { href: r.source, target: "_blank", rel: "noopener noreferrer" }, 'Source:', ' ', sourceHost(r.source), h("span", { className: "visually-hidden" }, " (opens in a new tab)"), " \u2197")
+                        : r.source || 'Source not supplied'))),
             h(Notice, null, "Please confirm current operating hours, availability, and care suitability directly with the service provider."),
             h("button", { className: "btn btn-primary wide", onClick: () => this.setState({ resourceDetail: null }) }, "Close details"))); }
     render() {

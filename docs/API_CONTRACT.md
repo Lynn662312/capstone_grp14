@@ -65,6 +65,7 @@ Refresh it with `python scripts/export_openapi.py` when API routes/models change
 | PUT | `/api/admin/knowledge/{knowledge_id}` |
 | PATCH | `/api/admin/knowledge/{knowledge_id}/reviewed` |
 | GET | `/api/admin/overview` |
+| GET | `/api/admin/resources` |
 | POST | `/api/admin/resources` |
 | DELETE | `/api/admin/resources/{resource_id}` |
 | PUT | `/api/admin/resources/{resource_id}` |
@@ -208,10 +209,31 @@ the preview too.
   grants no access: every circle check treats it as absent.
 - **Care guides.** `POST`, `PUT` and `DELETE /api/admin/knowledge/...` publish,
   edit and remove guides; the console can fill the form from a `.md` or `.txt`
-  file (`# Title`, optional `Topic:`, `Stage:` and `Source:` lines, then the
-  text). `PATCH /api/admin/knowledge/{id}/reviewed` with `{"reviewed": true}`
-  records that a clinician checked a guide; any edit clears it. The care
-  methods from `data/mock/tutorials.jsonl` are read only.
+  file (`# Title`, optional `Topic:`, `Stage:` and `Source:` lines and a
+  `Citation: title | link` line for each further source, then the text).
+  Besides its main `source`, a guide takes `citations`: up to 10
+  `{title, url}` pairs, shown to readers as "Further reading". Each needs a
+  title (200 characters at most); `url` may be empty, and otherwise must start
+  with `https://`. Empty rows are dropped, and guides return `citations: []`
+  when there are none. `PATCH /api/admin/knowledge/{id}/reviewed` with
+  `{"reviewed": true}` records that a clinician checked a guide; any edit
+  clears it. The care methods from `data/mock/tutorials.jsonl` are read only.
+- **Service listings.** Caregivers, the directory map, the care navigator and
+  the assistant's facility search see only listings that are verified or
+  marked `demo` (the sample listings); a listing an administrator adds stays
+  hidden until it is verified. `GET /api/admin/resources` lists every listing
+  that is not removed, pending ones included, with `verified_at` (UTC) and
+  `verified_by` (the administrator's name, or "A former administrator").
+  `POST` and `PUT /api/admin/resources/...` take `state` (one of the 13 states
+  or 3 federal territories), `website` (`https://` or `http://`), and
+  `latitude` and `longitude` together or not at all, inside Malaysia
+  (latitude 0.8 to 7.5, longitude 99.5 to 119.5), rounded to 6 decimals.
+  Changing any field of a verified listing clears its verification.
+  `PATCH /api/admin/resources/{id}/verified` with `{"verified": true}` needs a
+  `source` (422 without one), refuses sample listings, and records who
+  verified it and when; `false` clears both. `GET /api/admin/overview` also
+  returns `pending_resources` and `verified_selangor`. Locations are plain
+  coordinates, not PostGIS; the new columns are added on startup.
 - **Unanswered questions.** When the assistant finds no matching guide, the
   question is stored for review without the account, circle, IP address or
   session. Before storing, MyKad numbers, phone numbers, emails and addresses
@@ -275,12 +297,15 @@ such as `METHOD-006`, or the number of an administrator-published guide), `/chat
 `/chat/{session_id}`, `/schedule`, `/circles`, `/circles/{id}`,
 `/circles/{id}/logs`, `/care-logs`, `/agent`, `/profile`, `/privacy`, `/admin`,
 `/admin/questions`, `/admin/guides`, `/admin/guides/new`, `/admin/guides/{id}`
-(the guide editor), `/admin/services`, `/admin/security`, `/admin/admins`.
+(the guide editor), `/admin/services`, `/admin/services/new`,
+`/admin/services/{id}` (the listing editor), `/admin/security`, `/admin/admins`.
 
 ## Existing domain shapes
 
-Resources expose fields such as `name`, `city`, `type`, `stage`, `verified`,
-`demo`, and `source`; filters use `search`, `city`, `type`, `stage`.
+Resources expose fields such as `name`, `city`, `state`, `type`, `stage`,
+`website`, `latitude`, `longitude`, `verified`, `verified_on` (the day it was
+verified, in Malaysian time, or `null`), `demo`, and `source`; filters use
+`search`, `city`, `type`, `stage`.
 `/api/knowledge` and `/api/knowledge/ask` serve current tutorials/retrieval, not
 the draft’s `/articles` and `/ai/chat` schemas. Circles include authorized
 members, tasks and logs. Tasks currently use `done` and `due_date`.

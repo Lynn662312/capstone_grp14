@@ -256,11 +256,11 @@ function EditorialDirectory({ app }) {
                     h('p', null, resource.description)),
                 h('div', { className: 'editorial-result-actions' },
                     h('span', { className: 'neo-label', 'data-status': resource.verified ? 'verified' : 'community' },
-                        resource.verified ? 'Verified' : 'Community listing'),
+                        resource.verified ? 'Verified' : resource.demo ? 'Sample listing' : 'Community listing'),
                     h('button', { type: 'button', className: 'neo-action', onClick: () => app.setState({ resourceDetail: resource }) },
                         'View details', h(Icon, { name: 'arrow', size: 15 })))))),
         h('p', { className: 'editorial-disclaimer' }, 'Confirm current operating hours, fees, and care suitability directly with each service provider.')),
-        h(DirectoryMap, { resources: candidates, city, onSelect: value => app.setState({ city: value }) })));
+        h(DirectoryMap, { resources: candidates, city, onSelect: value => app.setState({ city: value }), onOpen: resource => app.setState({ resourceDetail: resource }) })));
 }
 
 function EditorialFooter({ app }) {

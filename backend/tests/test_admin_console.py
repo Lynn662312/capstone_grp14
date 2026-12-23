@@ -251,6 +251,116 @@ def test_clinical_check_is_recorded_and_cleared_by_edits(client):
 
 
 def test_admin_pages_serve_the_app(client):
-    for path in ('/admin', '/admin/questions', '/admin/guides', '/admin/guides/new', '/admin/guides/12', '/admin/services', '/admin/security', '/admin/admins'):
+    for path in ('/admin', '/admin/questions', '/admin/guides', '/admin/guides/new', '/admin/guides/12', '/admin/services',
+                 '/admin/services/new', '/admin/services/4', '/admin/security', '/admin/admins'):
         assert 'CareBridge' in client.get(path).text
     assert 'class AdminConsole' in client.get('/static/admin-console.js').text
+
+
+LISTING = {'name': 'Example Selangor day centre', 'type': 'Day Care', 'city': 'Testville', 'state': 'Selangor',
+           'address': '1 Example Road', 'phone': '03-0000 0000', 'website': 'https://example.test/centre',
+           'latitude': 3.0738123456, 'longitude': 101.5183, 'stage': 'All stages', 'source': 'https://example.test/directory',
+           'description': 'Example listing for tests.'}
+
+
+def test_pending_listings_stay_hidden_until_verified(client):
+    admin = sign_in(client, 'admin@demo.local')
+    caregiver = sign_in(client, 'caregiver@demo.local')
+    before = client.get('/api/admin/overview', headers=admin).json()
+    created = client.post('/api/admin/resources', headers=admin, json=LISTING).json()
+    path = f"/api/admin/resources/{created['id']}"
+    assert created['verified'] is False and created['verified_on'] is None
+    assert created['latitude'] == 3.073812 and created['state'] == 'Selangor'
+
+    # Caregivers, the filters and the navigator do not see it yet; administrators do.
+    def public_ids(headers=None):
+        return {r['id'] for r in client.get('/api/resources', headers=headers).json()}
+    assert created['id'] not in public_ids() and created['id'] not in public_ids(caregiver)
+    assert 'Testville' not in client.get('/api/resources/options').json()['cities']
+    navigation = client.get('/api/navigation', params={'stage': 'Mild', 'need': 'Daily care'}).json()
+    assert created['id'] not in {r['id'] for r in navigation['resources']}
+    assert client.get('/api/admin/resources').status_code == 401
+    assert client.get('/api/admin/resources', headers=caregiver).status_code == 403
+    listed = next(r for r in client.get('/api/admin/resources', headers=admin).json() if r['id'] == created['id'])
+    assert listed['verified_by'] is None and listed['verified_at'] is None
+    overview = client.get('/api/admin/overview', headers=admin).json()
+    assert overview['pending_resources'] == before['pending_resources'] + 1
+
+    # Verifying records who and when; caregivers see only the day.
+    verified = client.patch(path + '/verified', headers=admin, json={'verified': True}).json()
+    assert verified['verified'] is True and len(verified['verified_on']) == 10 and 'verified_by' not in verified
+    listed = next(r for r in client.get('/api/admin/resources', headers=admin).json() if r['id'] == created['id'])
+    from datetime import datetime, timedelta
+    malaysia_day = (datetime.fromisoformat(listed['verified_at']) + timedelta(hours=8)).date().isoformat()
+    assert listed['verified_by'] == 'CareBridge Admin' and verified['verified_on'] == malaysia_day
+    public = next(r for r in client.get('/api/resources').json() if r['id'] == created['id'])
+    assert public == verified and 'verified_by' not in public
+    assert 'Testville' in client.get('/api/resources/options').json()['cities']
+    after = client.get('/api/admin/overview', headers=admin).json()
+    assert after['verified_selangor'] == before['verified_selangor'] + 1
+    assert after['pending_resources'] == before['pending_resources']
+
+    # An edit hides it again until someone verifies it.
+    edited = client.put(path, headers=admin, json={**LISTING, 'phone': '03-0000 0001'}).json()
+    assert edited['verified'] is False and edited['verified_on'] is None
+    assert created['id'] not in public_ids()
+    listed = next(r for r in client.get('/api/admin/resources', headers=admin).json() if r['id'] == created['id'])
+    assert listed['verified_by'] is None
+    # Saving the same values again keeps it as it is.
+    client.patch(path + '/verified', headers=admin, json={'verified': True})
+    assert client.put(path, headers=admin, json={**LISTING, 'phone': '03-0000 0001'}).json()['verified'] is True
+    assert client.patch(path + '/verified', headers=admin, json={'verified': False}).json()['verified_on'] is None
+    assert client.delete(path, headers=admin).status_code == 204
+
+
+def test_a_listing_needs_a_source_before_it_is_verified(client):
+    admin = sign_in(client, 'admin@demo.local')
+    created = client.post('/api/admin/resources', headers=admin, json={**LISTING, 'name': 'Listing without a source', 'source': ''}).json()
+    refused = client.patch(f"/api/admin/resources/{created['id']}/verified", headers=admin, json={'verified': True})
+    assert refused.status_code == 422 and 'source' in refused.json()['detail']
+    assert client.delete(f"/api/admin/resources/{created['id']}", headers=admin).status_code == 204
+
+
+@pytest.mark.parametrize('change, message', [
+    ({'state': 'Atlantis'}, 'state'),
+    ({'website': 'example.test'}, 'https://'),
+    ({'latitude': None}, 'both latitude and longitude'),
+    ({'latitude': 101.5, 'longitude': 3.07}, 'outside Malaysia'),
+])
+def test_listing_fields_are_checked(client, change, message):
+    admin = sign_in(client, 'admin@demo.local')
+    response = client.post('/api/admin/resources', headers=admin, json={**LISTING, **change})
+    assert response.status_code == 422 and message in response.json()['detail']
+
+
+def test_a_listing_without_a_location_is_allowed(client):
+    admin = sign_in(client, 'admin@demo.local')
+    created = client.post('/api/admin/resources', headers=admin,
+                          json={**LISTING, 'name': 'Listing without a location', 'latitude': None, 'longitude': None, 'state': '', 'website': ''})
+    assert created.status_code == 200, created.text
+    assert created.json()['latitude'] is None and created.json()['state'] == ''
+    assert client.delete(f"/api/admin/resources/{created.json()['id']}", headers=admin).status_code == 204
+
+
+def test_guides_carry_a_list_of_citations(client):
+    admin = sign_in(client, 'admin@demo.local')
+    citations = [{'title': 'Caregiver communication review', 'url': 'https://example.test/review'},
+                 {'title': '', 'url': ''},
+                 {'title': 'Dementia care handbook, chapter 3', 'url': ''}]
+    body = {'title': 'Guide with citations', 'topic': 'Communication', 'stage': 'All stages',
+            'body': 'Example text long enough to publish as a guide.', 'source': 'https://example.test/main', 'citations': citations}
+    guide = client.post('/api/admin/knowledge', headers=admin, json=body).json()
+    assert guide['citations'] == [citations[0], citations[2]]
+    public = next(d for d in client.get('/api/knowledge').json() if d['id'] == guide['id'])
+    assert public['citations'] == guide['citations']
+    path = f"/api/admin/knowledge/{guide['id']}"
+    client.patch(path + '/reviewed', headers=admin, json={'reviewed': True})
+    edited = client.put(path, headers=admin, json={**body, 'citations': [citations[0]]}).json()
+    assert edited['citations'] == [citations[0]] and edited['reviewed'] is False
+    for bad, message in (([{'title': 'Plain link', 'url': 'http://example.test/a'}], 'https://'),
+                         ([{'title': '', 'url': 'https://example.test/a'}], 'title'),
+                         ([{'title': f'Paper {i}', 'url': ''} for i in range(11)], 'at most 10')):
+        response = client.put(path, headers=admin, json={**body, 'citations': bad})
+        assert response.status_code == 422 and message in response.json()['detail']
+    # Guides written before citations existed still load.
+    assert client.put(path, headers=admin, json={k: v for k, v in body.items() if k != 'citations'}).json()['citations'] == []

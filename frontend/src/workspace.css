@@ -70,6 +70,15 @@
 }
 .map-pin[aria-pressed="true"] .map-count, .map-pin:hover .map-count { background: var(--edition-oxide); border-color: var(--edition-oxide); color: var(--edition-action-text); }
 .map-pin-label { padding: 2px 7px; border-radius: 999px; white-space: nowrap; background: var(--edition-sheet); border: 1px solid var(--edition-line); font-size: 12px; font-weight: 600; }
+/* A service placed on the map by an administrator: a 24px target around a 12px dot,
+   drawn above the city pins so a service near a city centre stays visible. */
+.map-dot {
+    position: absolute; z-index: 3; transform: translate(-50%, -50%); display: grid; place-items: center;
+    inline-size: 24px; block-size: 24px; padding: 0; border: 0; background: transparent; cursor: pointer;
+}
+.map-dot span { inline-size: 12px; block-size: 12px; border-radius: 50%; background: var(--edition-oxide); border: 2px solid var(--edition-sheet); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3); }
+.map-dot:hover span, .map-dot:focus-visible span { transform: scale(1.35); }
+.map-dot.is-other-city span { opacity: 0.45; }
 .map-caption { color: var(--edition-copy); margin: 9px 0 0; font-size: 13px; }
 .map-caption a { text-decoration: underline; text-underline-offset: 2px; }
 .map-city-list { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
@@ -603,6 +612,10 @@
 .article-source-link small { color: var(--edition-copy); font-size: 12.5px; }
 .article-source-title { font-size: 16px; font-weight: 650; line-height: 1.45; color: var(--edition-oxide); text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
 .article-source-host { color: var(--edition-copy); font-size: 12.5px; }
+.article-citations { margin-top: 10px; }
+.article-citation-text { display: flex; flex-direction: column; gap: 3px; padding: 14px 18px; border: 1px solid var(--edition-line); border-radius: 14px; background: var(--edition-sheet); }
+.article-citation-text small { color: var(--edition-copy); font-size: 12.5px; }
+.article-citation-text span { font-size: 16px; font-weight: 650; line-height: 1.45; }
 .article-note { margin: 14px 0 0; color: var(--edition-copy); font-size: 13.5px; line-height: 1.6; }
 
 .article-ask { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 18px; align-items: center; margin: 0 0 40px; padding: 22px 24px; border-radius: 18px; background: var(--edition-wash); border: 1px solid var(--edition-line); }

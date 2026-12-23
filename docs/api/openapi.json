@@ -764,6 +764,24 @@
         "title": "CircleIn",
         "type": "object"
       },
+      "CitationIn": {
+        "properties": {
+          "title": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Title",
+            "type": "string"
+          },
+          "url": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "title": "CitationIn",
+        "type": "object"
+      },
       "ConsentIn": {
         "properties": {
           "ai_external_transfer": {
@@ -973,6 +991,13 @@
             "minLength": 20,
             "title": "Body",
             "type": "string"
+          },
+          "citations": {
+            "items": {
+              "$ref": "#/components/schemas/CitationIn"
+            },
+            "title": "Citations",
+            "type": "array"
           },
           "source": {
             "default": "",
@@ -1515,6 +1540,28 @@
             "title": "Description",
             "type": "string"
           },
+          "latitude": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latitude"
+          },
+          "longitude": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Longitude"
+          },
           "name": {
             "maxLength": 150,
             "minLength": 2,
@@ -1539,10 +1586,22 @@
             "title": "Stage",
             "type": "string"
           },
+          "state": {
+            "default": "",
+            "maxLength": 40,
+            "title": "State",
+            "type": "string"
+          },
           "type": {
             "maxLength": 50,
             "minLength": 2,
             "title": "Type",
+            "type": "string"
+          },
+          "website": {
+            "default": "",
+            "maxLength": 255,
+            "title": "Website",
             "type": "string"
           }
         },
@@ -2189,6 +2248,26 @@
       }
     },
     "/api/admin/resources": {
+      "get": {
+        "description": "Every listing, including those waiting for verification that caregivers cannot see yet.",
+        "operationId": "admin_list_resources_api_admin_resources_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Admin List Resources"
+      },
       "post": {
         "operationId": "admin_create_resource_api_admin_resources_post",
         "requestBody": {

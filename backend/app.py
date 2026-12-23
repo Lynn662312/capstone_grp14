@@ -31,7 +31,7 @@ from fastapi.responses import Response
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, create_engine, delete, false, func, select, or_, update
+from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint, and_, create_engine, delete, false, func, select, or_, update
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, sessionmaker, Session
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
@@ -154,6 +154,14 @@ class Resource(Base):
     demo: Mapped[bool] = mapped_column(Boolean, default=False)
     source: Mapped[str] = mapped_column(String(255), default='')
     deleted: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    state: Mapped[str] = mapped_column(String(40), default='', server_default='')
+    website: Mapped[str] = mapped_column(String(255), default='', server_default='')
+    # Where the service is, for the directory map. Empty until an administrator adds it.
+    latitude: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    longitude: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    # Who verified the listing against its source, and when. Cleared when it is edited.
+    verified_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    verified_by: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
 
 class Knowledge(Base):
     __tablename__ = 'knowledge'
@@ -167,6 +175,8 @@ class Knowledge(Base):
     demo: Mapped[bool] = mapped_column(Boolean, default=False)
     deleted: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     seed_title: Mapped[Optional[str]] = mapped_column(String(170))
+    # Further sources besides `source`, as a JSON list of {"title", "url"}.
+    citations: Mapped[str] = mapped_column(Text, default='[]', server_default='[]')
 
 class Circle(Base):
     __tablename__ = 'circles'
@@ -346,11 +356,26 @@ class ResourceIn(BaseModel):
     phone: str = Field(default='', max_length=60)
     stage: str = Field(default='All stages', max_length=35)
     source: str = Field(default='', max_length=255)
+    state: str = Field(default='', max_length=40)
+    website: str = Field(default='', max_length=255)
+    latitude: float | None = None
+    longitude: float | None = None
 
-    @field_validator('name', 'type', 'city', 'address', 'description', 'phone', 'stage', 'source', mode='before')
+    @field_validator('name', 'type', 'city', 'address', 'description', 'phone', 'stage', 'source', 'state', 'website', mode='before')
     @classmethod
     def trim_text(cls, value):
         return value.strip() if isinstance(value, str) else value
+
+
+class CitationIn(BaseModel):
+    title: str = Field(default='', max_length=200)
+    url: str = Field(default='', max_length=500)
+
+    @field_validator('title', 'url', mode='before')
+    @classmethod
+    def trim_text(cls, value):
+        return value.strip() if isinstance(value, str) else value
+
 
 class KnowledgeIn(BaseModel):
     title: str = Field(min_length=3, max_length=170)
@@ -358,6 +383,7 @@ class KnowledgeIn(BaseModel):
     stage: str = Field(default='All stages', min_length=1, max_length=35)
     body: str = Field(min_length=20)
     source: str = Field(default='', max_length=255)
+    citations: list[CitationIn] = Field(default_factory=list)
 
     @field_validator('title', 'topic', 'stage', 'body', 'source', mode='before')
     @classmethod
@@ -681,12 +707,41 @@ def user_out(u: User):
     return {'id': u.id, 'name': u.name, 'email': u.email, 'role': u.role}
 
 
+RESOURCE_FIELDS = ('id', 'name', 'type', 'city', 'state', 'address', 'description', 'phone', 'website',
+                   'latitude', 'longitude', 'stage', 'verified', 'demo', 'source')
+
+
+# Listings are Malaysian, so the day a listing was checked is the day in Malaysia (UTC+8, no daylight saving).
+MALAYSIA_TIME = timezone(timedelta(hours=8))
+
+
 def res_out(r: Resource):
-    return {x: getattr(r, x) for x in ('id', 'name', 'type', 'city', 'address', 'description', 'phone', 'stage', 'verified', 'demo', 'source')}
+    out = {x: getattr(r, x) for x in RESOURCE_FIELDS}
+    # Readers see the day it was checked, not who checked it.
+    out['verified_on'] = (r.verified_at.replace(tzinfo=timezone.utc).astimezone(MALAYSIA_TIME).date().isoformat()
+                          if r.verified and r.verified_at else None)
+    return out
+
+
+def public_listing():
+    """The listings caregivers see: verified ones, plus the sample listings shipped
+    for demonstrations (labelled as samples). A listing an administrator adds or
+    edits stays hidden until an administrator verifies it."""
+    return and_(Resource.deleted.is_(False), or_(Resource.verified.is_(True), Resource.demo.is_(True)))
+
+
+def guide_citations(doc: Knowledge) -> list[dict]:
+    try:
+        items = json.loads(doc.citations or '[]')
+    except ValueError:
+        return []
+    return items if isinstance(items, list) else []
 
 
 def doc_out(r: Knowledge):
-    return {x: getattr(r, x) for x in ('id', 'title', 'topic', 'stage', 'body', 'source', 'reviewed', 'demo')}
+    out = {x: getattr(r, x) for x in ('id', 'title', 'topic', 'stage', 'body', 'source', 'reviewed', 'demo')}
+    out['citations'] = guide_citations(r)
+    return out
 
 
 def active_membership_condition():
@@ -1288,7 +1343,7 @@ def reset_password(data: ResetPasswordInput, db: Session = Depends(db_session)):
 
 @app.get('/api/resources')
 def resources(search: str = '', city: str = '', type: str = '', stage: str = '', db: Session = Depends(db_session)):
-    stmt = select(Resource).where(Resource.deleted.is_(False))
+    stmt = select(Resource).where(public_listing())
     if search.strip():
         term = f'%{search.strip()}%'
         stmt = stmt.where(or_(Resource.name.ilike(term), Resource.description.ilike(term), Resource.type.ilike(term), Resource.city.ilike(term)))
@@ -1300,8 +1355,8 @@ def resources(search: str = '', city: str = '', type: str = '', stage: str = '',
 
 @app.get('/api/resources/options')
 def resource_options(db: Session = Depends(db_session)):
-    return {'cities': db.scalars(select(Resource.city).where(Resource.deleted.is_(False)).distinct().order_by(Resource.city)).all(),
-            'types': db.scalars(select(Resource.type).where(Resource.deleted.is_(False)).distinct().order_by(Resource.type)).all()}
+    return {'cities': db.scalars(select(Resource.city).where(public_listing()).distinct().order_by(Resource.city)).all(),
+            'types': db.scalars(select(Resource.type).where(public_listing()).distinct().order_by(Resource.type)).all()}
 
 
 @app.get('/api/knowledge')
@@ -2422,7 +2477,7 @@ def agent_member(db: Session, circle_id: int, user: User, *, allow_temporary: bo
 
 
 def find_resource(db: Session, resource_id: int):
-    return db.scalar(select(Resource).where(Resource.id == resource_id, Resource.deleted.is_(False)))
+    return db.scalar(select(Resource).where(Resource.id == resource_id, public_listing()))
 
 
 def validate_agent_item(db: Session, kind: str, item_id: str):
@@ -2508,7 +2563,7 @@ async def execute_agent_tool(data: AgentRequest, db: Session, user: User):
                 'source':item['source_url'],'seek_help':item['seek_help'],'reason':'Matched the question and, when selected, recent care records.',
                 'reviewed':False,'score':round(score,3)} for score,item in hits]
         elif action == 'facilities':
-            cities = db.scalars(select(Resource.city).where(Resource.deleted.is_(False)).distinct().order_by(Resource.city)).all()
+            cities = db.scalars(select(Resource.city).where(public_listing()).distinct().order_by(Resource.city)).all()
             city = data.city.strip() or next((x for x in cities if x.casefold() in question.casefold()), '')
             city_aliases={'吉隆坡':'Kuala Lumpur','八打灵再也':'Petaling Jaya','八打靈再也':'Petaling Jaya','莎阿南':'Shah Alam'}
             if city in city_aliases: city=city_aliases[city]
@@ -2519,7 +2574,7 @@ async def execute_agent_tool(data: AgentRequest, db: Session, user: User):
                 mapping = {'sleep':'Clinic','agitation':'Clinic','wandering':'Community Support','support':'Respite Care','bathing':'Home Care'}
                 service = next((mapping[need] for need in symptoms if need in mapping), '')
                 inferred = bool(service)
-            stmt = select(Resource).where(Resource.deleted.is_(False))
+            stmt = select(Resource).where(public_listing())
             if city: stmt=stmt.where(func.lower(Resource.city)==city.casefold())
             if service: stmt=stmt.where(Resource.type==service)
             if circle and circle.stage in ('Mild','Moderate','Severe'):
@@ -2619,7 +2674,7 @@ def navigation(stage: str = 'Mild', need: str = 'General support', db: Session =
         'General support': ['Community Support', 'Clinic', 'Day Care']
     }
     types = categories.get(need, categories['General support'])
-    resources = db.scalars(select(Resource).where(Resource.deleted.is_(False), Resource.type.in_(types), or_(Resource.stage == stage, Resource.stage == 'All stages'))).all()
+    resources = db.scalars(select(Resource).where(public_listing(), Resource.type.in_(types), or_(Resource.stage == stage, Resource.stage == 'All stages'))).all()
     docs = db.scalars(select(Knowledge).where(Knowledge.deleted.is_(False), or_(Knowledge.stage == stage, Knowledge.stage == 'All stages'))).all()
     selected = [d for d in docs if need.lower().split(' ')[0] in (d.topic + ' ' + d.title).lower()]
     return {'stage': stage, 'need': need, 'resources': [res_out(r) for r in resources][:5],
@@ -3233,6 +3288,8 @@ def admin_overview(db: Session = Depends(db_session), user: User = Depends(admin
     return {'users': db.scalar(select(func.count(User.id))),
             'resources': db.scalar(select(func.count(Resource.id)).where(Resource.deleted.is_(False))),
             'verified_resources': db.scalar(select(func.count(Resource.id)).where(Resource.deleted.is_(False), Resource.verified.is_(True))),
+            'pending_resources': db.scalar(select(func.count(Resource.id)).where(Resource.deleted.is_(False), Resource.demo.is_(False), Resource.verified.is_(False))),
+            'verified_selangor': db.scalar(select(func.count(Resource.id)).where(Resource.deleted.is_(False), Resource.verified.is_(True), Resource.state == 'Selangor')),
             'knowledge_documents': db.scalar(select(func.count(Knowledge.id)).where(Knowledge.deleted.is_(False))),
             'care_circles': db.scalar(select(func.count(Circle.id))),
             'unanswered_questions': db.scalar(select(func.count(UnansweredQuestion.id)).where(UnansweredQuestion.status == 'review')),
@@ -3619,9 +3676,68 @@ def lock_catalog_entry(db: Session, model, entry_id: int, missing: str):
     return entry
 
 
+MALAYSIA_STATES = ('Johor', 'Kedah', 'Kelantan', 'Kuala Lumpur', 'Labuan', 'Melaka', 'Negeri Sembilan', 'Pahang', 'Perak',
+                   'Perlis', 'Pulau Pinang', 'Putrajaya', 'Sabah', 'Sarawak', 'Selangor', 'Terengganu')
+# Malaysia, generously rounded: catches swapped or mistyped coordinates.
+MALAYSIA_BOUNDS = {'south': 0.8, 'north': 7.5, 'west': 99.5, 'east': 119.5}
+MAX_CITATIONS = 10
+
+
+def listing_values(data: ResourceIn) -> dict:
+    """A listing's fields, checked, with messages an administrator can act on."""
+    values = data.model_dump()
+    if values['state'] and values['state'] not in MALAYSIA_STATES:
+        raise HTTPException(422, 'Choose a Malaysian state or federal territory.')
+    if values['website'] and not re.fullmatch(r'https?://[^\s/]+\.[^\s]+', values['website'], re.I):
+        raise HTTPException(422, 'Enter the website as a full link that starts with https://.')
+    lat, lng = values['latitude'], values['longitude']
+    if (lat is None) != (lng is None):
+        raise HTTPException(422, 'Enter both latitude and longitude, or leave both empty.')
+    if lat is not None:
+        b = MALAYSIA_BOUNDS
+        if not (b['south'] <= lat <= b['north'] and b['west'] <= lng <= b['east']):
+            raise HTTPException(422, 'That location is outside Malaysia. Check that latitude and longitude are not swapped.')
+        values['latitude'], values['longitude'] = round(lat, 6), round(lng, 6)
+    return values
+
+
+def guide_values(data: KnowledgeIn) -> dict:
+    """A guide's fields, with its citations checked and stored as JSON."""
+    values = data.model_dump()
+    citations = []
+    for item in values.pop('citations'):
+        if not item['title'] and not item['url']:
+            continue
+        if not item['title']:
+            raise HTTPException(422, 'Give each citation a title, such as the name of the paper or page.')
+        if item['url'] and not re.fullmatch(r'https://[^\s/]+\.[^\s]+', item['url'], re.I):
+            raise HTTPException(422, 'Citation links must be full links that start with https://.')
+        citations.append({'title': item['title'], 'url': item['url']})
+    if len(citations) > MAX_CITATIONS:
+        raise HTTPException(422, f'A guide can have at most {MAX_CITATIONS} citations.')
+    values['citations'] = json.dumps(citations, ensure_ascii=False)
+    return values
+
+
+def admin_res_out(r: Resource, names: dict[int, str]) -> dict:
+    out = res_out(r)
+    out['verified_at'] = r.verified_at.isoformat() if r.verified and r.verified_at else None
+    out['verified_by'] = (names.get(r.verified_by) or 'A former administrator') if r.verified and r.verified_by else None
+    return out
+
+
+@app.get('/api/admin/resources')
+def admin_list_resources(db: Session = Depends(db_session), user: User = Depends(admin_user)):
+    """Every listing, including those waiting for verification that caregivers cannot see yet."""
+    rows = db.scalars(select(Resource).where(Resource.deleted.is_(False)).order_by(Resource.name, Resource.id)).all()
+    ids = {r.verified_by for r in rows if r.verified_by}
+    names = {u.id: u.name for u in db.scalars(select(User).where(User.id.in_(ids))).all()} if ids else {}
+    return [admin_res_out(r, names) for r in rows]
+
+
 @app.post('/api/admin/resources')
 def admin_create_resource(data: ResourceIn, db: Session = Depends(db_session), user: User = Depends(admin_user)):
-    r = Resource(**data.model_dump(), verified=False, demo=False)
+    r = Resource(**listing_values(data), verified=False, demo=False)
     db.add(r); db.flush()
     record_audit_event(db, SecurityAuditLog, event_type='resource.created', actor_user_id=user.id,
                        target_type='resource', target_id=r.id, details={'name': r.name})
@@ -3635,7 +3751,11 @@ def admin_verify_resource(resource_id: int, data: VerifiedIn, db: Session = Depe
         resource = lock_catalog_entry(db, Resource, resource_id, 'Resource not found')
         if resource.demo and data.verified:
             raise HTTPException(422, 'Demo facilities cannot be clinically verified; replace with independently checked real data.')
+        if data.verified and not resource.source.strip():
+            raise HTTPException(422, 'Add the source you checked (a link or the organisation’s name) before verifying this listing.')
         resource.verified = data.verified
+        resource.verified_at = datetime.now(timezone.utc).replace(tzinfo=None) if data.verified else None
+        resource.verified_by = user.id if data.verified else None
         record_audit_event(db, SecurityAuditLog, event_type='resource.verified_changed', actor_user_id=user.id,
                            target_type='resource', target_id=resource.id, details={'name': resource.name, 'verified': data.verified})
         return res_out(resource)
@@ -3645,9 +3765,12 @@ def admin_verify_resource(resource_id: int, data: VerifiedIn, db: Session = Depe
 def admin_update_resource(resource_id: int, data: ResourceIn, db: Session = Depends(db_session), user: User = Depends(admin_user)):
     with write_transaction(db):
         resource = lock_catalog_entry(db, Resource, resource_id, 'Resource not found')
-        updates = data.model_dump()
+        updates = listing_values(data)
         if any(getattr(resource, field) != value for field, value in updates.items()):
+            # A changed listing is hidden from caregivers until it is verified again.
             resource.verified = False
+            resource.verified_at = None
+            resource.verified_by = None
         for field, value in updates.items():
             setattr(resource, field, value)
         record_audit_event(db, SecurityAuditLog, event_type='resource.updated', actor_user_id=user.id,
@@ -3666,7 +3789,7 @@ def admin_delete_resource(resource_id: int, db: Session = Depends(db_session), u
 
 @app.post('/api/admin/knowledge')
 def admin_create_knowledge(data: KnowledgeIn, db: Session = Depends(db_session), user: User = Depends(admin_user)):
-    doc = Knowledge(**data.model_dump(), reviewed=False, demo=False)
+    doc = Knowledge(**guide_values(data), reviewed=False, demo=False)
     db.add(doc); db.flush()
     record_audit_event(db, SecurityAuditLog, event_type='knowledge.created', actor_user_id=user.id,
                        target_type='knowledge', target_id=doc.id, details={'title': doc.title})
@@ -3678,7 +3801,7 @@ def admin_create_knowledge(data: KnowledgeIn, db: Session = Depends(db_session),
 def admin_update_knowledge(knowledge_id: int, data: KnowledgeIn, db: Session = Depends(db_session), user: User = Depends(admin_user)):
     with write_transaction(db):
         doc = lock_catalog_entry(db, Knowledge, knowledge_id, 'Care guide not found')
-        updates = data.model_dump()
+        updates = guide_values(data)
         if any(getattr(doc, field) != value for field, value in updates.items()):
             doc.reviewed = False
         for field, value in updates.items():
@@ -3758,8 +3881,16 @@ def initialize_schema():
             'entry_hash': "VARCHAR(64) NOT NULL DEFAULT ''",
         },
         'memberships': {'expires_at': 'TIMESTAMP'},
-        'resources': {'deleted': 'BOOLEAN NOT NULL DEFAULT FALSE'},
-        'knowledge': {'deleted': 'BOOLEAN NOT NULL DEFAULT FALSE', 'seed_title': 'VARCHAR(170)'},
+        'resources': {
+            'deleted': 'BOOLEAN NOT NULL DEFAULT FALSE',
+            'state': "VARCHAR(40) NOT NULL DEFAULT ''",
+            'website': "VARCHAR(255) NOT NULL DEFAULT ''",
+            'latitude': 'DOUBLE PRECISION',
+            'longitude': 'DOUBLE PRECISION',
+            'verified_at': 'TIMESTAMP',
+            'verified_by': 'INTEGER',
+        },
+        'knowledge': {'deleted': 'BOOLEAN NOT NULL DEFAULT FALSE', 'seed_title': 'VARCHAR(170)', 'citations': "TEXT NOT NULL DEFAULT '[]'"},
         'unanswered_questions': {
             'question_hash': "VARCHAR(64) NOT NULL DEFAULT ''",
             'times_asked': 'INTEGER NOT NULL DEFAULT 1',
@@ -3835,12 +3966,12 @@ def seed_demo():
         admin = User(name='CareBridge Admin', email='admin@demo.local', password_hash=pass_hash('Demo12345!'), role='admin')
         db.add_all([caregiver, admin]); db.flush()
         db.add_all([
-            Resource(name='Kuala Lumpur Memory Support Clinic', type='Clinic', city='Kuala Lumpur', address='Jalan Pahang, Kuala Lumpur', description='Outpatient memory assessment coordination, post-diagnostic guidance, and family caregiver education.', phone='', stage='All stages', verified=False, demo=True, source='CareBridge Malaysia Directory'),
-            Resource(name='Petaling Jaya Day Support Centre', type='Day Care', city='Petaling Jaya', address='Section 14, Petaling Jaya', description='Structured daytime cognitive engagement, social activities, and supervised care for older adults.', stage='Mild', demo=True, source='CareBridge Malaysia Directory'),
-            Resource(name='Subang Family Respite Network', type='Respite Care', city='Subang Jaya', address='SS15, Subang Jaya', description='Short-break respite care and flexible daytime relief options for family caregivers.', stage='All stages', demo=True, source='CareBridge Malaysia Directory'),
-            Resource(name='Bangsar Neighbourhood Care Community', type='Community Support', city='Kuala Lumpur', address='Bangsar, Kuala Lumpur', description='Peer caregiver support groups, dementia-friendly community workshops, and family counselling.', stage='All stages', demo=True, source='CareBridge Malaysia Directory'),
-            Resource(name='Shah Alam Home Care Support', type='Home Care', city='Shah Alam', address='Seksyen 9, Shah Alam', description='Home safety assessments, daily routine assistance, and visiting carer coordination.', stage='Moderate', demo=True, source='CareBridge Malaysia Directory'),
-            Resource(name='Damansara Caregiver Learning Centre', type='Community Support', city='Petaling Jaya', address='Damansara Utama, Petaling Jaya', description='Practical caregiving skills workshops, communication coaching, and family care planning sessions.', stage='All stages', demo=True, source='CareBridge Malaysia Directory'),
+            Resource(name='Kuala Lumpur Memory Support Clinic', type='Clinic', city='Kuala Lumpur', state='Kuala Lumpur', address='Jalan Pahang, Kuala Lumpur', description='Outpatient memory assessment coordination, post-diagnostic guidance, and family caregiver education.', phone='', stage='All stages', verified=False, demo=True, source='CareBridge Malaysia Directory'),
+            Resource(name='Petaling Jaya Day Support Centre', type='Day Care', city='Petaling Jaya', state='Selangor', address='Section 14, Petaling Jaya', description='Structured daytime cognitive engagement, social activities, and supervised care for older adults.', stage='Mild', demo=True, source='CareBridge Malaysia Directory'),
+            Resource(name='Subang Family Respite Network', type='Respite Care', city='Subang Jaya', state='Selangor', address='SS15, Subang Jaya', description='Short-break respite care and flexible daytime relief options for family caregivers.', stage='All stages', demo=True, source='CareBridge Malaysia Directory'),
+            Resource(name='Bangsar Neighbourhood Care Community', type='Community Support', city='Kuala Lumpur', state='Kuala Lumpur', address='Bangsar, Kuala Lumpur', description='Peer caregiver support groups, dementia-friendly community workshops, and family counselling.', stage='All stages', demo=True, source='CareBridge Malaysia Directory'),
+            Resource(name='Shah Alam Home Care Support', type='Home Care', city='Shah Alam', state='Selangor', address='Seksyen 9, Shah Alam', description='Home safety assessments, daily routine assistance, and visiting carer coordination.', stage='Moderate', demo=True, source='CareBridge Malaysia Directory'),
+            Resource(name='Damansara Caregiver Learning Centre', type='Community Support', city='Petaling Jaya', state='Selangor', address='Damansara Utama, Petaling Jaya', description='Practical caregiving skills workshops, communication coaching, and family care planning sessions.', stage='All stages', demo=True, source='CareBridge Malaysia Directory'),
         ])
         db.add_all([
             Knowledge(title='Calm communication and repeated questions', topic='Communication', stage='All stages', body='Use a calm tone and short, simple sentences. Avoid arguing about memory errors. Listen and respond to the emotion behind repeated questions. If behaviour changes suddenly or safety is at risk, seek professional advice.', source='CareBridge Caregiving Practice Guide', demo=True),
@@ -3888,7 +4019,7 @@ def homepage():
 UI_PAGE_PATHS = ('/agent', '/resources', '/resources/{resource_id}', '/navigation', '/knowledge',
                  '/knowledge/{knowledge_id}',
                  '/schedule', '/circles', '/circles/{circle_id}', '/circles/{circle_id}/logs',
-                 '/care-logs', '/privacy', '/admin', '/admin/{section}', '/admin/guides/{guide}', '/profile', '/chat', '/chat/{session_id}')
+                 '/care-logs', '/privacy', '/admin', '/admin/{section}', '/admin/guides/{guide}', '/admin/services/{service}', '/profile', '/chat', '/chat/{session_id}')
 for _ui_path in UI_PAGE_PATHS:
     app.add_api_route(_ui_path, homepage, methods=['GET'], include_in_schema=False)
 

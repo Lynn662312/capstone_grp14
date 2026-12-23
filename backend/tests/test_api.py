@@ -79,7 +79,7 @@ def test_admin_add_and_verify(client):
     assert client.get('/api/admin/overview', headers=headers).status_code == 200
     sample_id = client.get('/api/resources').json()[0]['id']
     assert client.patch(f'/api/admin/resources/{sample_id}/verified', headers=headers, json={'verified':True}).status_code == 422
-    new = client.post('/api/admin/resources', headers=headers, json={'name':'Example Reviewed Partner', 'city':'Ipoh','type':'Clinic','description':'For test only'})
+    new = client.post('/api/admin/resources', headers=headers, json={'name':'Example Reviewed Partner', 'city':'Ipoh','type':'Clinic','description':'For test only','source':'Example directory'})
     assert new.status_code == 200
     id = new.json()['id']
     reviewed = client.patch(f'/api/admin/resources/{id}/verified', headers=headers, json={'verified':True})
@@ -104,7 +104,7 @@ def test_only_admin_can_publish_public_care_method(client):
     response = client.post(endpoint, headers=admin, json={**method, 'title': f"  {method['title']}  "})
     assert response.status_code == 200, response.text
     published = response.json()
-    assert published == {'id': published['id'], **method, 'reviewed': False, 'demo': False}
+    assert published == {'id': published['id'], **method, 'reviewed': False, 'demo': False, 'citations': []}
     assert [guide for guide in client.get('/api/knowledge').json() if guide['title'] == method['title']] == [published]
 
 
@@ -119,15 +119,18 @@ def test_admin_edits_and_removes_an_institution(client):
     resource_id = response.json()['id']
     path = f'/api/admin/resources/{resource_id}'
     favorite = {'kind': 'resource', 'item_id': str(resource_id)}
-    assert client.post('/api/agent/favorites', headers=caregiver, json=favorite).status_code == 200
     assert client.patch(f'{path}/verified', headers=admin, json={'verified': True}).json()['verified']
+    assert client.post('/api/agent/favorites', headers=caregiver, json=favorite).status_code == 200
     changed = {**entry, 'name': 'Updated example clinic', 'phone': '000-0001'}
     assert client.put(path, headers=caregiver, json=changed).status_code == 403
     assert client.delete(path).status_code == 401
     assert client.delete(path, headers=caregiver).status_code == 403
     updated = client.put(path, headers=admin, json=changed).json()
     assert updated['id'] == resource_id and updated['phone'] == changed['phone'] and not updated['verified']
-    assert client.get('/api/resources', params={'search': changed['name']}).json() == [updated]
+    # An edited listing is hidden from caregivers until it is verified again.
+    assert client.get('/api/resources', params={'search': changed['name']}).json() == []
+    reverified = client.patch(f'{path}/verified', headers=admin, json={'verified': True}).json()
+    assert client.get('/api/resources', params={'search': changed['name']}).json() == [reverified]
     assert client.delete(path, headers=admin).status_code == 204
     assert client.get('/api/resources', params={'search': changed['name']}).json() == []
     assert entry['city'] not in client.get('/api/resources/options').json()['cities']

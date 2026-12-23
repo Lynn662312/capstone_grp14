@@ -34,7 +34,13 @@ const GUIDE_TOPICS = ['General', 'Communication', 'Safety', 'Sleep', 'Support', 
 const MAX_UPLOAD_BYTES = 200 * 1024;
 const ADMIN_GUIDES_PER_PAGE = 20;
 const ADMIN_EVENTS_PER_PAGE = 25;
-const EMPTY_GUIDE = { title: '', topic: 'General', stage: 'All stages', source: '', body: '' };
+const EMPTY_GUIDE = { title: '', topic: 'General', stage: 'All stages', source: '', body: '', citations: [] };
+const MAX_CITATIONS = 10;
+const SERVICE_TYPES = ['Clinic', 'Day Care', 'Community Support', 'Home Care', 'Respite Care'];
+const MALAYSIA_STATES = ['Selangor', 'Kuala Lumpur', 'Putrajaya', 'Johor', 'Kedah', 'Kelantan', 'Labuan', 'Melaka', 'Negeri Sembilan',
+    'Pahang', 'Perak', 'Perlis', 'Pulau Pinang', 'Sabah', 'Sarawak', 'Terengganu'];
+const EMPTY_SERVICE = { name: '', type: 'Day Care', stage: 'All stages', city: '', state: 'Selangor', address: '', phone: '', website: '',
+    latitude: '', longitude: '', source: '', description: '' };
 
 // What each audit entry means, in plain words, and which filter it belongs to.
 const AUDIT_EVENTS = {
@@ -98,14 +104,54 @@ function parseGuideFile(text, fileName) {
     if (heading) { values.title = heading[1].trim(); lines.shift(); }
     for (;;) {
         while (lines.length && !lines[0].trim()) lines.shift();
-        const field = lines.length && lines[0].match(/^(topic|stage|source)\s*:\s*(.+)$/i);
+        const field = lines.length && lines[0].match(/^(topic|stage|source|citation)\s*:\s*(.+)$/i);
         if (!field) break;
-        values[field[1].toLowerCase()] = field[2].trim();
+        if (field[1].toLowerCase() === 'citation') {
+            const [first, second] = field[2].split('|').map(part => part.trim());
+            const link = (text) => /^https:\/\//i.test(text || '');
+            const citation = second !== undefined ? { title: first, url: link(second) ? second : '' }
+                : link(first) ? { title: sourceHost(first) || first, url: first } : { title: first, url: '' };
+            values.citations = [...(values.citations || []), citation].slice(0, MAX_CITATIONS);
+        }
+        else values[field[1].toLowerCase()] = field[2].trim();
         lines.shift();
     }
     values.body = lines.join('\n').trim();
     if (!values.title) values.title = fileName.replace(/\.(md|markdown|txt)$/i, '').replace(/[-_]+/g, ' ').trim();
     return values;
+}
+
+// Reads a point from "3.0738, 101.5183" or from an OpenStreetMap or Google Maps link.
+function parseCoordinates(text) {
+    const value = String(text || '').trim();
+    const number = '(-?\\d{1,3}(?:\\.\\d+)?)';
+    const patterns = [new RegExp('[?&]mlat=' + number + '&mlon=' + number), new RegExp('#map=\\d+(?:\\.\\d+)?/' + number + '/' + number),
+        new RegExp('@' + number + ',' + number), new RegExp('^' + number + '\\s*,\\s*' + number + '$')];
+    for (const pattern of patterns) {
+        const match = value.match(pattern);
+        if (match) return [Number(match[1]), Number(match[2])];
+    }
+    return null;
+}
+
+// Malaysia, generously rounded, as the server checks it.
+function inMalaysia(latitude, longitude) {
+    return latitude >= 0.8 && latitude <= 7.5 && longitude >= 99.5 && longitude <= 119.5;
+}
+
+function serviceValues(r) {
+    return { name: r.name, type: r.type, stage: r.stage || 'All stages', city: r.city, state: r.state || '', address: r.address || '', phone: r.phone || '',
+        website: r.website || '', latitude: r.latitude == null ? '' : String(r.latitude), longitude: r.longitude == null ? '' : String(r.longitude),
+        source: r.source || '', description: r.description || '' };
+}
+
+function guideValues(g) {
+    return { title: g.title, topic: g.topic, stage: g.stage, source: g.source || '', body: g.body,
+        citations: (g.citations || []).map(c => ({ title: c.title || '', url: c.url || '' })) };
+}
+
+function serviceStatus(s) {
+    return s.demo ? ['Sample listing', 'muted'] : s.verified ? ['Verified', 'ok'] : ['Waiting for verification', 'warn'];
 }
 
 // Shows the placeholders the anonymiser put in, so admins can see what was removed.
@@ -137,6 +183,11 @@ function adminAgo(iso) {
     return days === 1 ? 'yesterday' : days + ' days ago';
 }
 
+// Translates a sentence with {slots} first, then fills them, so a name or date does not stop the translation.
+function fillIn(text, values) {
+    return Object.keys(values).reduce((out, key) => out.replace('{' + key + '}', values[key]), window.carebridgeTranslate(text));
+}
+
 function adminDay(isoDate) {
     if (!isoDate) return '';
     return new Date(isoDate + 'T00:00:00').toLocaleDateString(adminLocale(), { day: 'numeric', month: 'short', year: 'numeric' });
@@ -146,6 +197,9 @@ function auditLabel(event) {
     const known = AUDIT_EVENTS[event.event_type];
     if (event.event_type === 'knowledge.review_changed' && event.details && 'reviewed' in event.details) {
         return event.details.reviewed ? 'Recorded a clinician check' : 'Cleared a clinician check';
+    }
+    if (event.event_type === 'resource.verified_changed' && event.details && 'verified' in event.details) {
+        return event.details.verified ? 'Verified a listing' : 'Removed a listing\u2019s verification';
     }
     return known ? known[0] : event.event_type;
 }
@@ -180,6 +234,7 @@ class AdminConsole extends React.Component {
             guideFilter: 'all', guideQuery: '', guidePage: 1, editor: null, editorMissing: false,
             security: null, securityStatus: 'idle', alerts: [], alertFilter: 'open', auditFilter: 'all', auditQuery: '', auditLimit: ADMIN_EVENTS_PER_PAGE,
             admins: [], adminsStatus: 'idle', adminForm: { name: '', email: '', password: '' }, showPassword: false,
+            services: [], servicesStatus: 'idle', serviceFilter: 'all', serviceQuery: '', serviceEditor: null, serviceMissing: false,
             busy: false, navOpen: false,
         };
         this.fileInput = null;
@@ -198,8 +253,10 @@ class AdminConsole extends React.Component {
         const { view } = this.app.state;
         if (PUBLIC_VIEWS.includes(view)) { this.startPreview(view); return; }
         this.enterSection();
-        // The menu shows how many questions still need review on every page.
-        if (!['overview', 'questions'].includes(this.currentSection())) this.loadQuestions();
+        // The menu shows how many questions and listings are waiting on every page.
+        const section = this.currentSection() || '';
+        if (!['overview', 'questions'].includes(section)) this.loadQuestions();
+        if (section !== 'overview' && !section.startsWith('services')) this.loadServices();
     }
 
     componentDidUpdate() {
@@ -207,6 +264,7 @@ class AdminConsole extends React.Component {
         if (PUBLIC_VIEWS.includes(this.app.state.view)) { this.startPreview(this.app.state.view); return; }
         if (section !== this.lastSection) this.enterSection();
         else if (section && section.startsWith('guides/') && !this.state.editor && !this.state.editorMissing) this.syncEditor(section);
+        else if (section && section.startsWith('services/') && !this.state.serviceEditor && !this.state.serviceMissing) this.syncServiceEditor(section);
     }
 
     // Loads what a page needs when it opens (also after Back and Forward).
@@ -218,6 +276,9 @@ class AdminConsole extends React.Component {
         if (section === 'admins') this.loadAdmins();
         if (section && section.startsWith('guides/')) this.syncEditor(section);
         else if (this.state.editor || this.state.editorMissing) this.setState({ editor: null, editorMissing: false });
+        if (section === 'overview' || (section || '').startsWith('services')) this.loadServices();
+        if (section && section.startsWith('services/')) this.syncServiceEditor(section);
+        else if (this.state.serviceEditor || this.state.serviceMissing) this.setState({ serviceEditor: null, serviceMissing: false });
     }
 
     go(section, patch) {
@@ -335,7 +396,7 @@ class AdminConsole extends React.Component {
                     const dirty = draft !== undefined && draft.trim() !== (q.remark || '');
                     const saveRemark = () => this.updateQuestion(q, { remark: remark.trim() }, remark.trim() ? 'Remark saved.' : 'Remark cleared.');
                     return h('tr', { key: q.id, className: 'status-' + q.status },
-                        h('td', { 'data-label': 'Question', className: 'admin-question-cell' },
+                        h('td', { 'data-label': window.carebridgeTranslate('Question'), className: 'admin-question-cell' },
                             h('p', { className: 'admin-question-text' }, redactedText(q.redacted_question)),
                             h('p', { className: 'admin-meta' }, q.language.toUpperCase(), ' \u00B7 ', q.reason, q.pii_redacted ? ' \u00B7 personal details removed' : ''),
                             q.knowledge_id && h('p', { className: 'admin-meta' }, 'Answered by ',
@@ -344,14 +405,14 @@ class AdminConsole extends React.Component {
                                 q.status === 'review' && h('button', { type: 'button', className: 'btn btn-outline small', disabled: busy, onClick: () => this.writeGuideFor(q) }, h(Icon, { name: 'edit', size: 14 }), 'Write a guide'),
                                 h('button', { type: 'button', className: 'btn btn-outline small danger', disabled: busy, title: 'Delete this question from the database for good',
                                     onClick: () => this.deleteQuestion(q) }, h(Icon, { name: 'trash', size: 14 }), 'Delete'))),
-                        h('td', { 'data-label': 'Asked', className: 'admin-asked-cell' },
+                        h('td', { 'data-label': window.carebridgeTranslate('Asked'), className: 'admin-asked-cell' },
                             h('strong', null, q.times_asked === 1 ? 'Once' : q.times_asked + ' times'),
                             h('span', { className: 'admin-meta' }, 'Last ' + adminDay(q.last_asked))),
-                        h('td', { 'data-label': 'Status' },
+                        h('td', { 'data-label': window.carebridgeTranslate('Status') },
                             h('select', { className: 'admin-status-select status-' + q.status, value: q.status, disabled: busy, 'aria-label': 'Status of this question',
                                 onChange: (e) => this.updateQuestion(q, { status: e.target.value }, 'Status set to ' + QUESTION_STATUS_LABEL[e.target.value] + '.') },
                                 QUESTION_STATUSES.map(([key, label]) => h('option', { key, value: key }, label)))),
-                        h('td', { 'data-label': 'Remark', className: 'admin-remark-cell' },
+                        h('td', { 'data-label': window.carebridgeTranslate('Remark'), className: 'admin-remark-cell' },
                             h('textarea', { rows: 2, maxLength: 500, value: remark, disabled: busy, 'aria-label': 'Remark for this question',
                                 placeholder: 'Add a note, e.g. \u201Cplanned for the bathing guide\u201D',
                                 onChange: (e) => this.setState({ remarkDrafts: { ...remarkDrafts, [q.id]: e.target.value } }),
@@ -401,7 +462,7 @@ class AdminConsole extends React.Component {
 
     openEditor(guide, extra) {
         const key = guide ? String(guide.id) : 'new';
-        const values = guide ? { title: guide.title, topic: guide.topic, stage: guide.stage, source: guide.source || '', body: guide.body } : { ...EMPTY_GUIDE };
+        const values = guide ? guideValues(guide) : { ...EMPTY_GUIDE };
         this.setState({ editorMissing: false, editor: { key, id: guide ? guide.id : null, library: Boolean(guide && guide.demo), values, ...(extra || {}), values: { ...values, ...((extra && extra.values) || {}) } } },
             () => { if (this.currentSection() !== 'guides/' + key) this.go('guides/' + key); });
     }
@@ -412,7 +473,7 @@ class AdminConsole extends React.Component {
         if (this.state.editor && this.state.editor.key === key) return;
         if (key === 'new') { this.setState({ editorMissing: false, editor: { key, id: null, library: false, values: { ...EMPTY_GUIDE } } }); return; }
         const guide = this.guideById(key);
-        if (guide) this.setState({ editorMissing: false, editor: { key, id: guide.id, library: Boolean(guide.demo), values: { title: guide.title, topic: guide.topic, stage: guide.stage, source: guide.source || '', body: guide.body } } });
+        if (guide) this.setState({ editorMissing: false, editor: { key, id: guide.id, library: Boolean(guide.demo), values: guideValues(guide) } });
         else if (this.app.state.publicStatus !== 'loading' && this.app.state.knowledge.length) this.setState({ editorMissing: true, editor: null });
     }
 
@@ -441,9 +502,10 @@ class AdminConsole extends React.Component {
     async saveGuide(event) {
         event.preventDefault();
         const { editor } = this.state;
+        const body = { ...editor.values, citations: editor.values.citations.filter(c => c.title.trim() || c.url.trim()) };
         const saved = await this.run(() => editor.id
-            ? api('/admin/knowledge/' + editor.id, 'PUT', editor.values)
-            : api('/admin/knowledge', 'POST', editor.values), editor.id ? 'Guide saved. It needs a clinician\u2019s check again.' : 'Guide published in Care guides.');
+            ? api('/admin/knowledge/' + editor.id, 'PUT', body)
+            : api('/admin/knowledge', 'POST', body), editor.id ? 'Guide saved. It needs a clinician\u2019s check again.' : 'Guide published in Care guides.');
         if (!saved) return;
         if (editor.questionId) {
             try {
@@ -512,18 +574,18 @@ class AdminConsole extends React.Component {
                         h('th', { scope: 'col' }, 'Status'),
                         h('th', { scope: 'col' }, h('span', { className: 'visually-hidden' }, 'Actions')))),
                     h('tbody', null, shown.map(g => h('tr', { key: g.id },
-                        h('td', { 'data-label': 'Guide' },
+                        h('td', { 'data-label': window.carebridgeTranslate('Guide') },
                             h('button', { type: 'button', className: 'admin-title-link', disabled: busy, onClick: () => this.openEditor(g) }, g.title),
                             h('span', { className: 'admin-meta' }, g.topic + ' \u00B7 ' + g.stage)),
-                        h('td', { 'data-label': 'Source' },
+                        h('td', { 'data-label': window.carebridgeTranslate('Source') },
                             g.source ? (sourceHost(g.source)
                                 ? h('a', { className: 'admin-source', href: g.source, target: '_blank', rel: 'noopener noreferrer' }, sourceHost(g.source), h('span', { className: 'visually-hidden' }, ' (opens in a new tab)'))
                                 : h('span', { className: 'admin-meta' }, g.source))
                                 : h('span', { className: 'admin-missing' }, 'No source')),
-                        h('td', { 'data-label': 'Status' }, h('div', { className: 'admin-badges' },
+                        h('td', { 'data-label': window.carebridgeTranslate('Status') }, h('div', { className: 'admin-badges' },
                             h(AdminBadge, { tone: g.demo ? 'muted' : 'info' }, g.demo ? 'Tutorial library' : 'Published by admin'),
                             h(AdminBadge, { tone: g.reviewed ? 'ok' : 'warn' }, g.reviewed ? 'Checked' : 'Not yet checked'))),
-                        h('td', { 'data-label': 'Actions', className: 'admin-action-cell' }, h('div', { className: 'admin-row-actions' },
+                        h('td', { 'data-label': window.carebridgeTranslate('Actions'), className: 'admin-action-cell' }, h('div', { className: 'admin-row-actions' },
                             h('button', { type: 'button', className: 'btn btn-outline small', disabled: busy, onClick: () => this.openEditor(g) }, h(Icon, { name: 'edit', size: 14 }), 'Edit'),
                             h('button', { type: 'button', className: 'btn btn-outline small', onClick: () => this.app.goToGuide(g.id), title: 'See it as readers do' }, h(Icon, { name: 'eye', size: 14 }), 'View'))))))))
                     : h('div', { className: 'admin-empty' },
@@ -535,8 +597,8 @@ class AdminConsole extends React.Component {
                 h('button', { type: 'button', className: 'btn btn-outline small', disabled: page >= pages, onClick: () => turn(page + 1) }, 'Next \u2192')),
             h('details', { className: 'admin-help' },
                 h('summary', null, 'How to write an upload file'),
-                h('p', null, 'Upload a .md or .txt file of up to 200 KB. Start with a \u201C# Title\u201D line, then optional \u201CTopic:\u201D, \u201CStage:\u201D and \u201CSource:\u201D lines, then the guide text. You can check and change every field before publishing.'),
-                h('pre', null, '# Bathing when someone refuses\n\nTopic: Safety\nStage: Moderate\nSource: https://www.nia.nih.gov/health/...\n\nOffer a choice of time. Keep the room warm\u2026'),
+                h('p', null, 'Upload a .md or .txt file of up to 200 KB. Start with a \u201C# Title\u201D line, then optional \u201CTopic:\u201D, \u201CStage:\u201D and \u201CSource:\u201D lines, and a \u201CCitation: title | link\u201D line for each further source, then the guide text. You can check and change every field before publishing.'),
+                h('pre', null, '# Bathing when someone refuses\n\nTopic: Safety\nStage: Moderate\nSource: https://www.nia.nih.gov/health/...\nCitation: Bathing and dementia review | https://pmc.ncbi.nlm.nih.gov/articles/...\n\nOffer a choice of time. Keep the room warm\u2026'),
                 methods.length ? h('p', null, 'The assistant\u2019s ' + methods.length + ' care methods come from its research dataset and cannot be changed here.') : null));
     }
 
@@ -550,6 +612,9 @@ class AdminConsole extends React.Component {
         if (!editor) return h('p', { className: 'admin-empty', role: 'status' }, 'Loading guide\u2026');
         const values = editor.values;
         const set = (key) => (e) => this.setState({ editor: { ...editor, values: { ...values, [key]: e.target.value } } });
+        const setCitations = (citations) => this.setState({ editor: { ...editor, values: { ...values, citations } } });
+        const setCitation = (index, key) => (e) => setCitations(values.citations.map((c, i) => i === index ? { ...c, [key]: e.target.value } : c));
+        const citations = values.citations.filter(c => c.title.trim());
         const question = editor.questionId && this.state.questions.find(q => q.id === editor.questionId);
         const guide = editor.id ? this.guideById(editor.id) : null;
         const words = values.body.trim().split(/\s+/).filter(Boolean).length;
@@ -579,6 +644,18 @@ class AdminConsole extends React.Component {
                             h('input', { value: values.source, maxLength: 255, disabled: busy, onChange: set('source'), placeholder: 'https://\u2026 or the organisation\u2019s name',
                                 'aria-describedby': 'admin-source-hint' })),
                             h('p', { id: 'admin-source-hint', className: 'admin-hint' }, 'The published paper or healthcare organisation page this guide is based on. Readers see it as the source.')),
+                        h('fieldset', { className: 'admin-field-wide admin-citations' },
+                            h('legend', null, 'More sources'),
+                            h('p', { className: 'admin-hint' }, 'Other papers or pages this guide draws on. Readers see them under the source as \u201CFurther reading\u201D. Links must start with https://.'),
+                            values.citations.map((c, i) => h('div', { key: i, className: 'admin-citation-row' },
+                                h(Field, { label: 'Title' }, h('input', { value: c.title, maxLength: 200, required: Boolean(c.url.trim()), disabled: busy,
+                                    'aria-label': 'Source ' + (i + 2) + ' title', placeholder: 'Name of the paper or page', onChange: setCitation(i, 'title') })),
+                                h(Field, { label: 'Link' }, h('input', { type: 'url', pattern: 'https://.+', value: c.url, maxLength: 500, disabled: busy,
+                                    'aria-label': 'Source ' + (i + 2) + ' link', placeholder: 'https://\u2026 (optional)', onChange: setCitation(i, 'url') })),
+                                h('button', { type: 'button', className: 'btn btn-outline small admin-citation-remove', disabled: busy, 'aria-label': 'Remove source ' + (i + 2),
+                                    onClick: () => setCitations(values.citations.filter((_, j) => j !== i)) }, h(Icon, { name: 'trash', size: 14 }), h('span', null, 'Remove')))),
+                            values.citations.length < MAX_CITATIONS && h('button', { type: 'button', className: 'btn btn-outline small', disabled: busy,
+                                onClick: () => setCitations([...values.citations, { title: '', url: '' }]) }, h(Icon, { name: 'plus', size: 14 }), values.citations.length ? 'Add another source' : 'Add a source')),
                         h('div', { className: 'admin-field-wide' }, h(Field, { label: 'Guide text' },
                             h('textarea', { required: true, minLength: 20, rows: 16, value: values.body, disabled: busy, onChange: set('body'), 'aria-describedby': 'admin-body-hint' })),
                             h('p', { id: 'admin-body-hint', className: 'admin-hint' }, words + (words === 1 ? ' word' : ' words') + '. Leave an empty line between paragraphs. Readers see the text exactly as written.'))),
@@ -592,7 +669,9 @@ class AdminConsole extends React.Component {
                         h('h2', null, values.title.trim() || 'Your guide title'),
                         paragraphs.length ? paragraphs.slice(0, 4).map((p, i) => h('p', { key: i }, p)) : h('p', { className: 'admin-meta' }, 'The guide text appears here as you type.'),
                         paragraphs.length > 4 && h('p', { className: 'admin-meta' }, '\u2026 ' + (paragraphs.length - 4) + ' more paragraphs'),
-                        h('p', { className: 'admin-preview-source' }, 'Source: ', values.source.trim() ? (sourceHost(values.source) || values.source) : h('span', { className: 'admin-missing' }, 'not added yet'))),
+                        h('p', { className: 'admin-preview-source' }, 'Source: ', values.source.trim() ? (sourceHost(values.source) || values.source) : h('span', { className: 'admin-missing' }, 'not added yet')),
+                        citations.length > 0 && h('div', { className: 'admin-preview-citations' }, h('p', null, 'Further reading'),
+                            h('ul', null, citations.map((c, i) => h('li', { key: i }, c.title, sourceHost(c.url) ? ' \u00B7 ' + sourceHost(c.url) : ''))))),
                     guide && h('section', { className: 'panel admin-panel', 'aria-label': 'Clinical check' },
                         h('h2', { className: 'admin-side-title' }, 'Clinical check'),
                         h('p', null, h(AdminBadge, { tone: guide.reviewed ? 'ok' : 'warn' }, guide.reviewed ? 'Checked by a clinician' : 'Not yet checked')),
@@ -603,6 +682,258 @@ class AdminConsole extends React.Component {
                         h('h2', { className: 'admin-side-title' }, 'Remove this guide'),
                         h('p', { className: 'admin-hint' }, guide.demo ? 'The assistant will stop using it, and readers will no longer see it.' : 'Readers will no longer see it. Questions it answered go back to review.'),
                         h('button', { type: 'button', className: 'btn btn-outline small danger', disabled: busy, onClick: () => this.removeGuide(guide) }, h(Icon, { name: 'trash', size: 14 }), 'Remove guide')))));
+    }
+
+    // ---- Services -------------------------------------------------------
+    async loadServices() {
+        this.setState({ servicesStatus: this.state.services.length ? 'ready' : 'loading' });
+        try {
+            this.setState({ services: await api('/admin/resources'), servicesStatus: 'ready' });
+        }
+        catch (error) {
+            this.setState({ servicesStatus: 'error' });
+        }
+    }
+
+    async refreshServices() {
+        await Promise.all([this.loadServices(), this.app.refreshPublic()]);
+    }
+
+    serviceById(id) {
+        return this.state.services.find(s => String(s.id) === String(id));
+    }
+
+    openServiceEditor(service) {
+        const key = service ? String(service.id) : 'new';
+        this.setState({ serviceMissing: false, serviceEditor: { key, id: service ? service.id : null, values: service ? serviceValues(service) : { ...EMPTY_SERVICE }, locationText: '' } },
+            () => { if (this.currentSection() !== 'services/' + key) this.go('services/' + key); });
+    }
+
+    // Opens the listing named in the address, e.g. after a refresh or Back.
+    syncServiceEditor(section) {
+        const key = section.slice('services/'.length);
+        const { serviceEditor, servicesStatus } = this.state;
+        if (serviceEditor && serviceEditor.key === key) return;
+        if (key === 'new') { this.setState({ serviceMissing: false, serviceEditor: { key, id: null, values: { ...EMPTY_SERVICE }, locationText: '' } }); return; }
+        const service = this.serviceById(key);
+        if (service) this.setState({ serviceMissing: false, serviceEditor: { key, id: service.id, values: serviceValues(service), locationText: '' } });
+        else if (servicesStatus === 'ready' || servicesStatus === 'error') this.setState({ serviceMissing: true, serviceEditor: null });
+    }
+
+    closeServiceEditor() {
+        this.setState({ serviceEditor: null, serviceMissing: false });
+        this.go('services');
+    }
+
+    async saveService(event) {
+        event.preventDefault();
+        const { serviceEditor: editor } = this.state;
+        const values = editor.values;
+        const coordinate = (text) => String(text).trim() === '' ? null : Number(text);
+        const body = { ...values, latitude: coordinate(values.latitude), longitude: coordinate(values.longitude) };
+        const before = editor.id ? this.serviceById(editor.id) : null;
+        const saved = await this.run(() => editor.id ? api('/admin/resources/' + editor.id, 'PUT', body) : api('/admin/resources', 'POST', body));
+        if (!saved) return;
+        this.app.showToast(!before ? 'Listing added. Verify it to show it to caregivers.'
+            : before.verified && !saved.verified ? 'Saved. Caregivers will see it again once it is verified.' : 'Listing saved.');
+        await this.refreshServices();
+        const fresh = this.serviceById(saved.id) || saved;
+        this.setState({ serviceEditor: { key: String(saved.id), id: saved.id, values: serviceValues(fresh), locationText: '' } },
+            () => { if (this.currentSection() !== 'services/' + saved.id) this.go('services/' + saved.id); });
+    }
+
+    async setVerified(service, verified) {
+        const question = verified
+            ? 'Confirm that you checked this listing\u2019s name, address and phone against its source. Caregivers will see it in the directory, on the map and in the care navigator.'
+            : 'Remove the verification? Caregivers will no longer see this listing.';
+        if (!window.confirm('\u201C' + service.name + '\u201D\n\n' + window.carebridgeTranslate(question))) return;
+        const done = await this.run(() => api('/admin/resources/' + service.id + '/verified', 'PATCH', { verified }),
+            verified ? 'Verified. Caregivers can now see this listing.' : 'Verification removed. Caregivers no longer see this listing.');
+        if (done) await this.refreshServices();
+    }
+
+    async removeService(service) {
+        if (!window.confirm('\u201C' + service.name + '\u201D\n\n' + window.carebridgeTranslate('Remove this listing from the directory?'))) return;
+        if (await this.run(() => api('/admin/resources/' + service.id, 'DELETE'), 'Listing removed.')) {
+            this.setState({ serviceEditor: null });
+            this.go('services');
+            await this.refreshServices();
+        }
+    }
+
+    renderServicesPage() {
+        const { services, servicesStatus, serviceFilter, serviceQuery, busy } = this.state;
+        const term = serviceQuery.trim().toLowerCase();
+        const onMap = (s) => Number.isFinite(s.latitude) && Number.isFinite(s.longitude);
+        const filters = [
+            ['all', 'All', () => true],
+            ['pending', 'Waiting for verification', s => !s.demo && !s.verified],
+            ['verified', 'Verified', s => s.verified],
+            ['sample', 'Sample listings', s => s.demo],
+            ['unmapped', 'No map location', s => !onMap(s)],
+        ];
+        const [, , test] = filters.find(([key]) => key === serviceFilter) || filters[0];
+        const order = (s) => s.demo ? 2 : s.verified ? 1 : 0;
+        const shown = services.filter(test)
+            .filter(s => !term || [s.name, s.type, s.city, s.state, s.address, s.source].join(' ').toLowerCase().includes(term))
+            .sort((a, b) => order(a) - order(b) || a.name.localeCompare(b.name));
+        const pending = services.filter(filters[1][2]).length;
+        const selangor = services.filter(s => s.verified && s.state === 'Selangor').length;
+        return h('div', null,
+            h('div', { className: 'guide-toolbar' },
+                h('div', { className: 'guide-topics', role: 'group', 'aria-label': 'Show listings' }, filters.map(([key, label, keep]) =>
+                    h('button', { key, type: 'button', className: 'guide-topic' + (serviceFilter === key ? ' active' : ''), 'aria-pressed': serviceFilter === key,
+                        onClick: () => this.setState({ serviceFilter: key }) }, label, h('span', { className: 'admin-chip-count' }, services.filter(keep).length)))),
+                h('label', { className: 'guide-search' }, h(Icon, { name: 'search', size: 17 }),
+                    h('input', { type: 'search', 'aria-label': 'Search listings', placeholder: 'Search by name, place, type or source', value: serviceQuery,
+                        onChange: (e) => this.setState({ serviceQuery: e.target.value }) }))),
+            h('div', { className: 'admin-count-row' },
+                h('p', { className: 'guide-count', 'aria-live': 'polite' },
+                    pending ? h('strong', null, String(pending), ' ', pending === 1 ? 'listing is waiting for verification.' : 'listings are waiting for verification.') : null,
+                    pending ? ' ' : null, String(selangor), ' ', selangor === 1 ? 'verified service in Selangor.' : 'verified services in Selangor.', ' ',
+                    'Caregivers see verified listings and the sample listings, but not listings waiting for verification.')),
+            h('section', { className: 'panel admin-panel', 'aria-label': 'Service listings' },
+                servicesStatus === 'loading' ? h('p', { className: 'admin-empty', role: 'status' }, 'Loading listings\u2026')
+                    : servicesStatus === 'error' ? h('p', { className: 'admin-empty' }, 'Listings could not load. ', h('button', { type: 'button', className: 'admin-link', onClick: () => this.loadServices() }, 'Try again'))
+                        : shown.length ? h('div', { className: 'admin-table-wrap' }, h('table', { className: 'admin-table admin-service-table' },
+                            h('caption', { className: 'visually-hidden' }, 'Service listings with their location, source and verification'),
+                            h('thead', null, h('tr', null,
+                                h('th', { scope: 'col' }, 'Service'),
+                                h('th', { scope: 'col' }, 'Location'),
+                                h('th', { scope: 'col' }, 'Source'),
+                                h('th', { scope: 'col' }, 'Status'),
+                                h('th', { scope: 'col' }, h('span', { className: 'visually-hidden' }, 'Actions')))),
+                            h('tbody', null, shown.map(s => {
+                                const [label, tone] = serviceStatus(s);
+                                return h('tr', { key: s.id },
+                                    h('td', { 'data-label': window.carebridgeTranslate('Service') },
+                                        h('button', { type: 'button', className: 'admin-title-link', disabled: busy, onClick: () => this.openServiceEditor(s) }, s.name),
+                                        h('span', { className: 'admin-meta' }, s.type, ' \u00B7 ', s.stage)),
+                                    h('td', { 'data-label': window.carebridgeTranslate('Location') },
+                                        h('span', null, s.city + (s.state && s.state !== s.city ? ', ' + s.state : '')),
+                                        onMap(s) ? h('span', { className: 'admin-meta admin-on-map' }, h(Icon, { name: 'pin', size: 13 }), 'On the map')
+                                            : h('span', { className: 'admin-missing' }, 'No map location')),
+                                    h('td', { 'data-label': window.carebridgeTranslate('Source') },
+                                        s.source ? (sourceHost(s.source)
+                                            ? h('a', { className: 'admin-source', href: s.source, target: '_blank', rel: 'noopener noreferrer' }, sourceHost(s.source), h('span', { className: 'visually-hidden' }, ' (opens in a new tab)'))
+                                            : h('span', { className: 'admin-meta' }, s.source))
+                                            : h('span', { className: 'admin-missing' }, 'No source')),
+                                    h('td', { 'data-label': window.carebridgeTranslate('Status') },
+                                        h('div', { className: 'admin-badges' }, h(AdminBadge, { tone }, label)),
+                                        s.verified && s.verified_by && h('span', { className: 'admin-meta' }, fillIn('By {name}, {date}', { name: s.verified_by, date: adminDay(s.verified_on) }))),
+                                    h('td', { 'data-label': window.carebridgeTranslate('Actions'), className: 'admin-action-cell' }, h('div', { className: 'admin-row-actions' },
+                                        !s.demo && !s.verified && h('button', { type: 'button', className: 'btn btn-primary small', disabled: busy || !s.source,
+                                            title: s.source ? 'Check it against its source, then verify' : 'Add the source you checked first', onClick: () => this.setVerified(s, true) },
+                                            h(Icon, { name: 'check', size: 14 }), 'Verify'),
+                                        h('button', { type: 'button', className: 'btn btn-outline small', disabled: busy, onClick: () => this.openServiceEditor(s) }, h(Icon, { name: 'edit', size: 14 }), 'Edit'))));
+                            }))))
+                            : h('div', { className: 'admin-empty' },
+                                h('p', null, term ? ['No listing matches', ' \u201C' + serviceQuery.trim() + '\u201D.'] : serviceFilter === 'pending' ? 'Nothing is waiting for verification.' : 'No listings here yet.'),
+                                (term || serviceFilter !== 'all') && h('button', { type: 'button', className: 'btn btn-outline small', onClick: () => this.setState({ serviceQuery: '', serviceFilter: 'all' }) }, 'Show all listings'))),
+            h('p', { className: 'admin-footnote' }, h(Icon, { name: 'shield', size: 15 }),
+                h('span', null, 'Check each listing against a public source, such as the provider\u2019s own website, the ADFM directory or OpenStreetMap, before verifying it. Leave out details the provider does not publish rather than guessing them.')));
+    }
+
+    renderServiceEditorPage() {
+        const { serviceEditor: editor, serviceMissing, busy } = this.state;
+        const back = h('button', { type: 'button', className: 'admin-back', onClick: () => this.closeServiceEditor() }, h(Icon, { name: 'arrow', size: 15, className: 'flip' }), 'All service listings');
+        if (serviceMissing) {
+            return h('div', null, back, h('section', { className: 'panel admin-panel' },
+                h(Empty, { icon: 'building', title: 'Listing not found', detail: 'It may have been removed. Go back to the list of service listings.' })));
+        }
+        if (!editor) return h('p', { className: 'admin-empty', role: 'status' }, 'Loading listing\u2026');
+        const values = editor.values;
+        const service = editor.id ? this.serviceById(editor.id) : null;
+        const set = (key) => (e) => this.setState({ serviceEditor: { ...editor, values: { ...values, [key]: e.target.value } } });
+        const latitude = String(values.latitude).trim() === '' ? null : Number(values.latitude);
+        const longitude = String(values.longitude).trim() === '' ? null : Number(values.longitude);
+        const located = Number.isFinite(latitude) && Number.isFinite(longitude);
+        const locationOk = located && inMalaysia(latitude, longitude);
+        const dirty = service ? JSON.stringify(serviceValues(service)) !== JSON.stringify(values) : true;
+        const readLocation = (e) => {
+            const found = parseCoordinates(e.target.value);
+            this.setState({ serviceEditor: { ...editor, locationText: e.target.value,
+                values: found ? { ...values, latitude: String(found[0]), longitude: String(found[1]) } : values } });
+        };
+        const place = [values.address, values.city, values.state].filter(v => v && v.trim()).join(', ');
+        const embed = locationOk && 'https://www.openstreetmap.org/export/embed.html?bbox='
+            + [longitude - 0.006, latitude - 0.004, longitude + 0.006, latitude + 0.004].map(n => n.toFixed(6)).join(',') + '&layer=mapnik&marker=' + latitude + ',' + longitude;
+        const [statusLabel, statusTone] = service ? serviceStatus(service) : ['New listing', 'muted'];
+        return h('div', null,
+            back,
+            service && service.demo && h('p', { className: 'admin-callout warning' }, h(Icon, { name: 'info', size: 17 }),
+                h('span', null, 'This is a sample listing for demonstrations, so it cannot be verified. Add real services checked against a public source instead.')),
+            service && service.verified && h('p', { className: 'admin-callout' }, h(Icon, { name: 'info', size: 17 }),
+                h('span', null, 'This listing is verified. If you save changes, caregivers stop seeing it until someone verifies it again.')),
+            h('div', { className: 'admin-editor-layout' },
+                h('form', { className: 'panel admin-panel admin-editor admin-service-form', onSubmit: (e) => this.saveService(e), 'aria-label': editor.id ? 'Edit listing' : 'New listing' },
+                    h('div', { className: 'admin-panel-head' }, h('h2', null, 'Listing details')),
+                    h('div', { className: 'admin-form-grid' },
+                        h('div', { className: 'admin-field-wide' }, h(Field, { label: 'Service name' },
+                            h('input', { required: true, minLength: 2, maxLength: 150, value: values.name, disabled: busy, onChange: set('name') }))),
+                        h(Field, { label: 'Service type' }, h('select', { value: values.type, disabled: busy, onChange: set('type') },
+                            [...new Set([...SERVICE_TYPES, values.type])].map(t => h('option', { key: t }, t)))),
+                        h(Field, { label: 'Care stage' }, h('select', { value: values.stage, disabled: busy, onChange: set('stage') },
+                            [...new Set(['All stages', ...STAGES, values.stage])].map(st => h('option', { key: st }, st)))),
+                        h(Field, { label: 'City or town' }, h('input', { required: true, minLength: 2, maxLength: 70, value: values.city, disabled: busy, onChange: set('city'), placeholder: 'e.g. Petaling Jaya' })),
+                        h(Field, { label: 'State' }, h('select', { value: values.state, disabled: busy, onChange: set('state') },
+                            h('option', { value: '' }, 'Not set'), MALAYSIA_STATES.map(st => h('option', { key: st }, st)))),
+                        h('div', { className: 'admin-field-wide' }, h(Field, { label: 'Address' },
+                            h('input', { maxLength: 250, value: values.address, disabled: busy, onChange: set('address') }))),
+                        h(Field, { label: 'Phone' }, h('input', { type: 'tel', maxLength: 60, value: values.phone, disabled: busy, onChange: set('phone') })),
+                        h(Field, { label: 'Website' }, h('input', { type: 'url', pattern: 'https?://.+', maxLength: 255, value: values.website, disabled: busy, onChange: set('website'), placeholder: 'https://\u2026' })),
+                        h('fieldset', { className: 'admin-field-wide admin-location' },
+                            h('legend', null, 'Map location'),
+                            h('p', { className: 'admin-hint', id: 'admin-location-hint' }, 'Find the service on OpenStreetMap or Google Maps, copy the page address from the browser, and paste it here. CareBridge reads the position from it. You can also type the latitude and longitude.'),
+                            h(Field, { label: 'Map link or coordinates' }, h('input', { value: editor.locationText, disabled: busy, onChange: readLocation, 'aria-describedby': 'admin-location-hint',
+                                placeholder: 'https://www.openstreetmap.org/#map=18/3.0738/101.5183' })),
+                            place && h('a', { className: 'admin-source admin-find-link', href: 'https://www.openstreetmap.org/search?query=' + encodeURIComponent(place + ', Malaysia'), target: '_blank', rel: 'noopener noreferrer' },
+                                h(Icon, { name: 'map', size: 14 }), 'Find this address on OpenStreetMap', h('span', { className: 'visually-hidden' }, ' (opens in a new tab)'), ' \u2197'),
+                            h('div', { className: 'admin-location-grid' },
+                                h(Field, { label: 'Latitude' }, h('input', { type: 'number', step: 'any', min: -90, max: 90, value: values.latitude, disabled: busy, onChange: set('latitude'), placeholder: 'e.g. 3.0738' })),
+                                h(Field, { label: 'Longitude' }, h('input', { type: 'number', step: 'any', min: -180, max: 180, value: values.longitude, disabled: busy, onChange: set('longitude'), placeholder: 'e.g. 101.5183' }))),
+                            h('p', { className: 'admin-hint', role: 'status' },
+                                !located ? 'No location yet. The service is still listed, but without a dot on the map.'
+                                    : locationOk ? 'Shown as a dot on the caregiver map.'
+                                        : h('span', { className: 'admin-missing' }, 'This point is outside Malaysia. Check that latitude and longitude are not swapped.')),
+                            located && h('button', { type: 'button', className: 'btn btn-outline small', disabled: busy,
+                                onClick: () => this.setState({ serviceEditor: { ...editor, locationText: '', values: { ...values, latitude: '', longitude: '' } } }) }, h(Icon, { name: 'close', size: 14 }), 'Clear location')),
+                        h('div', { className: 'admin-field-wide' }, h(Field, { label: 'Source you checked' },
+                            h('input', { maxLength: 255, value: values.source, disabled: busy, onChange: set('source'), 'aria-describedby': 'admin-service-source-hint', placeholder: 'https://\u2026 or the directory\u2019s name' })),
+                            h('p', { id: 'admin-service-source-hint', className: 'admin-hint' }, 'A link to the provider\u2019s page or the public directory you checked (such as ADFM or OpenStreetMap). A listing needs one before it can be verified.')),
+                        h('div', { className: 'admin-field-wide' }, h(Field, { label: 'Description' },
+                            h('textarea', { rows: 5, value: values.description, disabled: busy, onChange: set('description'), placeholder: 'What the service offers, in plain words' })))),
+                    h('div', { className: 'admin-form-actions' },
+                        h('button', { type: 'submit', className: 'btn btn-primary', disabled: busy || (Boolean(service) && !dirty) }, busy ? 'Saving\u2026' : editor.id ? 'Save changes' : 'Add listing'),
+                        h('button', { type: 'button', className: 'btn btn-outline', disabled: busy, onClick: () => this.closeServiceEditor() }, editor.id ? 'Back to the list' : 'Cancel'))),
+                h('aside', { className: 'admin-editor-side' },
+                    h('section', { className: 'panel admin-panel admin-preview-card', 'aria-label': 'Caregiver preview' },
+                        h('p', { className: 'admin-eyebrow' }, 'What caregivers see'),
+                        h('p', { className: 'admin-preview-topic' }, [values.type, values.city.trim() || 'City', values.stage].join(' \u00B7 ')),
+                        h('h2', null, values.name.trim() || 'Service name'),
+                        h('p', null, values.description.trim() || h('span', { className: 'admin-meta' }, 'The description appears here as you type.')),
+                        h('p', { className: 'admin-preview-source' }, h(AdminBadge, { tone: statusTone }, statusLabel),
+                            service && !service.demo && !service.verified ? ' Hidden from caregivers until verified.' : '')),
+                    embed && h('section', { className: 'panel admin-panel admin-map-card', 'aria-label': 'Location on the map' },
+                        h('h2', { className: 'admin-side-title' }, 'On the map'),
+                        h('iframe', { title: 'Map of the location you entered', src: embed, loading: 'lazy', referrerPolicy: 'no-referrer' }),
+                        h('a', { className: 'admin-source', href: 'https://www.openstreetmap.org/?mlat=' + latitude + '&mlon=' + longitude + '#map=17/' + latitude + '/' + longitude,
+                            target: '_blank', rel: 'noopener noreferrer' }, 'Open in OpenStreetMap', h('span', { className: 'visually-hidden' }, ' (opens in a new tab)'), ' \u2197')),
+                    service && !service.demo && h('section', { className: 'panel admin-panel', 'aria-label': 'Verification' },
+                        h('h2', { className: 'admin-side-title' }, 'Verification'),
+                        h('p', null, h(AdminBadge, { tone: statusTone }, statusLabel)),
+                        service.verified
+                            ? h('p', { className: 'admin-hint' }, fillIn('Verified by {name} on {date}. Caregivers see \u201CChecked by CareBridge\u201D with the date.', { name: service.verified_by || window.carebridgeTranslate('an administrator'), date: adminDay(service.verified_on) }))
+                            : h('p', { className: 'admin-hint' }, 'Caregivers cannot see this listing yet. Check its name, address and phone against the source, then verify it.'),
+                        !service.verified && !service.source && h('p', { className: 'admin-missing' }, 'Add the source you checked and save before verifying.'),
+                        !service.verified && service.source && dirty && h('p', { className: 'admin-missing' }, 'Save your changes before verifying.'),
+                        h('button', { type: 'button', className: 'btn ' + (service.verified ? 'btn-outline' : 'btn-primary') + ' small',
+                            disabled: busy || (!service.verified && (!service.source || dirty)), onClick: () => this.setVerified(service, !service.verified) },
+                            h(Icon, { name: service.verified ? 'close' : 'check', size: 14 }), service.verified ? 'Remove verification' : 'Verify listing')),
+                    service && h('section', { className: 'panel admin-panel admin-danger-zone', 'aria-label': 'Remove listing' },
+                        h('h2', { className: 'admin-side-title' }, 'Remove this listing'),
+                        h('p', { className: 'admin-hint' }, 'It disappears from the directory, the map and the care navigator.'),
+                        h('button', { type: 'button', className: 'btn btn-outline small danger', disabled: busy, onClick: () => this.removeService(service) }, h(Icon, { name: 'trash', size: 14 }), 'Remove listing')))));
     }
 
     // ---- Security -------------------------------------------------------
@@ -645,10 +976,10 @@ class AdminConsole extends React.Component {
                 const [outcome, tone] = OUTCOME_LABELS[e.outcome] || [e.outcome, 'muted'];
                 const target = auditTarget(e);
                 return h('tr', { key: e.id },
-                    h('td', { 'data-label': 'When', className: 'admin-when' }, h('time', { dateTime: e.created_at + 'Z' }, adminTime(e.created_at)), h('small', null, adminAgo(e.created_at))),
-                    h('td', { 'data-label': 'Who' }, this.renderWho(e.actor)),
-                    h('td', { 'data-label': 'What happened' }, h('span', null, auditLabel(e)), target && h('small', { className: 'admin-target' }, target)),
-                    h('td', { 'data-label': 'Result' }, h(AdminBadge, { tone }, outcome)));
+                    h('td', { 'data-label': window.carebridgeTranslate('When'), className: 'admin-when' }, h('time', { dateTime: e.created_at + 'Z' }, adminTime(e.created_at)), h('small', null, adminAgo(e.created_at))),
+                    h('td', { 'data-label': window.carebridgeTranslate('Who') }, this.renderWho(e.actor)),
+                    h('td', { 'data-label': window.carebridgeTranslate('What happened') }, h('span', null, auditLabel(e)), target && h('small', { className: 'admin-target' }, target)),
+                    h('td', { 'data-label': window.carebridgeTranslate('Result') }, h(AdminBadge, { tone }, outcome)));
             }))));
     }
 
@@ -776,13 +1107,14 @@ class AdminConsole extends React.Component {
 
     // ---- Overview -------------------------------------------------------
     renderOverview() {
-        const { knowledge, resources, adminOverview } = this.app.state;
-        const { questions, security } = this.state;
+        const { knowledge, adminOverview } = this.app.state;
+        const { questions, security, services } = this.state;
         const counts = this.questionCounts();
         const toReview = questions.filter(q => q.status === 'review');
         const repeated = toReview.filter(q => q.times_asked > 1).length;
         const unchecked = knowledge.filter(g => !g.demo && !g.reviewed);
-        const pendingServices = resources.filter(r => !r.demo && !r.verified);
+        const pendingServices = services.filter(r => !r.demo && !r.verified);
+        const verifiedSelangor = services.filter(r => r.verified && r.state === 'Selangor').length;
         const openAlerts = adminOverview ? adminOverview.open_security_alerts : 0;
         const recent = ((security && security.system_events) || []).filter(e => auditCategory(e) === 'admin').slice(0, 6);
         const card = (key, icon, tone, value, label, detail, section, alert) => h('li', { key },
@@ -797,7 +1129,7 @@ class AdminConsole extends React.Component {
             h('ul', { className: 'home-stats admin-stats' },
                 card('q', 'chat', 'amber', counts.review || 0, 'Questions to review', repeated ? repeated + ' asked more than once' : 'From the care assistant', 'questions', (counts.review || 0) > 0),
                 card('g', 'book', 'green', knowledge.length, 'Care guides', unchecked.length ? unchecked.length + ' new guides not yet checked' : 'Nothing waiting for a check', 'guides', unchecked.length > 0),
-                card('s', 'building', 'blue', resources.length, 'Service listings', pendingServices.length ? pendingServices.length + ' awaiting verification' : 'Nothing waiting', 'services', pendingServices.length > 0),
+                card('s', 'building', 'blue', services.length, 'Service listings', pendingServices.length ? pendingServices.length + ' waiting for verification' : verifiedSelangor + ' verified in Selangor', 'services', pendingServices.length > 0),
                 card('a', 'shield', 'rose', openAlerts, 'Open security alerts', openAlerts ? 'Need a look' : 'All clear', 'security', openAlerts > 0)),
             h('div', { className: 'home-layout' },
                 h('section', { className: 'home-card', 'aria-labelledby': 'admin-top-questions' },
@@ -826,8 +1158,8 @@ class AdminConsole extends React.Component {
         if (section === 'questions') return this.renderQuestionsPage();
         if (section === 'guides') return this.renderGuidesPage();
         if (section.startsWith('guides/')) return this.renderEditorPage();
-        if (section === 'services') return h(AdminCatalog, { only: 'resources', resources: app.state.resources, guides: app.state.knowledge,
-            refresh: () => this.refreshContent(), notify: (message, type) => app.showToast(message, type) });
+        if (section === 'services') return this.renderServicesPage();
+        if (section.startsWith('services/')) return this.renderServiceEditorPage();
         if (section === 'security') return this.renderSecurityPage();
         if (section === 'admins') return this.renderAdminsPage();
         return this.renderOverview();
@@ -867,20 +1199,21 @@ class AdminConsole extends React.Component {
     renderSidebar(section) {
         const { view } = this.app.state;
         const toReview = this.questionCounts().review || 0;
+        const toVerify = this.state.services.filter(s => !s.demo && !s.verified).length;
         const isCurrent = (key) => key === 'privacy' ? view === 'privacy'
-            : key === 'guides' ? section === 'guides' || (section || '').startsWith('guides/') : section === key;
-        const item = ([key, icon, label, count]) => h('li', { key },
+            : ['guides', 'services'].includes(key) ? section === key || (section || '').startsWith(key + '/') : section === key;
+        const item = ([key, icon, label, count, countLabel]) => h('li', { key },
             h('button', { type: 'button', className: 'admin-nav-item', 'aria-current': isCurrent(key) ? 'page' : undefined,
                 onClick: () => key === 'privacy' ? this.openPrivacy() : this.go(key) },
                 h(Icon, { name: icon, size: 18 }), h('span', null, label),
-                count ? h('span', { className: 'admin-nav-count', 'aria-label': ', ' + count + ' to review' }, count) : null));
+                count ? h('span', { className: 'admin-nav-count', 'aria-label': ', ' + count + ' ' + (countLabel || 'to review') }, count) : null));
         return h('nav', { id: 'admin-sidebar', className: 'admin-sidebar', 'aria-label': 'Admin navigation' },
             h('p', { className: 'admin-nav-label' }, 'Manage'),
             h('ul', null, [
                 ['overview', 'grid', 'Overview'],
                 ['questions', 'chat', 'Questions', toReview],
                 ['guides', 'book', 'Care guides'],
-                ['services', 'building', 'Services'],
+                ['services', 'building', 'Services', toVerify, 'waiting for verification'],
                 ['security', 'shield', 'Security'],
             ].map(item)),
             h('p', { className: 'admin-nav-label' }, 'Settings'),
@@ -933,20 +1266,25 @@ class AdminConsole extends React.Component {
         const section = this.currentSection();
         const name = cleanDisplayLabel(app.state.user.name);
         const editing = section && section.startsWith('guides/');
+        const editingService = section && section.startsWith('services/');
         const titles = {
             overview: ['Admin console', 'Hello, ' + name + '. Here is what needs your attention on the public site.'],
             questions: ['Unanswered questions', 'Questions the care guides could not answer, with personal details removed. Use them to decide which guides to write next.'],
             guides: ['Care guides', 'Write, upload, edit and remove the guides that readers and the assistant use.'],
-            services: ['Service listings', 'Add, edit, verify and remove care services in the public directory.'],
+            services: ['Service listings', 'Add, check and verify care services. Caregivers see a listing only after an administrator verifies it.'],
             security: ['Security and audit', 'Alerts, sign-in problems and a record of who did what.'],
             admins: ['Administrators', 'People who can manage the public site. Add another administrator here.'],
         };
         let content = null;
         if (section) {
-            const [title, subtitle] = editing
+            const [title, subtitle] = editingService
+                ? [this.state.serviceEditor && this.state.serviceEditor.id ? 'Edit service listing' : 'New service listing', 'Caregivers see a listing only after an administrator checks it against a public source and verifies it.']
+                : editing
                 ? [this.state.editor && this.state.editor.id ? 'Edit care guide' : 'New care guide', 'Readers see the guide exactly as you write it. New and edited guides show \u201CNot yet checked by a clinician\u201D until a check is recorded.']
                 : titles[section] || titles.overview;
-            const actions = section === 'guides' && h('div', { className: 'admin-head-actions' },
+            const actions = section === 'services' ? h('div', { className: 'admin-head-actions' },
+                h('button', { type: 'button', className: 'btn btn-primary', disabled: this.state.busy, onClick: () => this.openServiceEditor(null) }, h(Icon, { name: 'plus', size: 16 }), 'New listing'))
+                : section === 'guides' && h('div', { className: 'admin-head-actions' },
                 h('button', { type: 'button', className: 'btn btn-outline', disabled: this.state.busy, onClick: () => this.fileInput && this.fileInput.click() }, h(Icon, { name: 'file', size: 16 }), 'Upload a file'),
                 h('button', { type: 'button', className: 'btn btn-primary', disabled: this.state.busy, onClick: () => this.openEditor(null) }, h(Icon, { name: 'plus', size: 16 }), 'New guide'));
             content = h('div', { className: 'page care-workspace admin-console' },

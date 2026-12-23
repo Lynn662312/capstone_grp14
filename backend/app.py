@@ -3429,6 +3429,7 @@ def homepage():
 # prefix. Serving the app shell for them lets a refresh or bookmark reopen the
 # same page; the browser app then reads the path.
 UI_PAGE_PATHS = ('/agent', '/resources', '/resources/{resource_id}', '/navigation', '/knowledge',
+                 '/knowledge/{knowledge_id}',
                  '/schedule', '/circles', '/circles/{circle_id}', '/circles/{circle_id}/logs',
                  '/care-logs', '/privacy', '/admin', '/profile', '/chat', '/chat/{session_id}')
 for _ui_path in UI_PAGE_PATHS:

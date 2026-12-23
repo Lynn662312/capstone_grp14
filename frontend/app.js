@@ -564,6 +564,7 @@ function routeFromPath(pathname) {
     if (parts[0] === 'circles' && parts.length === 2 && numeric(parts[1])) return { view: 'circles', circleId: numeric(parts[1]) };
     if (parts[0] === 'circles' && parts.length === 3 && parts[2] === 'logs' && numeric(parts[1])) return { view: 'logs', circleId: numeric(parts[1]) };
     if (parts[0] === 'chat' && parts.length === 2 && /^[a-f0-9]{32}$/.test(parts[1])) return { view: 'chat', chatId: parts[1] };
+    if (parts[0] === 'knowledge' && parts.length === 2 && numeric(parts[1])) return { view: 'knowledge', articleId: numeric(parts[1]) };
     const view = parts.length === 1 && Object.keys(VIEW_PATHS).find(key => VIEW_PATHS[key] === '/' + parts[0]);
     return view ? { view } : { view: 'overview', unknown: true };
 }
@@ -572,7 +573,59 @@ function pathForState(state) {
     if (state.view === 'circles' && state.activeCircleId) return '/circles/' + state.activeCircleId;
     if (state.view === 'logs' && state.activeCircleId) return '/circles/' + state.activeCircleId + '/logs';
     if (state.view === 'chat' && state.user && state.activeChatId) return '/chat/' + state.activeChatId;
+    if (state.view === 'knowledge' && state.knowledgeArticleId) return '/knowledge/' + state.knowledgeArticleId;
     return VIEW_PATHS[state.view] || '/';
+}
+// The care-guide list keeps its page, topic and search in the query string,
+// e.g. /knowledge?topic=Communication&page=2, so each page can be shared.
+function queryForState(state) {
+    if (state.view !== 'knowledge' || state.knowledgeArticleId) return '';
+    const params = new URLSearchParams();
+    if (state.knowledgeTopic) params.set('topic', state.knowledgeTopic);
+    if (state.knowledgeQuery) params.set('q', state.knowledgeQuery);
+    if (state.knowledgePage > 1) params.set('page', String(state.knowledgePage));
+    const query = params.toString();
+    return query ? '?' + query : '';
+}
+const GUIDES_PER_PAGE = 12;
+const SOURCE_NAMES = { 'pmc.ncbi.nlm.nih.gov': 'PubMed Central', 'www.ncbi.nlm.nih.gov': 'PubMed', 'pubmed.ncbi.nlm.nih.gov': 'PubMed', 'www.nia.nih.gov': 'National Institute on Aging', 'www.alz.org': "Alzheimer's Association" };
+// Turns a short guide body into article parts: a summary, body paragraphs,
+// do/don't lists, a practice prompt and the cautions that go with it.
+function articleParts(guide) {
+    const body = String(guide.body || '').replace(/\s+/g, ' ').trim();
+    const sentences = (body.match(/[^.!?]+(?:[.!?]+|$)/g) || []).map(text => text.trim()).filter(Boolean);
+    const caution = (text) => /not a (finding|claim)|educational summary|not the original|read the (original|linked)|consult a qualified|qualified (professional|clinician|healthcare)|seek (professional|medical|urgent|advice)|emergency|contact a/i.test(text);
+    const prompt = (text) => /prompt:/i.test(text);
+    const parts = { summary: '', paragraphs: [], dos: [], donts: [], prompts: [], cautions: [] };
+    sentences.forEach((text, index) => {
+        const capital = (rest) => rest.charAt(0).toUpperCase() + rest.slice(1);
+        if (/^DO NOT\b/.test(text)) parts.donts.push(capital(text.replace(/^DO NOT\s*/, '')));
+        else if (/^DO\b/.test(text)) parts.dos.push(capital(text.replace(/^DO\s*/, '')));
+        else if (prompt(text)) parts.prompts.push(text.replace(/^.*?prompt:\s*/i, ''));
+        else if (caution(text)) parts.cautions.push(text);
+        else if (!parts.summary && index < 2) parts.summary = text;
+        else parts.paragraphs.push(text);
+    });
+    if (!parts.summary) parts.summary = parts.dos[0] ? 'Practical do\u2019s and don\u2019ts for ' + guide.title.toLowerCase() + '.' : sentences[0] || '';
+    // Many tutorials open with the same context sentence, so cards lead with
+    // what is specific to each one: its prompt, when it has one.
+    parts.teaser = parts.prompts[0] || parts.summary;
+    parts.minutes = Math.max(1, Math.round(body.split(' ').length / 200));
+    try {
+        const host = /^https:\/\//i.test(guide.source) ? new URL(guide.source).hostname : '';
+        parts.sourceName = host ? SOURCE_NAMES[host] || host : '';
+    }
+    catch (_e) {
+        parts.sourceName = '';
+    }
+    return parts;
+}
+// "Tutorial 05" sorts before "Tutorial 051", not between 059 and 060.
+const byTopicAndTitle = (a, b) => a.topic.localeCompare(b.topic) || a.title.localeCompare(b.title, undefined, { numeric: true });
+function pageNumbers(current, total) {
+    const pages = new Set([1, total, current - 1, current, current + 1].filter(n => n >= 1 && n <= total));
+    const sorted = [...pages].sort((a, b) => a - b);
+    return sorted.flatMap((n, i) => i && n - sorted[i - 1] > 1 ? ['gap-' + n, n] : [n]);
 }
 class App extends React.Component {
     constructor() {
@@ -582,10 +635,11 @@ class App extends React.Component {
             options: { cities: [], types: [] }, busy: false, loginOpen: false, authMode: 'login', authName: '', authEmail: '', authPassword: '',
             authProviders: { google: { enabled: false } }, authError: '', authInfo: '', showPassword: false, resetToken: '', confirmPassword: '',
             mfaRequired: false, mfaToken: '', mfaCode: '', authRestoring: false, pendingAction: '',
-            chatSessions: [], chatSessionsStatus: 'idle', activeChatId: '', chatSessionLoading: '', renamingChatId: '', renameTitle: '', chatHistoryOpen: false,
+            chatSessions: [], chatSessionsStatus: 'idle', activeChatId: '', chatSessionLoading: '', renamingChatId: '', renameTitle: '', chatHistoryOpen: false, chatSidebarCollapsed: localStorage.getItem('carebridge_chat_sidebar') === 'collapsed',
             profileSecurity: null,
             publicStatus: 'loading',
             search: '', city: '', resourceType: '', stageFilter: '', resourceDetail: null,
+            knowledgeArticleId: null, knowledgePage: 1, knowledgeTopic: '', knowledgeQuery: '',
             navStage: 'Mild', navNeed: 'General support', navResult: null,
             chatOpen: false, chatQuestion: '', chatMessages: [{ who: 'assistant', text: 'Hello! I can help you find relevant information from the caregiving knowledge base. Ask about daily routines, home safety, communication or caregiver support.' }], chatLoading: false, clearChatConfirm: false,
             newCircleName: '', recipientName: '', circleStage: 'Mild', inviteEmail: '',
@@ -609,6 +663,11 @@ class App extends React.Component {
         this.applyRoute = () => {
             const route = routeFromPath(window.location.pathname);
             const patch = { view: route.view, resourceDetail: null };
+            if (route.view === 'knowledge') {
+                const query = new URLSearchParams(window.location.search);
+                patch.knowledgeArticleId = route.articleId || null;
+                if (!route.articleId) Object.assign(patch, { knowledgePage: Math.max(1, parseInt(query.get('page'), 10) || 1), knowledgeTopic: query.get('topic') || '', knowledgeQuery: query.get('q') || '' });
+            }
             if (route.circleId) patch.activeCircleId = route.circleId;
             this.pendingResourceId = null;
             if (route.resourceId) {
@@ -627,13 +686,14 @@ class App extends React.Component {
             if (route.view === 'navigator' && !this.state.navResult) this.runNavigation();
         };
         this.updateTitle = () => {
-            document.title = (this.state.resourceDetail ? cleanDisplayLabel(this.state.resourceDetail.name) : VIEW_TITLES[this.state.view] || 'Home') + ' \u00B7 CareBridge';
+            const article = this.state.view === 'knowledge' && this.state.knowledgeArticleId && this.state.knowledge.find(g => g.id === this.state.knowledgeArticleId);
+            document.title = (this.state.resourceDetail ? cleanDisplayLabel(this.state.resourceDetail.name) : article ? article.title : VIEW_TITLES[this.state.view] || 'Home') + ' \u00B7 CareBridge';
         };
         this.syncUrl = (replace) => {
-            const path = pathForState(this.state);
+            const path = pathForState(this.state) + queryForState(this.state);
             this.updateTitle();
-            if (path === window.location.pathname) return;
-            window.history[replace ? 'replaceState' : 'pushState'](null, '', path + window.location.search + window.location.hash);
+            if (path === window.location.pathname + window.location.search) return;
+            window.history[replace ? 'replaceState' : 'pushState'](null, '', path + window.location.hash);
         };
         this.keyboardNavigation = (e) => {
             if (e.key === 'Escape') {
@@ -746,7 +806,10 @@ class App extends React.Component {
             const pageHistory = document.querySelector('.chat-page .chat-history');
             if (pageHistory) pageHistory.scrollTop = pageHistory.scrollHeight;
         }
-        if (this.routeReady && (previous.view !== this.state.view || previous.activeCircleId !== this.state.activeCircleId || previous.resourceDetail !== resourceDetail || previous.activeChatId !== this.state.activeChatId)) {
+        const guideMoved = previous.knowledgeArticleId !== this.state.knowledgeArticleId || previous.knowledgePage !== this.state.knowledgePage || previous.knowledgeTopic !== this.state.knowledgeTopic;
+        if (this.routeReady && !this.applyingRoute && previous.knowledge !== this.state.knowledge && this.state.knowledgeArticleId) this.updateTitle();
+        if (this.routeReady && !this.applyingRoute && previous.knowledgeQuery !== this.state.knowledgeQuery && !guideMoved && previous.view === this.state.view) this.syncUrl(true);
+        if (this.routeReady && (guideMoved || previous.view !== this.state.view || previous.activeCircleId !== this.state.activeCircleId || previous.resourceDetail !== resourceDetail || previous.activeChatId !== this.state.activeChatId)) {
             // Choosing a page or opening details adds a history entry; the
             // automatic choice of a circle only corrects the current one.
             // Back/Forward already set the URL, so only the title follows.
@@ -754,7 +817,7 @@ class App extends React.Component {
             // the first reply naming a new chat only corrects the current entry.
             const chatSwitch = previous.activeChatId !== this.state.activeChatId && !!previous.activeChatId && previous.user?.id === user?.id;
             if (this.applyingRoute) this.updateTitle();
-            else this.syncUrl(previous.view === this.state.view && previous.resourceDetail === resourceDetail && !chatSwitch);
+            else this.syncUrl(previous.view === this.state.view && previous.resourceDetail === resourceDetail && !chatSwitch && !guideMoved);
         }
         if (chatOpen && (!previous.chatOpen || previous.chatMessages !== chatMessages || previous.chatLoading !== chatLoading)) {
             const history = document.querySelector('#care-chat-panel .chat-history');
@@ -873,7 +936,7 @@ class App extends React.Component {
     changeView(view) {
         const changed = view !== this.state.view || this.state.loginOpen;
         if (this.state.loginOpen) this.closeAuth();
-        this.setState({ view, resourceDetail: null }, () => {
+        this.setState({ view, resourceDetail: null, knowledgeArticleId: null }, () => {
             if (!changed) return;
             const heading = document.querySelector('.edition-main h1');
             if (heading) {
@@ -1004,7 +1067,7 @@ class App extends React.Component {
         this.setState({ chatSessionsStatus: 'loading' });
         try {
             const chatSessions = await api('/chat/sessions');
-            this.setState({ chatSessions, chatSessionsStatus: 'ready' });
+            this.setState({ chatSessions, chatSessionsStatus: 'ready' }, () => this.saveUnsavedChat());
         }
         catch (err) {
             this.setState({ chatSessionsStatus: 'error' });
@@ -1022,8 +1085,9 @@ class App extends React.Component {
             this.setState({ chatMessages, activeChatId: id, chatQuestion: '', chatSessionLoading: '', clearChatConfirm: false });
         }
         catch (err) {
-            this.setState({ chatSessionLoading: '', activeChatId: this.storedChatId() });
-            this.showToast(err.message, 'error');
+            const local = id === this.storedChatId();
+            this.setState({ chatSessionLoading: '', activeChatId: this.storedChatId() }, () => { if (local) this.saveUnsavedChat(); });
+            if (!local) this.showToast(err.message, 'error');
         }
     }
     newChat() {
@@ -1037,6 +1101,27 @@ class App extends React.Component {
         this.setState({ chatMessages: [], chatQuestion: '', activeChatId: '', clearChatConfirm: false, chatHistoryOpen: false },
             () => document.querySelector('.chat-page .chat-compose input, #care-chat-panel .chat-compose input')?.focus());
     }
+    async saveUnsavedChat() {
+        // A conversation kept only in this browser tab (for example one started
+        // before chat history existed) is saved once so it appears in the list.
+        const { user, chatMessages, chatLoading, chatSessions } = this.state;
+        const id = this.state.activeChatId || this.storedChatId();
+        if (!user || chatLoading || this.savingChats || this.backfilledChat === id || !id || chatSessions.some(c => c.id === id)) return;
+        const turns = chatMessages.filter(m => (m.who === 'user' || m.who === 'assistant') && String(m.text || '').trim())
+            .map(m => {
+                const { who, text, ...data } = m;
+                return who === 'user' ? { role: 'user', content: String(text).slice(0, 8000) }
+                    : { role: 'assistant', content: String(text).slice(0, 8000), data: JSON.stringify(data).length > 50000 ? null : data };
+            });
+        if (!turns.some(t => t.role === 'user')) return;
+        this.backfilledChat = id;
+        try {
+            let saved = null;
+            for (let i = 0; i < turns.length; i += 4) saved = await api('/chat/sessions/' + id + '/messages', 'POST', { messages: turns.slice(i, i + 4) });
+            if (saved) this.setState(state => ({ activeChatId: id, chatSessions: [saved, ...state.chatSessions.filter(c => c.id !== saved.id)] }));
+        }
+        catch (_e) { }
+    }
     async saveChatTurn(id, question, reply) {
         const { who, text, ...data } = reply;
         let details = data;
@@ -1044,6 +1129,7 @@ class App extends React.Component {
             const { documents, tool_result, log_draft, ...rest } = details;
             details = rest;
         }
+        this.savingChats = (this.savingChats || 0) + 1;
         try {
             const saved = await api('/chat/sessions/' + id + '/messages', 'POST', { messages: [
                 { role: 'user', content: question.slice(0, 8000) },
@@ -1053,6 +1139,9 @@ class App extends React.Component {
         }
         catch (err) {
             this.showToast('This reply was not saved to your chat history: ' + err.message, 'error');
+        }
+        finally {
+            this.savingChats -= 1;
         }
     }
     async renameChatSession(id) {
@@ -1400,48 +1489,134 @@ class App extends React.Component {
                                 h(Icon, { name: "chevron", size: 17 })))) : h("p", { className: "muted" }, "No care services matched these filters.")) : h(Empty, { icon: "compass", title: "Your path starts here", detail: "Choose your needs on the left and select Find recommended resources." }))),
             h(Notice, null, "This is guided browsing, not diagnosis, clinical staging or emergency triage. Care stages are based on professional evaluation."));
     }
+    openGuide(id) {
+        this.setState({ knowledgeArticleId: id }, () => {
+            window.scrollTo({ top: 0, behavior: 'instant' });
+            document.querySelector('.knowledge-article h1')?.focus({ preventScroll: true });
+        });
+    }
+    setGuidePage(knowledgePage) {
+        this.setState({ knowledgePage }, () => {
+            window.scrollTo({ top: 0, behavior: 'instant' });
+            document.getElementById('guide-results')?.focus({ preventScroll: true });
+        });
+    }
+    askAboutGuide(guide) {
+        this.openChat();
+        this.ask('Tell me about ' + guide.title.toLowerCase(), guide.id);
+    }
     renderKnowledge() {
+        const { knowledge, knowledgeArticleId, publicStatus } = this.state;
+        if (knowledgeArticleId) {
+            const guide = knowledge.find(g => g.id === knowledgeArticleId);
+            if (guide) return this.renderGuideArticle(guide);
+            if (publicStatus === 'loading') return h("div", { className: "page care-workspace knowledge-page" }, h("p", { role: "status" }, "Loading article\u2026"));
+            return h("div", { className: "page care-workspace knowledge-page" },
+                h(Empty, { icon: "book", title: "Article not found", detail: "It may have been removed. Browse all care guides instead." }),
+                h("button", { type: "button", className: "btn btn-primary", onClick: () => this.setState({ knowledgeArticleId: null }) }, "All care guides"));
+        }
+        return this.renderGuideList();
+    }
+    renderGuideList() {
+        const { knowledge, knowledgePage, knowledgeTopic, knowledgeQuery, publicStatus } = this.state;
+        // Newly published guides first, then the library in topic order.
+        const guides = [...knowledge.filter(g => !g.demo).sort((a, b) => b.id - a.id), ...knowledge.filter(g => g.demo).sort(byTopicAndTitle)];
+        const topics = [...new Set(guides.map(g => g.topic))].sort();
+        const query = knowledgeQuery.trim().toLowerCase();
+        const matches = guides.filter(g => (!knowledgeTopic || g.topic === knowledgeTopic)
+            && (!query || (g.title + ' ' + g.topic + ' ' + g.body).toLowerCase().includes(query)));
+        const totalPages = Math.max(1, Math.ceil(matches.length / GUIDES_PER_PAGE));
+        const page = Math.min(Math.max(1, knowledgePage), totalPages);
+        const shown = matches.slice((page - 1) * GUIDES_PER_PAGE, page * GUIDES_PER_PAGE);
+        const first = matches.length ? (page - 1) * GUIDES_PER_PAGE + 1 : 0;
+        const topicButton = (value, label) => h("button", { key: label, type: "button", className: 'guide-topic' + (knowledgeTopic === value ? ' active' : ''),
+            "aria-pressed": knowledgeTopic === value, onClick: () => this.setState({ knowledgeTopic: value, knowledgePage: 1 }) }, label);
+        return h("div", { className: "page care-workspace knowledge-page" },
+            h(Heading, { title: 'Care guides', subtitle: 'Short, practical articles for everyday dementia care. Each one links to the research it is based on.' }),
+            h("div", { className: "guide-toolbar" },
+                h("label", { className: "guide-search" },
+                    h(Icon, { name: "search", size: 17 }),
+                    h("input", { type: "search", "aria-label": "Search care guides", placeholder: "Search guides, e.g. sleep, bathing, repeated questions",
+                        value: knowledgeQuery, onChange: (e) => this.setState({ knowledgeQuery: e.target.value, knowledgePage: 1 }) })),
+                h("div", { className: "guide-topics", role: "group", "aria-label": "Filter by topic" },
+                    topicButton('', 'All topics'), topics.map(t => topicButton(t, t)))),
+            h("p", { id: "guide-results", className: "guide-count", tabIndex: -1, "aria-live": "polite" },
+                publicStatus === 'loading' ? 'Loading guides\u2026' : matches.length ? 'Showing ' + first + '\u2013' + (first + shown.length - 1) + ' of ' + matches.length + (matches.length === 1 ? ' article' : ' articles') : 'No articles match your search.'),
+            matches.length === 0 && publicStatus !== 'loading' && h("button", { type: "button", className: "btn btn-outline small",
+                onClick: () => this.setState({ knowledgeQuery: '', knowledgeTopic: '', knowledgePage: 1 }) }, "Clear search and topic"),
+            h("ol", { className: "guide-grid", start: first || undefined }, shown.map(g => {
+                const parts = articleParts(g);
+                return h("li", { key: g.id },
+                    h("article", { className: "guide-card" },
+                        h("p", { className: "guide-eyebrow" }, g.topic, g.stage && g.stage !== 'All stages' ? ' \u00B7 ' + g.stage : ''),
+                        h("h2", null, h("button", { type: "button", className: "guide-card-link", onClick: () => this.openGuide(g.id) }, g.title)),
+                        h("p", { className: "guide-summary" }, parts.teaser),
+                        h("p", { className: "guide-meta" },
+                            parts.minutes + ' min read',
+                            parts.sourceName ? ' \u00B7 Based on ' + parts.sourceName : ' \u00B7 Practice guide',
+                            !g.demo ? ' \u00B7 New' : '')));
+            })),
+            totalPages > 1 && h("nav", { className: "guide-pagination", "aria-label": "Care guide pages" },
+                h("button", { type: "button", className: "btn btn-outline small", disabled: page === 1, onClick: () => this.setGuidePage(page - 1) }, "\u2190 Previous"),
+                h("ol", null, pageNumbers(page, totalPages).map(n => typeof n === 'string'
+                    ? h("li", { key: n, "aria-hidden": "true" }, "\u2026")
+                    : h("li", { key: n }, h("button", { type: "button", className: 'guide-page-btn' + (n === page ? ' active' : ''),
+                        "aria-label": 'Page ' + n, "aria-current": n === page ? 'page' : undefined, onClick: () => this.setGuidePage(n) }, n)))),
+                h("button", { type: "button", className: "btn btn-outline small", disabled: page === totalPages, onClick: () => this.setGuidePage(page + 1) }, "Next \u2192")),
+            h("div", { className: "library-note" },
+                h(Icon, { name: "shield", size: 17 }),
+                h("span", null, "Educational caregiving library \u00B7 Consult a qualified healthcare professional for clinical decisions.")));
+    }
+    renderGuideArticle(guide) {
         const { knowledge } = this.state;
-        const publishedGuides = knowledge.filter(guide => !guide.demo).sort((a, b) => b.id - a.id);
-        const starterGuides = knowledge.filter(guide => guide.demo);
-        return h("div", { className: "page care-workspace guide-page" },
-            h(Heading, { title: 'Care guides', subtitle: 'Browse the caregiving document library.' }),
-            publishedGuides.length > 0 && h("section", { className: "panel published-guides", "aria-labelledby": "published-guides-title" },
-                h("h2", { id: "published-guides-title" }, "Published care methods"),
-                publishedGuides.map(guide => h("details", { className: "published-guide", key: guide.id },
-                    h("summary", null, guide.title),
-                    h("small", null, guide.topic, " · ", guide.stage),
-                    !guide.reviewed && h("p", { className: "muted" }, "Clinical review pending."),
-                    h("p", { className: "published-guide-body" }, guide.body),
-                    guide.source && h("p", { className: "published-guide-source" }, "Source", " · ",
+        const parts = articleParts(guide);
+        const sameTopic = knowledge.filter(g => g.topic === guide.topic).sort(byTopicAndTitle);
+        const index = sameTopic.findIndex(g => g.id === guide.id);
+        const previous = sameTopic[index - 1], next = sameTopic[index + 1];
+        const related = sameTopic.filter(g => g.id !== guide.id).slice(Math.max(0, index - 1), Math.max(0, index - 1) + 3);
+        const backToTopic = () => this.setState({ knowledgeArticleId: null, knowledgeTopic: guide.topic, knowledgeQuery: '', knowledgePage: 1 });
+        return h("div", { className: "page care-workspace knowledge-page" },
+            h("nav", { className: "guide-breadcrumb", "aria-label": "Breadcrumb" },
+                h("button", { type: "button", onClick: () => this.setState({ knowledgeArticleId: null }) }, "Care guides"),
+                h("span", { "aria-hidden": "true" }, " / "),
+                h("button", { type: "button", onClick: backToTopic }, guide.topic)),
+            h("div", { className: "guide-article-layout" },
+                h("article", { className: "knowledge-article" },
+                    h("p", { className: "guide-eyebrow" }, guide.topic, guide.stage ? ' \u00B7 ' + guide.stage : ''),
+                    h("h1", { tabIndex: -1 }, guide.title),
+                    h("p", { className: "guide-meta" }, parts.minutes + ' min read',
+                        parts.sourceName ? ' \u00B7 Based on research from ' + parts.sourceName : ' \u00B7 Practice guide',
+                        !guide.reviewed ? ' \u00B7 Clinical review pending' : ''),
+                    h("p", { className: "article-lead" }, parts.summary),
+                    parts.paragraphs.map((text, i) => h("p", { key: 'p' + i }, text)),
+                    (parts.dos.length > 0 || parts.donts.length > 0) && h("div", { className: "article-dos" },
+                        parts.dos.length > 0 && h("section", { className: "article-do" }, h("h2", null, "Do"),
+                            h("ul", null, parts.dos.map((text, i) => h("li", { key: i }, text)))),
+                        parts.donts.length > 0 && h("section", { className: "article-dont" }, h("h2", null, "Don\u2019t"),
+                            h("ul", null, parts.donts.map((text, i) => h("li", { key: i }, text))))),
+                    parts.prompts.length > 0 && h("aside", { className: "article-callout try-this" },
+                        h("h2", null, "Try this"), parts.prompts.map((text, i) => h("p", { key: i }, text))),
+                    parts.cautions.length > 0 && h("aside", { className: "article-callout caution" },
+                        h("h2", null, h(Icon, { name: "info", size: 16 }), " Before you use this"), parts.cautions.map((text, i) => h("p", { key: i }, text))),
+                    h("section", { className: "article-source" },
+                        h("h2", null, "Source"),
                         /^https:\/\//i.test(guide.source)
-                            ? h("a", { href: guide.source, target: "_blank", rel: "noopener noreferrer" }, "Read original source")
-                            : guide.source),
-                    h("button", { type: "button", className: "btn btn-outline small",
-                        onClick: () => { this.openChat(); this.ask('Tell me about ' + guide.title.toLowerCase(), guide.id); } }, "Ask about this method")))),
-            h("div", { className: "guide-layout" }, h(CollapsiblePanel, { id: "knowledge-library", title: "Knowledge library", className: "library-panel" },
-                    h("div", { className: "library-head" },
-                        h("div", { className: "quick-icon violet" },
-                            h(Icon, { name: "book", size: 24 })),
-                        h("p", null, "Start with practical caregiving topics.")),
-                    h("div", { className: "topic-list" }, starterGuides.map(g => h("button", { className: "topic-item", key: g.id, onClick: () => { this.openChat(); this.ask('Tell me about ' + g.title.toLowerCase(), g.id); } },
-                        h("div", { className: "topic-icon" },
-                            h(Icon, { name: "file", size: 17 })),
-                        h("span", null,
-                            h("strong", null, g.title),
-                            h("small", null,
-                                g.topic,
-                                " \u00B7 ",
-                                g.stage)),
-                        h(Icon, { name: "chevron", size: 15 })))),
-                    h("div", { className: "tutorial-sources" },
-                        h("strong", null, "Research tutorials \u00B7 original papers"),
-                        starterGuides.filter(g => /^https:\/\//.test(g.source)).map(g => h("div", { key: g.id },
-                            h("p", null, g.title),
-                            h("a", { href: g.source, target: "_blank", rel: "noopener noreferrer" }, "Read original paper \u2197")))),
-                    h("div", { className: "library-note" },
-                        h(Icon, { name: "shield", size: 17 }),
-                        h("span", null, "Educational caregiving library \u00B7 Consult a qualified healthcare professional for clinical decisions.")))));
+                            ? h("p", null, "This guide is an educational summary of a published paper. ",
+                                h("a", { href: guide.source, target: "_blank", rel: "noopener noreferrer" }, "Read the original paper on " + parts.sourceName + " \u2197"))
+                            : h("p", null, guide.source || 'CareBridge practice guide')),
+                    h("div", { className: "article-actions" },
+                        h("button", { type: "button", className: "btn btn-primary", onClick: () => this.askAboutGuide(guide) },
+                            h(Icon, { name: "chat", size: 16 }), " Ask the assistant about this"),
+                        h("button", { type: "button", className: "btn btn-outline", onClick: () => this.setState({ knowledgeArticleId: null }) }, "All care guides")),
+                    (previous || next) && h("nav", { className: "article-pager", "aria-label": "More in " + guide.topic },
+                        previous ? h("button", { type: "button", onClick: () => this.openGuide(previous.id) }, h("small", null, "\u2190 Previous"), h("span", null, previous.title)) : h("span", null),
+                        next ? h("button", { type: "button", onClick: () => this.openGuide(next.id) }, h("small", null, "Next \u2192"), h("span", null, next.title)) : h("span", null))),
+                related.length > 0 && h("aside", { className: "guide-related", "aria-labelledby": "related-title" },
+                    h("h2", { id: "related-title" }, "More on " + guide.topic),
+                    h("ul", null, related.map(g => h("li", { key: g.id },
+                        h("button", { type: "button", onClick: () => this.openGuide(g.id) },
+                            h("strong", null, g.title), h("small", null, articleParts(g).teaser))))),
+                    h("button", { type: "button", className: "text-link", onClick: backToTopic }, "See all " + guide.topic + " guides \u2192"))));
     }
     openChat() {
         if (this.state.chatOpen) return;
@@ -1595,20 +1770,37 @@ class App extends React.Component {
                                 onClick: () => this.deleteChatSession(chat) }, h(Icon, { name: 'trash', size: 14 }))),
                     ])))));
     }
+    toggleChatSidebar() {
+        // Narrow screens show the list as a drawer; wide screens collapse it.
+        if (window.matchMedia('(max-width: 800px)').matches) return this.setState({ chatHistoryOpen: !this.state.chatHistoryOpen });
+        const chatSidebarCollapsed = !this.state.chatSidebarCollapsed;
+        localStorage.setItem('carebridge_chat_sidebar', chatSidebarCollapsed ? 'collapsed' : 'open');
+        this.setState({ chatSidebarCollapsed });
+    }
     renderChatPage() {
-        const { chatLoading, chatSessions, activeChatId, user, chatHistoryOpen } = this.state;
+        const { chatLoading, chatSessions, activeChatId, user, chatHistoryOpen, chatSidebarCollapsed, chatMessages } = this.state;
         const active = chatSessions.find(c => c.id === activeChatId);
-        return h('div', { className: 'page chat-page' + (chatHistoryOpen ? ' history-open' : '') },
-            h('aside', { className: 'chat-sessions', 'aria-label': 'Chat history' },
-                h('button', { type: 'button', className: 'btn btn-primary wide', disabled: chatLoading, onClick: () => this.newChat() },
-                    h(Icon, { name: 'plus', size: 16 }), ' New chat'),
+        const firstQuestion = chatMessages.find(m => m.who === 'user')?.text;
+        const title = active ? active.title : firstQuestion ? (firstQuestion.length > 80 ? firstQuestion.slice(0, 79) + '\u2026' : firstQuestion) : 'New chat';
+        const listShown = window.matchMedia('(max-width: 800px)').matches ? chatHistoryOpen : !chatSidebarCollapsed;
+        return h('div', { className: 'page chat-page' + (chatHistoryOpen ? ' history-open' : '') + (chatSidebarCollapsed ? ' sidebar-collapsed' : '') },
+            chatHistoryOpen && h('button', { type: 'button', className: 'chat-drawer-scrim', 'aria-label': 'Close chat list', onClick: () => this.setState({ chatHistoryOpen: false }) }),
+            h('aside', { id: 'chat-session-panel', className: 'chat-sessions', 'aria-label': 'Chat history' },
+                h('div', { className: 'chat-sessions-top' },
+                    h('button', { type: 'button', className: 'btn btn-primary chat-new-btn', disabled: chatLoading, onClick: () => this.newChat() },
+                        h(Icon, { name: 'plus', size: 16 }), ' New chat'),
+                    h('button', { type: 'button', className: 'icon-btn chat-sidebar-close', title: 'Hide chat list', 'aria-label': 'Hide chat list',
+                        'aria-controls': 'chat-session-panel', onClick: () => this.toggleChatSidebar() }, h(Icon, { name: 'panel', size: 18 }))),
                 h('div', { className: 'chat-session-scroll' }, this.renderChatSessionList())),
             h('section', { className: 'chat-main chat-widget', 'aria-labelledby': 'chat-page-title' },
                 h('div', { className: 'chat-main-heading' },
-                    h('button', { type: 'button', className: 'btn btn-outline small chat-history-toggle', 'aria-expanded': chatHistoryOpen,
-                        onClick: () => this.setState({ chatHistoryOpen: !chatHistoryOpen }) }, chatHistoryOpen ? 'Hide chats' : 'Chats'),
+                    h('button', { type: 'button', className: 'icon-btn chat-history-toggle', title: listShown ? 'Hide chat list' : 'Show chat list',
+                        'aria-label': listShown ? 'Hide chat list' : 'Show chat list', 'aria-expanded': listShown, 'aria-controls': 'chat-session-panel',
+                        onClick: () => this.toggleChatSidebar() }, h(Icon, { name: 'panel', size: 18 })),
+                    chatSidebarCollapsed && h('button', { type: 'button', className: 'icon-btn chat-heading-new', title: 'New chat', 'aria-label': 'Start a new chat',
+                        disabled: chatLoading, onClick: () => this.newChat() }, h(Icon, { name: 'plus', size: 18 })),
                     h('div', null,
-                        h('h1', { id: 'chat-page-title' }, active ? active.title : 'New chat'),
+                        h('h1', { id: 'chat-page-title' }, title),
                         h('p', null, user ? 'Saved to your private chat history.' : 'Not saved: sign in to keep this chat.')),
                     h('label', { className: 'assistant-mode' },
                         h('input', { type: 'checkbox', checked: this.state.useLlm, disabled: chatLoading,
@@ -1913,7 +2105,7 @@ class App extends React.Component {
     render() {
         const { view, user, loginOpen, resourceDetail } = this.state;
         const modal = Boolean(resourceDetail);
-        return h("div", { className: "editorial-app" + (this.state.chatOpen ? " chat-is-open" : "") },
+        return h("div", { className: "editorial-app" + (this.state.chatOpen ? " chat-is-open" : "") + (this.state.view === 'chat' && !this.state.loginOpen ? " chat-view" : "") },
         h("div", { className: "edition-frame", inert: modal ? '' : undefined, "aria-hidden": modal ? true : undefined },
             h(EditorialHeader, { app: this }),
             h("main", { className: "edition-main" },

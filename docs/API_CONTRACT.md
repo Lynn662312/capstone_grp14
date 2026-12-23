@@ -152,7 +152,8 @@ chat, 8,000 characters per message, about 60 KB of `data` per message.
 
 Browser page URLs mirror these resources without `/api`, and the server returns
 the app for them so a refresh or bookmark reopens the same page: `/`,
-`/resources`, `/resources/{id}`, `/navigation`, `/knowledge`, `/chat`,
+`/resources`, `/resources/{id}`, `/navigation`, `/knowledge` (list; `?topic=`,
+`?q=` and `?page=` keep its filter and page), `/knowledge/{id}`, `/chat`,
 `/chat/{session_id}`, `/schedule`, `/circles`, `/circles/{id}`,
 `/circles/{id}/logs`, `/care-logs`, `/agent`, `/profile`, `/privacy`, `/admin`.
 

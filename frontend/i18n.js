@@ -320,3 +320,14 @@ const homeTranslations = [
     ['Checked by a clinician', 'Disemak oleh pakar klinikal', '已经临床人员审核'],
 ];
 for (const [en, ms, zh] of homeTranslations) dictionary[en] = {ms, zh};
+
+const researchTranslations = [
+    ['What the research says', 'Apa kata penyelidikan', '研究结论'],
+    ['What the authors concluded', 'Kesimpulan penulis', '作者的结论'],
+    ['Read the full abstract', 'Baca abstrak penuh', '阅读完整摘要'],
+    ['Read the full paper', 'Baca kertas penuh', '阅读论文全文'],
+    ['Highlights', 'Sorotan', '要点'],
+    ['Abstract', 'Abstrak', '摘要'],
+    ['Loading the research\u2026', 'Memuatkan penyelidikan\u2026', '正在加载研究\u2026'],
+];
+for (const [en, ms, zh] of researchTranslations) dictionary[en] = {ms, zh};

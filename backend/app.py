@@ -1344,6 +1344,32 @@ def get_care_method(method_id: str):
     raise HTTPException(404, 'Care method not found')
 
 
+@lru_cache(maxsize=1)
+def research_papers():
+    """Citation, licence and abstract of each paper the care guides cite.
+
+    Built by scripts/build_research_articles.py, which copies the text word for
+    word from Europe PMC. Read only; the chatbot's retrieval data is separate.
+    """
+    path = ROOT / 'data/articles/research_papers.json'
+    if not path.exists():
+        return {}
+    return json.loads(path.read_text(encoding='utf-8'))['papers']
+
+
+@app.get('/api/research-papers')
+def list_research_papers():
+    return list(research_papers().values())
+
+
+@app.get('/api/research-papers/{pmcid}')
+def get_research_paper(pmcid: str):
+    paper = research_papers().get(pmcid.upper())
+    if paper is None:
+        raise HTTPException(404, 'Research paper not found')
+    return paper
+
+
 def tokenize(text: str):
     return set(re.findall(r'[\w\u4e00-\u9fff]+', text.lower()))
 

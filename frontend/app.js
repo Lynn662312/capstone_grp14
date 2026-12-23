@@ -636,7 +636,7 @@ class App extends React.Component {
             profileSecurity: null,
             publicStatus: 'loading',
             search: '', city: '', resourceType: '', stageFilter: '', resourceDetail: null,
-            knowledgeArticleId: null, knowledgePage: 1, knowledgeTopic: '', knowledgeQuery: '', careMethods: [],
+            knowledgeArticleId: null, knowledgePage: 1, knowledgeTopic: '', knowledgeQuery: '', careMethods: [], researchPapers: {}, researchStatus: 'idle',
             navStage: 'Mild', navNeed: 'General support', navResult: null,
             chatOpen: false, chatQuestion: '', chatMessages: [{ who: 'assistant', text: 'Hello! I can help you find relevant information from the caregiving knowledge base. Ask about daily routines, home safety, communication or caregiver support.' }], chatLoading: false, clearChatConfirm: false,
             newCircleName: '', recipientName: '', circleStage: 'Mild', inviteEmail: '',
@@ -771,6 +771,7 @@ class App extends React.Component {
         return [];
     } }
     componentDidUpdate(_previousProps, previous) {
+        if (this.state.view === 'knowledge' && this.state.knowledgeArticleId && this.state.researchStatus === 'idle') this.loadResearchPapers();
         const { user, tutorialCircleId, profileId, chatMessages, chatOpen, chatLoading, loginOpen, authMode, resourceDetail } = this.state;
         if (previous.user?.id === user?.id && previous.tutorialCircleId === tutorialCircleId &&
             previous.profileId === profileId && previous.chatMessages !== chatMessages) {
@@ -1615,6 +1616,102 @@ class App extends React.Component {
                 m.notes && h("p", { className: "article-note" }, h("strong", null, "Dataset note: "), m.notes)),
         ];
     }
+    // The papers behind the guides, copied word for word by scripts/build_research_articles.py.
+    async loadResearchPapers() {
+        this.setState({ researchStatus: 'loading' });
+        try {
+            const papers = await api('/research-papers');
+            this.setState({ researchPapers: Object.fromEntries(papers.map(p => [p.pmcid, p])), researchStatus: 'ready' });
+        }
+        catch (_err) {
+            this.setState({ researchStatus: 'error' });
+        }
+    }
+    guidePaperIds(guide) {
+        const urls = guide.kind === 'method' ? guide.doc.research.map(r => r.url) : [guide.doc.source];
+        return [...new Set(urls.map(url => (String(url || '').match(/PMC\d+/) || [])[0]).filter(Boolean))];
+    }
+    renderPaperBlocks(blocks) {
+        const out = [];
+        blocks.forEach((block, i) => {
+            if (block.type === 'item') {
+                const last = out[out.length - 1];
+                if (last && last.items) last.items.push(block.text);
+                else out.push({ items: [block.text], key: i });
+            }
+            else out.push({ text: block.text, key: i });
+        });
+        return out.map(b => b.items
+            ? h("ul", { key: b.key }, b.items.map((text, j) => h("li", { key: j }, text)))
+            : h("p", { key: b.key }, b.text));
+    }
+    renderPaper(paper) {
+        const highlights = paper.sections.filter(s => s.kind === 'highlights');
+        const abstract = paper.sections.filter(s => s.kind !== 'highlights');
+        const conclusions = abstract.filter(s => s.kind === 'conclusion');
+        const structured = abstract.some(s => s.heading);
+        const authors = paper.authors.length > 3 ? paper.authors.slice(0, 3).join(', ') + ' et al.' : paper.authors.join(', ');
+        const titleId = 'paper-' + paper.pmcid;
+        const citation = [(authors ? authors + ' ' : '') + (paper.year ? '(' + paper.year + '). ' : '') + paper.title + '. ',
+            h("em", { key: "journal" }, paper.journal),
+            (paper.volume ? ', ' + paper.volume : '') + (paper.issue ? '(' + paper.issue + ')' : '') + (paper.pages ? ', ' + paper.pages : '') + '.'];
+        const section = (s, i) => h("div", { key: i, className: "paper-section" },
+            s.heading && h("h4", null, s.heading),
+            this.renderPaperBlocks(s.blocks));
+        return h("article", { key: paper.pmcid, className: "research-paper", "aria-labelledby": titleId },
+            h("header", { className: "research-paper-head" },
+                h("p", { className: "research-paper-eyebrow" }, h(Icon, { name: "file", size: 15 }),
+                    h("span", null, "Published paper \u00B7 ", paper.journal, paper.year ? ' \u00B7 ' + paper.year : '')),
+                h("h3", { id: titleId }, paper.title),
+                authors && h("p", { className: "research-paper-authors" }, authors)),
+            highlights.length > 0 && h("div", { className: "paper-highlights" },
+                highlights.map((s, i) => h("div", { key: i, className: "paper-section" },
+                    s.group && s.group !== (highlights[i - 1] || {}).group && h("h4", { className: "paper-group" }, s.group),
+                    h(s.group ? "h5" : "h4", null, s.heading || 'Highlights'),
+                    this.renderPaperBlocks(s.blocks)))),
+            structured && conclusions.length > 0 && h("blockquote", { className: "paper-quote", cite: paper.url },
+                h("h4", null, "What the authors concluded"),
+                conclusions.map((s, i) => h("div", { key: i },
+                    this.renderPaperBlocks(s.blocks),
+                    h("p", { className: "paper-quote-from" }, "From the paper\u2019s \u201C", s.heading, "\u201D section")))),
+            structured && conclusions.length + highlights.length > 0
+                ? h("details", { className: "paper-abstract" },
+                    h("summary", null, "Read the full abstract ", h("span", { className: "paper-abstract-count" }, "(" + abstract.length + " sections)")),
+                    abstract.map(section))
+                : h("div", { className: "paper-abstract is-open" },
+                    h("h4", null, "Abstract"),
+                    abstract.map(section)),
+            h("footer", { className: "research-paper-foot" },
+                h("p", { className: "paper-citation" }, citation),
+                h("p", { className: "paper-licence" },
+                    paper.licence.copyright ? paper.licence.copyright.replace(/\.?$/, '. ') : '',
+                    "Quoted unchanged under the ",
+                    h("a", { href: paper.licence.url, target: "_blank", rel: "noopener noreferrer" }, paper.licence.label, " licence", h("span", { className: "visually-hidden" }, " (opens in a new tab)")), '.'),
+                h("div", { className: "paper-links" },
+                    h("a", { className: "btn btn-outline small", href: paper.url, target: "_blank", rel: "noopener noreferrer" },
+                        "Read the full paper", h("span", { className: "visually-hidden" }, " on PubMed Central (opens in a new tab)"), " \u2197"),
+                    paper.doi && h("a", { className: "text-link", href: 'https://doi.org/' + paper.doi, target: "_blank", rel: "noopener noreferrer" },
+                        "DOI: " + paper.doi, h("span", { className: "visually-hidden" }, " (opens in a new tab)")))));
+    }
+    renderResearch(guide) {
+        const ids = this.guidePaperIds(guide);
+        if (!ids.length) return null;
+        const { researchStatus, researchPapers } = this.state;
+        const papers = ids.map(id => researchPapers[id]).filter(Boolean);
+        if (researchStatus === 'ready' && !papers.length) return null;
+        return h("section", { key: "research", id: "guide-research", className: "article-research", "aria-labelledby": "guide-research-title" },
+            h("h2", { id: "guide-research-title", tabIndex: -1 }, "What the research says"),
+            researchStatus === 'error'
+                ? h("p", { className: "article-research-intro" }, "The research papers could not load. You can still open them from the sources below.")
+                : researchStatus !== 'ready'
+                    ? h("p", { className: "article-research-intro", role: "status" }, "Loading the research\u2026")
+                    : [
+                        h("p", { key: "intro", className: "article-research-intro" },
+                            papers.length === 1 ? 'This guide draws on the published paper below.' : 'This guide draws on the ' + papers.length + ' published papers below.',
+                            ' The text is the authors\u2019 own words, copied unchanged from the paper. CareBridge has not shortened or reworded it.'),
+                        papers.map(p => this.renderPaper(p)),
+                    ]);
+    }
     renderSourceLink(url, title, label, key) {
         return h("li", { key: key || url },
             h("a", { className: "article-source-link", href: url, target: "_blank", rel: "noopener noreferrer" },
@@ -1654,7 +1751,8 @@ class App extends React.Component {
         const reviewed = isMethod ? doc.review_status !== 'not_clinically_reviewed' : doc.reviewed;
         const external = (url, text) => h("a", { href: url, target: "_blank", rel: "noopener noreferrer" },
             text, h("span", { className: "visually-hidden" }, " (opens in a new tab)"), " \u2197");
-        const toSources = (text) => h("button", { type: "button", className: "article-fact-link", onClick: () => this.jumpToSection('guide-sources') }, text);
+        const hasResearch = this.guidePaperIds(guide).length > 0 && this.state.researchStatus !== 'error';
+        const toSources = (text) => h("button", { type: "button", className: "article-fact-link", onClick: () => this.jumpToSection(hasResearch ? 'guide-research' : 'guide-sources') }, text);
         const sourceUrl = isMethod ? doc.source.url : (/^https:\/\//i.test(doc.source) ? doc.source : '');
         const sourceName = isMethod ? doc.source.organization : (sourceHost(doc.source) === 'pmc.ncbi.nlm.nih.gov' ? 'PubMed Central' : sourceHost(doc.source));
         const reviewText = reviewed ? 'Checked by a clinician' : 'Not yet checked by a clinician';
@@ -1664,7 +1762,7 @@ class App extends React.Component {
             : [['Type', doc.demo ? 'Tutorial library' : 'Published guide'], ['Stage', doc.stage],
                 ['Source', sourceUrl ? external(sourceUrl, sourceName) : toSources('See below')], ['Clinical review', reviewText]];
         const contents = isMethod
-            ? [['guide-when', 'When this may help'], ['guide-steps', 'What to do'], ['guide-help', 'When to seek help'], doc.scenarios.length ? ['guide-situations', 'Example situations'] : null, ['guide-sources', 'Sources']].filter(Boolean)
+            ? [['guide-when', 'When this may help'], ['guide-steps', 'What to do'], ['guide-help', 'When to seek help'], doc.scenarios.length ? ['guide-situations', 'Example situations'] : null, hasResearch ? ['guide-research', 'What the research says'] : null, ['guide-sources', 'Sources']].filter(Boolean)
             : [];
         const pagerCard = (target, direction) => target
             ? h("button", { type: "button", className: 'article-pager-card ' + direction, onClick: () => this.openGuide(target.id),
@@ -1694,7 +1792,10 @@ class App extends React.Component {
                         !reviewed && h("details", { className: "article-review-note" },
                             h("summary", null, h(Icon, { name: "info", size: 15 }), " What does \u201Cnot yet checked by a clinician\u201D mean?"),
                             h("p", null, "This guide summarises published guidance or research, but a doctor, nurse or other clinician has not yet checked it for CareBridge. Use it as general information, and talk to a health professional before changing someone\u2019s care."))),
-                    isMethod ? this.renderMethodBody(doc) : this.renderKnowledgeBody(doc),
+                    (() => {
+                        const body = isMethod ? this.renderMethodBody(doc) : this.renderKnowledgeBody(doc);
+                        return [...body.slice(0, -1), this.renderResearch(guide), body[body.length - 1]];
+                    })(),
                     h("section", { className: "article-ask", "aria-labelledby": "article-ask-title" },
                         h("div", { className: "article-ask-icon", "aria-hidden": "true" }, h(Icon, { name: "chat", size: 22 })),
                         h("div", { className: "article-ask-text" },

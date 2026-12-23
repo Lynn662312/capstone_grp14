@@ -1,0 +1,645 @@
+{
+ "about": "Citation, licence and abstract of each paper the care guides cite, copied word for word from Europe PMC. Built by scripts/build_research_articles.py; do not edit by hand.",
+ "papers": {
+  "PMC7849618": {
+   "pmcid": "PMC7849618",
+   "pmid": "33526012",
+   "doi": "10.1186/s12877-021-02020-4",
+   "title": "Psychosocial interventions to support the mental health of informal caregivers of persons living with dementia – a systematic literature review",
+   "authors": [
+    "Henrik Wiegelmann",
+    "Sarah Speller",
+    "Lisa-Marie Verhaert",
+    "Liane Schirra-Weirich",
+    "Karin Wolf-Ostermann"
+   ],
+   "journal": "BMC Geriatrics",
+   "year": "2021",
+   "volume": "21",
+   "issue": "",
+   "pages": "94",
+   "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7849618/",
+   "licence": {
+    "label": "CC BY 4.0",
+    "url": "http://creativecommons.org/licenses/by/4.0/",
+    "statement": "Open AccessThis article is licensed under a Creative Commons Attribution 4.0 International License, which permits use, sharing, adaptation, distribution and reproduction in any medium or format, as long as you give appropriate credit to the original author(s) and the source, provide a link to the Creative Commons licence, and indicate if changes were made. The images or other third party material in this article are included in the article's Creative Commons licence, unless indicated otherwise in a credit line to the material. If material is not included in the article's Creative Commons licence and your intended use is not permitted by statutory regulation or exceeds the permitted use, you will need to obtain permission directly from the copyright holder. To view a copy of this licence, visit http://creativecommons.org/licenses/by/4.0/. The Creative Commons Public Domain Dedication waiver (http://creativecommons.org/publicdomain/zero/1.0/) applies to the data made available in this article, unless otherwise stated in a credit line to the data.",
+    "copyright": "© The Author(s) 2021"
+   },
+   "keywords": [
+    "Dementia",
+    "Informal caregiver",
+    "Mental health",
+    "Psychosocial interventions",
+    "Systematic review"
+   ],
+   "sections": [
+    {
+     "heading": "Background",
+     "group": null,
+     "kind": "abstract",
+     "blocks": [
+      {
+       "type": "paragraph",
+       "text": "Informal caregivers of persons living with dementia have an increased risk of adverse mental health effects. It is therefore important to systematically summarize published literature in order to find out which mental health interventions generate effective support for informal caregivers of persons living with dementia. The objective of this study is to conduct a systematic review of intervention content, effectiveness and subgroup differentiation of mental health interventions for informal caregivers of persons with dementia living at home."
+      }
+     ]
+    },
+    {
+     "heading": "Method",
+     "group": null,
+     "kind": "abstract",
+     "blocks": [
+      {
+       "type": "paragraph",
+       "text": "We searched four electronic databases (PubMed, PsychINFO, Scopus and CINAHL) and included only methodically high-quality randomized controlled trials (RCTs), published in English or German language between 2009 and 2018. The intervention programmes focused on mental health of family caregivers. A narrative synthesis of the included studies is given."
+      }
+     ]
+    },
+    {
+     "heading": "Results",
+     "group": null,
+     "kind": "abstract",
+     "blocks": [
+      {
+       "type": "paragraph",
+       "text": "Forty-eight publications relating to 46 intervention programmes met the inclusion criteria. Burden, depression and quality of life (QoL) are the predominant parameters that were investigated. Twenty-five of forty-six interventions (54.3%) show positive effects on at least one of the outcomes examined. Most often, positive effects are reported for the outcome subjective burden (46.2%). Only six studies explicitly target on a certain subgroup of informal dementia caregivers (13%), whereas all other interventions (87%) target the group as a whole without differentiation."
+      }
+     ]
+    },
+    {
+     "heading": "Conclusion",
+     "group": null,
+     "kind": "conclusion",
+     "blocks": [
+      {
+       "type": "paragraph",
+       "text": "The most beneficial results were found for cognitive behavioural approaches, especially concerning the reduction of depressive symptoms. Besides this, leisure and physical activity interventions show some good results in reducing subjective caregiver burden. In order to improve effectiveness, research and practice may focus on developing more targeted interventions for special dementia informal caregiver subgroups."
+      }
+     ]
+    }
+   ],
+   "xml_file": "data/articles/pmc/PMC7849618.xml",
+   "xml_sha256": "41c7d0ae1df1f275d57470844be967650867a9b93fc0bb00812095cc1141e93f",
+   "fetched": "2026-12-23"
+  },
+  "PMC8682550": {
+   "pmcid": "PMC8682550",
+   "pmid": "",
+   "doi": "10.1093/geroni/igab046.3683",
+   "title": "Do Caregiver Interventions Improve Outcomes in Relatives With Dementia? A Meta-analysis",
+   "authors": [
+    "Sheung-Tak Cheng"
+   ],
+   "journal": "Innovation in Aging",
+   "year": "2021",
+   "volume": "5",
+   "issue": "Suppl 1",
+   "pages": "1040",
+   "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC8682550/",
+   "licence": {
+    "label": "CC BY 4.0",
+    "url": "https://creativecommons.org/licenses/by/4.0/",
+    "statement": "This is an Open Access article distributed under the terms of the Creative Commons Attribution License (http://creativecommons.org/licenses/by/4.0/), which permits unrestricted reuse, distribution, and reproduction in any medium, provided the original work is properly cited.",
+    "copyright": "© The Author(s) 2021. Published by Oxford University Press on behalf of The Gerontological Society of America."
+   },
+   "keywords": [],
+   "sections": [
+    {
+     "heading": null,
+     "group": null,
+     "kind": "abstract",
+     "blocks": [
+      {
+       "type": "paragraph",
+       "text": "Despite plenty of reviews on the benefits of nonpharmacological interventions for dementia informal caregivers, large-scale review on the effects of these interventions on the care-recipients (CRs) is lacking. We searched PsycINFO, CINAHL with Full Text, MEDLINE, and PubMed from inception to end of 2020 and found 144 articles that reported randomized controlled trials of caregiver interventions using CR outcomes. Interventions were found to reduce neuropsychiatric symptoms and mood disturbance, enhance cognition and quality of life, and delay institutionalization and mortality, with care coordination/case management, educational intervention with psychotherapeutic components, and direct training of the care-recipient (with caregiver involvement) being the more potent interventions. However, the effects were generally small to very small. Together with existing findings on caregiver outcomes, a tripartite scaffolding model of caregiver support is proposed. Future directions in terms of developing consensual guidelines, a registry of intervention manuals, and family-centered programs are discussed."
+      }
+     ]
+    }
+   ],
+   "xml_file": "data/articles/pmc/PMC8682550.xml",
+   "xml_sha256": "26b8f2a0b949998cbbd2257ac322abe6222705745a45e8c82c1a37fa5e5b3a44",
+   "fetched": "2026-12-23"
+  },
+  "PMC9796329": {
+   "pmcid": "PMC9796329",
+   "pmid": "35714124",
+   "doi": "10.1111/1460-6984.12738",
+   "title": "A qualitative systematic review of the role of families in supporting communication in people with dementia",
+   "authors": [
+    "Laura Braithwaite Stuart",
+    "Catrin Hedd Jones",
+    "Gill Windle"
+   ],
+   "journal": "International Journal of Language & Communication Disorders",
+   "year": "2022",
+   "volume": "57",
+   "issue": "5",
+   "pages": "1130",
+   "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC9796329/",
+   "licence": {
+    "label": "CC BY-NC-ND 4.0",
+    "url": "https://creativecommons.org/licenses/by-nc-nd/4.0/",
+    "statement": "https://creativecommons.org/licenses/by-nc-nd/4.0/This is an open access article under the terms of the http://creativecommons.org/licenses/by-nc-nd/4.0/ License, which permits use and distribution in any medium, provided the original work is properly cited, the use is non‐commercial and no modifications or adaptations are made.",
+    "copyright": "© 2022 The Authors. International Journal of Language & Communication Disorders published by John Wiley & Sons Ltd on behalf of Royal College of Speech and Language Therapists."
+   },
+   "keywords": [],
+   "sections": [
+    {
+     "heading": "Background",
+     "group": null,
+     "kind": "abstract",
+     "blocks": [
+      {
+       "type": "paragraph",
+       "text": "Cognitive–communication difficulties are often associated with dementia and can impact a person's ability to participate in meaningful conversations. This can create challenges to families, reflecting the reality that people living with dementia rarely have just one regular conversation partner, but interact with multiple family members. To date, there is limited evidence of the impact of changes in communication patterns in families. A family systems approach, with foundations in psychology, can be used to explore the impact of communication difficulties on multiple different family members, including the person living with dementia and potential coping strategies used by individuals, together with the family as a whole."
+      }
+     ]
+    },
+    {
+     "heading": "Methods & Procedures",
+     "group": null,
+     "kind": "abstract",
+     "blocks": [
+      {
+       "type": "paragraph",
+       "text": "A systematic review of primary qualitative research was conducted to identify and examine research exploring communication and interaction within families living with dementia. Studies were identified through a comprehensive search of major databases and the full‐text articles were subject to a quality appraisal. We conducted a thematic analysis on the literature identified to consider the role of families in supporting communication for people with dementia."
+      }
+     ]
+    },
+    {
+     "heading": "Outcomes & Results",
+     "group": null,
+     "kind": "abstract",
+     "blocks": [
+      {
+       "type": "paragraph",
+       "text": "The searches identified 814 possible articles for screening against the eligibility criteria. Nine articles were included in the final review. Three major themes emerged from the analysis of the included studies: (1) ‘identities changing’ reflected how interactions within the family systems impacted on identities; (2) ‘loss’ reflected the grief experienced by families due to changes in communication; and (3) ‘developing communication strategies’ highlighted strategies and approaches that families affected by dementia may use organically to engage in meaningful interactions and maintain connection. Only one study explicitly used a family systems approach to understand how families manage the changes in interaction resulting from dementia."
+      }
+     ]
+    },
+    {
+     "heading": "Conclusions & Implications",
+     "group": null,
+     "kind": "conclusion",
+     "blocks": [
+      {
+       "type": "paragraph",
+       "text": "The findings may usefully inform the clinical practice of speech and language therapists in terms of communication strategies and coping mechanisms that may be advised to facilitate connection in families living with dementia. Further research using a family systems approach to exploring communication in dementia may help to support the implementation of family‐centred practice as recommended in policy."
+      }
+     ]
+    },
+    {
+     "heading": "What is already known on the subject",
+     "group": "What this paper adds",
+     "kind": "highlights",
+     "blocks": [
+      {
+       "type": "item",
+       "text": "There is increasing recognition of the impact of dementia on whole families and the need for family‐centred interventions to enhance quality of life. However, much of the research to date that explores communication within families affected by dementia examines interaction between dyads, largely overlooking the roles and skills of other familial communication partners. To the authors’ knowledge, there has been no previous review of the literature using a family systems approach, which has the potential to inform clinical practice of those working in dementia care."
+      }
+     ]
+    },
+    {
+     "heading": "What this paper adds to existing knowledge",
+     "group": "What this paper adds",
+     "kind": "highlights",
+     "blocks": [
+      {
+       "type": "item",
+       "text": "The review examines and understands what is known about the approaches used by families affected by communication changes resulting from dementia to preserve connection. It collates the evidence from qualitative studies examining approaches and strategies used by individual conversation partners, including people with dementia, as well as the family system as a whole, to facilitate meaningful interactions, and proposes recommendations for clinicians working in this field. Furthermore, we consider the potential benefits of using a family systems approach to understand the context of people living with dementia and how this could enhance communication, personhood and well‐being."
+      }
+     ]
+    },
+    {
+     "heading": "What are the potential or actual clinical implications of this work?",
+     "group": "What this paper adds",
+     "kind": "highlights",
+     "blocks": [
+      {
+       "type": "item",
+       "text": "This review highlights practical conversation strategies and interactional approaches that may serve to enhance communication and preserve relationships between people with dementia and their family members. Such techniques have the potential to be advised by Speech and Language Therapists working in dementia care as part of tailored, relationship‐centred care and support that they provide."
+      }
+     ]
+    }
+   ],
+   "xml_file": "data/articles/pmc/PMC9796329.xml",
+   "xml_sha256": "826c99132dd0f2c7967a8cace849ab15977d45cec7e3448f1e7929164fa5c47e",
+   "fetched": "2026-12-23"
+  },
+  "PMC10711828": {
+   "pmcid": "PMC10711828",
+   "pmid": "38149428",
+   "doi": "10.1136/bmjopen-2023-071804",
+   "title": "What are best practices for involving family caregivers in interventions aimed at responsive behaviour stemming from unmet needs of people with dementia in nursing homes: a scoping review",
+   "authors": [
+    "Petra E M Tasseron-Dries",
+    "Hanneke J A Smaling",
+    "Miharu Nakanishi",
+    "Wilco P Achterberg",
+    "Jenny T van der Steen"
+   ],
+   "journal": "BMJ Open",
+   "year": "2023",
+   "volume": "13",
+   "issue": "12",
+   "pages": "e071804",
+   "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC10711828/",
+   "licence": {
+    "label": "CC BY-NC 4.0",
+    "url": "https://creativecommons.org/licenses/by-nc/4.0/",
+    "statement": "This is an open access article distributed in accordance with the Creative Commons Attribution Non Commercial (CC BY-NC 4.0) license, which permits others to distribute, remix, adapt, build upon this work non-commercially, and license their derivative works on different terms, provided the original work is properly cited, appropriate credit is given, any changes made indicated, and the use is non-commercial. See: http://creativecommons.org/licenses/by-nc/4.0/.",
+    "copyright": "© Author(s) (or their employer(s)) 2023. Re-use permitted under CC BY-NC. No commercial re-use. See rights and permissions. Published by BMJ."
+   },
+   "keywords": [
+    "Quality of Life",
+    "QUALITATIVE RESEARCH",
+    "PALLIATIVE CARE",
+    "Dementia"
+   ],
+   "sections": [
+    {
+     "heading": "Objectives",
+     "group": null,
+     "kind": "abstract",
+     "blocks": [
+      {
+       "type": "paragraph",
+       "text": "This study aimed to determine best practices for involving family caregivers in interventions aimed at preventing and reducing responsive behaviour stemming from unmet needs, including pain."
+      }
+     ]
+    },
+    {
+     "heading": "Design",
+     "group": null,
+     "kind": "abstract",
+     "blocks": [
+      {
+       "type": "paragraph",
+       "text": "Scoping review, reported according to the Preferred Reporting Items for Systematic Reviews, Meta-Analyses extension for Scoping Reviews reporting guideline."
+      }
+     ]
+    },
+    {
+     "heading": "Data sources",
+     "group": null,
+     "kind": "abstract",
+     "blocks": [
+      {
+       "type": "paragraph",
+       "text": "PubMed, Embase, Emcare, Web of Science, COCHRANE Library, PsycINFO, Academic Search Premier and Cinahl searched up to 23 July 2023."
+      }
+     ]
+    },
+    {
+     "heading": "Eligibility criteria",
+     "group": null,
+     "kind": "abstract",
+     "blocks": [
+      {
+       "type": "paragraph",
+       "text": "Studies reporting on family involvement in interventions for nursing home residents with dementia were included."
+      }
+     ]
+    },
+    {
+     "heading": "Data extraction and synthesis",
+     "group": null,
+     "kind": "abstract",
+     "blocks": [
+      {
+       "type": "paragraph",
+       "text": "Two researchers independently extracted the data, followed by a content analysis."
+      }
+     ]
+    },
+    {
+     "heading": "Results",
+     "group": null,
+     "kind": "abstract",
+     "blocks": [
+      {
+       "type": "paragraph",
+       "text": "Of the 1486 records screened, 20 studies were included. Family caregivers were involved in interventions aimed at planning care, life review (eg, documentation of life experiences of their relative), and selecting activities for their relative. Family caregivers preferred an active role in developing optimal care for their relative. Drivers of success and barriers to family involvement centred around three themes: (1) communication between all involved; (2) prerequisites (organisational and other conditions) and (3) personal circumstances (family’s coping and skills)."
+      }
+     ]
+    },
+    {
+     "heading": "Conclusion",
+     "group": null,
+     "kind": "conclusion",
+     "blocks": [
+      {
+       "type": "paragraph",
+       "text": "Best practices for involving family caregivers in interventions aimed at addressing responsive behaviour in residents with dementia concerned those interventions in which family caregivers were given an important role in managing responsive behaviour. This means that, in order to achieve an active role of family caregivers in the whole care process, their needs must be taken into account."
+      }
+     ]
+    }
+   ],
+   "xml_file": "data/articles/pmc/PMC10711828.xml",
+   "xml_sha256": "3cc0a460dd5c8668a6a7a154cd9e431d1a5c91405360207d6bf88b34a61bc419",
+   "fetched": "2026-12-23"
+  },
+  "PMC10949353": {
+   "pmcid": "PMC10949353",
+   "pmid": "37439771",
+   "doi": "10.1093/geront/gnad095",
+   "title": "The Effectiveness and Characteristics of Communication Partner Training Programs for Families of People With Dementia: A Systematic Review",
+   "authors": [
+    "Naomi Folder",
+    "Emma Power",
+    "Rachael Rietdijk",
+    "Iben Christensen",
+    "Leanne Togher",
+    "Deborah Parker"
+   ],
+   "journal": "The Gerontologist",
+   "year": "2023",
+   "volume": "64",
+   "issue": "4",
+   "pages": "gnad095",
+   "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC10949353/",
+   "licence": {
+    "label": "CC BY-NC 4.0",
+    "url": "https://creativecommons.org/licenses/by-nc/4.0/",
+    "statement": "This is an Open Access article distributed under the terms of the Creative Commons Attribution-NonCommercial License (https://creativecommons.org/licenses/by-nc/4.0/), which permits non-commercial re-use, distribution, and reproduction in any medium, provided the original work is properly cited. For commercial re-use, please contact journals.permissions@oup.com",
+    "copyright": "© The Author(s) 2023. Published by Oxford University Press on behalf of The Gerontological Society of America."
+   },
+   "keywords": [
+    "Conversation",
+    "Dementia care",
+    "Informal carer",
+    "Strategies",
+    "Support"
+   ],
+   "sections": [
+    {
+     "heading": "Background and Objectives",
+     "group": null,
+     "kind": "abstract",
+     "blocks": [
+      {
+       "type": "paragraph",
+       "text": "Communication partner training (CPT) is essential in dementia care. Despite families being the largest group of community carers, previous reviews primarily focused on formal carers. This study aimed to understand the characteristics and effectiveness of CPT for families of people with dementia."
+      }
+     ]
+    },
+    {
+     "heading": "Research Design and Methods",
+     "group": null,
+     "kind": "abstract",
+     "blocks": [
+      {
+       "type": "paragraph",
+       "text": "The systematic review included intervention/protocol studies on dementia CPT for families, excluding formal carers and programs not focused on communication. CINAHL, PsycINFO, SpeechBITE, Medline, SCOPUS, and Embase were searched between November 30 and December 6, 2021. After deduplication, 3,172 records were screened. Quality assessment used JBI Critical Appraisal tools and the Mixed Methods Appraisal Tool. Data synthesis utilized three reporting tools, the International Classification of Functioning, Disability, and Health, and content analysis."
+      }
+     ]
+    },
+    {
+     "heading": "Results",
+     "group": null,
+     "kind": "abstract",
+     "blocks": [
+      {
+       "type": "paragraph",
+       "text": "Of 30 studies (27 programs), there were 10 quasi-experimental, 5 RCTs, 4 mixed methods, 4 case studies, 4 qualitative, and 2 protocols. Studies were published between 1998 and 2021 and included 671 family members. Characteristics varied with 7/27 programs including consumers during creation and one program including telehealth. One study included all reporting tool criteria. Programs typically used 4 intervention functions, with 12/27 programs addressing 3 behavior change areas. 33/74 outcome measures targeted the “Environment” of the person with dementia. Studies showed positive improvements in communication skills and knowledge, with mixed results on behavior/psychosocial outcomes. Qualitative results identified improvements in conversation and attitudes."
+      }
+     ]
+    },
+    {
+     "heading": "Discussion and Implications",
+     "group": null,
+     "kind": "conclusion",
+     "blocks": [
+      {
+       "type": "paragraph",
+       "text": "CPT for families improves communication outcomes, however, quality of studies varied significantly. Future research should address gaps in telehealth, consumer involvement, and intervention descriptions."
+      }
+     ]
+    }
+   ],
+   "xml_file": "data/articles/pmc/PMC10949353.xml",
+   "xml_sha256": "04d1b9f435b19f0634dba02fb9b73dc84b47c45209422a2d9821bc906d61ecef",
+   "fetched": "2026-12-23"
+  },
+  "PMC11311318": {
+   "pmcid": "PMC11311318",
+   "pmid": "39120195",
+   "doi": "10.3390/healthcare12151494",
+   "title": "Effectiveness of Internet-Based or Mobile App Interventions for Family Caregivers of Older Adults with Dementia: A Systematic Review",
+   "authors": [
+    "Fabiane Elizabetha de-Moraes-Ribeiro",
+    "Sara Moreno-Cámara",
+    "Henrique da-Silva-Domingues",
+    "Pedro Ángel Palomino-Moral",
+    "Rafael del-Pino-Casado"
+   ],
+   "journal": "Healthcare",
+   "year": "2024",
+   "volume": "12",
+   "issue": "15",
+   "pages": "1494",
+   "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC11311318/",
+   "licence": {
+    "label": "CC BY 4.0",
+    "url": "https://creativecommons.org/licenses/by/4.0/",
+    "statement": "https://creativecommons.org/licenses/by/4.0/Licensee MDPI, Basel, Switzerland. This article is an open access article distributed under the terms and conditions of the Creative Commons Attribution (CC BY) license (https://creativecommons.org/licenses/by/4.0/).",
+    "copyright": "© 2024 by the authors."
+   },
+   "keywords": [],
+   "sections": [
+    {
+     "heading": null,
+     "group": null,
+     "kind": "abstract",
+     "blocks": [
+      {
+       "type": "paragraph",
+       "text": "Introduction: Global aging presents socioeconomic and health challenges. Dementia, a growing concern, affects millions of older adults, intensifying the burden on family caregivers. E-health interventions offer hope through technological solutions, although current research is limited. This study evaluated the effectiveness of internet-based or mobile app interventions for family caregivers of older adults with dementia. Methodology: A systematic review with a narrative synthesis was conducted using databases (PubMed, CINAHL, Scopus, LILACS, and PsycInfo) and the bibliographies of retrieved articles, with no restrictions on time or language. Results: The search yielded 2092 results, of which 22 studies met the inclusion criteria, encompassing a total of 2761 family caregivers. Twenty-one different outcomes were evaluated and classified into three main types of interventions: psychoeducational, psychotherapeutic, and multicomponent. Conclusions: The study highlights the importance of internet-based and mobile app interventions in supporting family caregivers of older adults with dementia. These interventions positively affect many aspects of caregiver well-being, suggesting their utility in addressing this group’s emotional, social, and self-care needs."
+      }
+     ]
+    }
+   ],
+   "xml_file": "data/articles/pmc/PMC11311318.xml",
+   "xml_sha256": "67c488591afd88b785876042f8624b42a541226ffb2dd1c8c0339bf6a4bd3d29",
+   "fetched": "2026-12-23"
+  },
+  "PMC11915767": {
+   "pmcid": "PMC11915767",
+   "pmid": "39400125",
+   "doi": "10.1177/14713012241292486",
+   "title": "What are the communication guidelines for people with dementia and their carers on the internet and are they evidence based? A systematic review",
+   "authors": [
+    "Charlotte Harris",
+    "Rebeccah Webber",
+    "Gill Livingston",
+    "Suzanne Beeke"
+   ],
+   "journal": "Dementia (London, England)",
+   "year": "2024",
+   "volume": "24",
+   "issue": "3",
+   "pages": "577",
+   "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC11915767/",
+   "licence": {
+    "label": "CC BY 4.0",
+    "url": "https://creativecommons.org/licenses/by/4.0/",
+    "statement": "This article is distributed under the terms of the Creative Commons Attribution 4.0 License (https://creativecommons.org/licenses/by/4.0/) which permits any use, reproduction and distribution of the work without further permission provided the original work is attributed as specified on the SAGE and Open Access page (https://us.sagepub.com/en-us/nam/open-access-at-sage).",
+    "copyright": "© The Author(s) 2024"
+   },
+   "keywords": [
+    "communication",
+    "strategies",
+    "dementia",
+    "carers",
+    "internet"
+   ],
+   "sections": [
+    {
+     "heading": "Introduction",
+     "group": null,
+     "kind": "abstract",
+     "blocks": [
+      {
+       "type": "paragraph",
+       "text": "Communication difficulties of people with dementia can negatively impact well-being of them and their carers. There are evidence-based and clinically recommended strategies that can be used to support people with dementia which they are more likely to access on websites than via academic literature. We aimed to search the internet for communication advice for people with dementia and their carers, describe the strategies and compare these to the evidence-base."
+      }
+     ]
+    },
+    {
+     "heading": "Methods",
+     "group": null,
+     "kind": "abstract",
+     "blocks": [
+      {
+       "type": "paragraph",
+       "text": "After a systematic search of websites offering communication advice to people with dementia and their carers, we described the strategies there, used reflexive thematic analysis to identify the rationale for recommended strategies and compared the strategies to the evidence base. We included websites aimed at people with dementia and their carers published by dementia-related health and social care, or third sector organisations. We compared strategies to those in published systematic reviews and practice guidance from UK health and social care agencies."
+      }
+     ]
+    },
+    {
+     "heading": "Results",
+     "group": null,
+     "kind": "abstract",
+     "blocks": [
+      {
+       "type": "paragraph",
+       "text": "Our review identified 39 eligible websites, containing 164 individual strategies. These were grouped into 26 strategy types, with nine latent themes developed. These were supporting communication strengths, valuing the interaction, prioritising needs, providing emotional safety, working together, adapting communication for the situation, developing carer communication skills, knowing the individual and focusing on broader meaning."
+      }
+     ]
+    },
+    {
+     "heading": "Conclusion",
+     "group": null,
+     "kind": "conclusion",
+     "blocks": [
+      {
+       "type": "paragraph",
+       "text": "Our review highlights the need for flexible approaches to supporting communication for people with dementia which consider the individual’s needs and preferences, the context of the interaction, and the priority in that moment. We identify the inherent challenges for carers in trying to interpret advice for their own needs."
+      }
+     ]
+    }
+   ],
+   "xml_file": "data/articles/pmc/PMC11915767.xml",
+   "xml_sha256": "4547d3c94fb9e47422839650c7ce99d8b9fed60844db08b05206ded9eb95d96b",
+   "fetched": "2026-12-23"
+  },
+  "PMC12886064": {
+   "pmcid": "PMC12886064",
+   "pmid": "41676359",
+   "doi": "10.1016/j.ijnsa.2026.100490",
+   "title": "Online interventions for dementia caregiver burden and self-efficacy: A systematic review and meta-analysis",
+   "authors": [
+    "Qiuxia Li",
+    "Dou Zhang",
+    "Éle Quinn",
+    "Prof. Kieran Walsh",
+    "Dr. Sinéad Hynes"
+   ],
+   "journal": "International Journal of Nursing Studies Advances",
+   "year": "2026",
+   "volume": "10",
+   "issue": "",
+   "pages": "100490",
+   "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC12886064/",
+   "licence": {
+    "label": "CC BY 4.0",
+    "url": "https://creativecommons.org/licenses/by/4.0/",
+    "statement": "https://creativecommons.org/licenses/by/4.0/This is an open access article under the CC BY license (http://creativecommons.org/licenses/by/4.0/).",
+    "copyright": "© 2026 The Authors. Published by Elsevier Ltd."
+   },
+   "keywords": [],
+   "sections": [
+    {
+     "heading": "Background and Objectives",
+     "group": null,
+     "kind": "abstract",
+     "blocks": [
+      {
+       "type": "paragraph",
+       "text": "There is growing interest in online psychosocial interventions to address burden and self-efficacy among informal caregivers of people with dementia. However, their effectiveness remains unclear, especially given ongoing debates and limited evidence of online delivery modes. We aimed to synthesize evidence on these online psychosocial interventions, highlight the current state of research, and identify priorities for future studies."
+      }
+     ]
+    },
+    {
+     "heading": "Methods",
+     "group": null,
+     "kind": "abstract",
+     "blocks": [
+      {
+       "type": "paragraph",
+       "text": "A systematic review with meta-analyses was conducted. We included randomized controlled trials comparing online psychosocial interventions to usual care or waitlist control for burden and self-efficacy. Six electronic databases were searched for studies published over the last two decades. Two reviewers evaluated eligibility, extracted data, and assessed risk of bias and quality of evidence. Patient and Public Involvement, as a means to contextualise the results in the lived experience of caregivers, was employed to aid interpretation of the findings. The review protocol was registered in PROSPERO (CRD42023392232)"
+      }
+     ]
+    },
+    {
+     "heading": "Results",
+     "group": null,
+     "kind": "abstract",
+     "blocks": [
+      {
+       "type": "paragraph",
+       "text": "Nineteen articles involving 2,264 participants were included. Of these, 15 reported caregiver burden, seven reported self-efficacy, and three studies reported both outcomes. Most interventions were multi-component online psychosocial programs delivered via web-based platforms, mobile applications, or videoconferencing tools. They incorporated asynchronous, synchronous, or blended delivery modes and were delivered either individually or in groups. Core components of the psychosocial intervention included information provision and education, caregiving tasks support, and caregiver self-care. Meta-analysis of 13 studies showed no statistically-significant post-intervention effect on reducing burden (Standardized Mean Difference [SMD]: −0.06, 95 % Confidence Interval [CI]: −0.25, 0.12, p =0.50; I² = 47 %), yet analysis of three studies indicated an effect on improving self-efficacy (SMD: 0.20, 95 % CI: 0.03, 0.37, p =0.02; I² = 0 %). The evidence grade for both outcomes was low due to risk of bias, inconsistency, and imprecision of the results."
+      }
+     ]
+    },
+    {
+     "heading": "Conclusion",
+     "group": null,
+     "kind": "conclusion",
+     "blocks": [
+      {
+       "type": "paragraph",
+       "text": "We suggest that online psychosocial interventions have little to no short-term effect on caregiver burden but may enhance self-efficacy, though the evidence grade remains low. Online psychosocial interventions featured diversity in their design, content, and delivery characteristics. From the findings, we have identified key areas for development of future research within this field, with a particular focus on addressing methodological limitations and ensuring rigorous design. Sustained support incorporating interactive and real-time elements, tailored approaches, and the integration of lived experience throughout the research process should be considered to improve both the effectiveness and relevance of these interventions."
+      }
+     ]
+    },
+    {
+     "heading": "Highlights",
+     "group": null,
+     "kind": "highlights",
+     "blocks": [
+      {
+       "type": "item",
+       "text": "Online psychosocial interventions can promote positive psychological outcomes for informal caregivers of people with dementia."
+      },
+      {
+       "type": "item",
+       "text": "Despite the rapid acceleration in the development and implementation of online psychosocial interventions, there is limited evidence on their impact on caregiver burden and self-efficacy among informal caregivers of people with dementia."
+      },
+      {
+       "type": "item",
+       "text": "Online psychosocial interventions showed no statistically-significant reduction in caregiver burden but demonstrated a positive effect on caregiver self-efficacy."
+      },
+      {
+       "type": "item",
+       "text": "We have highlighted essential areas for advancing future research in this field, emphasizing the need to enhance methodological rigor and outlining key factors that could contribute to improving the effectiveness of online psychosocial interventions."
+      }
+     ]
+    }
+   ],
+   "xml_file": "data/articles/pmc/PMC12886064.xml",
+   "xml_sha256": "f5e65d08b5c5b85d1c4a2620f55ba12a342bc695fba7092c9443010e9a1bc6f4",
+   "fetched": "2026-12-23"
+  }
+ }
+}

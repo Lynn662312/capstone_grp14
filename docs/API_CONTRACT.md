@@ -102,6 +102,8 @@ Refresh it with `python scripts/export_openapi.py` when API routes/models change
 | PATCH | `/api/care-logs/{log_id}` |
 | GET | `/api/care-methods` |
 | GET | `/api/care-methods/{method_id}` |
+| GET | `/api/research-papers` |
+| GET | `/api/research-papers/{pmcid}` |
 | GET | `/api/circles` |
 | POST | `/api/circles` |
 | DELETE | `/api/circles/{circle_id}` |
@@ -162,6 +164,25 @@ them: `title`, `category`, `symptom_tags`, `suitable_when`, `care_stage`,
 organisation's guidance (`title`, `organization`, `url`, `type`) and `research`
 lists the related papers from `data/mock/sources.jsonl` (`id`, `title`, `year`,
 `url`, `type`).
+
+### Research papers
+
+`GET /api/research-papers` lists the open-access papers the care guides cite,
+and `GET /api/research-papers/{pmcid}` returns one (404 if unknown). Both are
+public and read-only. Each paper gives `pmcid`, `pmid`, `doi`, `title`,
+`authors`, `journal`, `year`, `volume`, `issue`, `pages`, `url` (PubMed
+Central), `licence` (`label`, `url`, `statement`, `copyright`), `keywords` and
+`sections`. Each section has a `heading` and `group` as the paper gives them, a
+`kind` (`highlights`, `conclusion` or `abstract`) and `blocks` of `paragraph` or
+`item` text.
+
+The text is the paper's abstract and highlights copied word for word from
+Europe PMC by `scripts/build_research_articles.py` into
+`data/articles/research_papers.json`, with the downloaded XML kept in
+`data/articles/pmc/`. Nothing is generated or summarised;
+`backend/tests/test_research_papers.py` checks every quote against that XML and
+checks that the chatbot's data in `data/mock/` and `backend/mock_data.py` is
+unchanged.
 
 ## Page URLs
 

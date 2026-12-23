@@ -140,7 +140,7 @@ Without a key the assistant still answers with offline retrieval. Personal data
 
 Production runs as one Render web service at
 **[carebridge.lime3.dev](https://carebridge.lime3.dev)**, deployed from the
-`deploy` branch. Step-by-step guide: [DEPLOY_RENDER.md](DEPLOY_RENDER.md).
+`main` branch. Step-by-step guide: [DEPLOY_RENDER.md](DEPLOY_RENDER.md).
 
 ## Development
 

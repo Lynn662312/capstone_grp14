@@ -6,7 +6,7 @@ There is no frontend build step and no separate frontend host.
 
 | Item | Value |
 | --- | --- |
-| Release branch | `deploy` |
+| Release branch | `main` (changes arrive through pull requests) |
 | Public URL | `https://carebridge.lime3.dev` |
 | Blueprint | [render.yaml](render.yaml) (service `carebridge-demo`) |
 | Build command | `pip install -r backend/requirements.txt "numpy>=1.26,<3"` |
@@ -27,11 +27,9 @@ You need:
   teammate who set them up (Role 4). Share them through a password manager or
   type them directly into Render. **Never commit them or paste them in chat.**
 
-Push the branch first:
-
-```bash
-git push -u origin deploy
-```
+Render deploys `main`, so changes must be merged there first: push your
+branch, open a pull request into `main`, wait for the Security CI check to
+pass, and merge.
 
 ## 1. (Recommended) Create a PostgreSQL database
 
@@ -53,7 +51,7 @@ instance, or an external PostgreSQL (Neon, Supabase), for a longer-lived demo.
 **First-time setup:**
 
 1. Render dashboard > **New > Blueprint** > select `Lynn662312/capstone_grp14`.
-2. Choose branch **`deploy`**, Blueprint path `render.yaml`.
+2. Choose branch **`main`**, Blueprint path `render.yaml`.
 3. Render asks for every `sync: false` variable. Fill in:
 
    | Variable | Value |
@@ -75,7 +73,7 @@ instance, or an external PostgreSQL (Neon, Supabase), for a longer-lived demo.
 **If `carebridge-demo` already exists** (created earlier from `main` or
 `deploy/render-demo`):
 
-1. Service > **Settings > Build & Deploy > Branch**: change it to `deploy`.
+1. Service > **Settings > Build & Deploy > Branch**: make sure it is `main`.
 2. Service > **Environment**: add the variables in the table above *plus*
    `PUBLIC_BASE_URL=https://carebridge.lime3.dev`. Variables marked `sync: false`
    are only prompted when a Blueprint is first created, so they must be added by
@@ -160,13 +158,10 @@ or `EMAIL_FROM` is missing or malformed.
 
 ## 7. Updating later
 
-```bash
-git checkout deploy
-git merge main          # bring in the team's latest work
-git push
-```
+1. Merge the pull request into `main` (CI must pass).
+2. Render > service > **Manual Deploy > Deploy latest commit**.
 
-Then Render > service > **Manual Deploy > Deploy latest commit**.
+Auto-deploy is off on purpose, so merging alone does not change the live site.
 
 ## About Vercel
 

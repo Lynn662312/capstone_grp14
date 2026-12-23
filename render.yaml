@@ -4,7 +4,7 @@ services:
     runtime: python
     plan: free
     repo: https://github.com/Lynn662312/capstone_grp14
-    branch: deploy
+    branch: main
     autoDeploy: false
     buildCommand: pip install -r backend/requirements.txt "numpy>=1.26,<3"
     startCommand: uvicorn backend.app:app --host 0.0.0.0 --port $PORT

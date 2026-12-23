@@ -116,10 +116,6 @@
 :root[data-theme="dark"] .admin-console .btn-outline.danger { color: #f2a59c; border-color: #8b5a52; }
 .admin-console .btn:disabled { opacity: 0.55; cursor: not-allowed; }
 .admin-console .home-stats { margin-bottom: 26px; }
-/* Cards wrap their labels onto different numbers of lines, so line them up along the top:
-   every number and label then starts at the same height. */
-.admin-console .home-stat { align-items: start; }
-.admin-console .home-stat-go { align-self: center; }
 .admin-console .guide-search { max-inline-size: none; }
 .admin-console .home-layout { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); }
 
@@ -451,7 +447,7 @@
 }
 
 @media (max-width: 560px) {
-    .admin-console .home-stats { grid-template-columns: minmax(0, 1fr); }
+    .admin-console .home-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     /* Dark mode stays in the footer; the logo stands in for the name. */
     .admin-topbar .edition-language, .admin-topbar .admin-tag, .admin-topbar .edition-theme-btn, .admin-topbar .edition-brand-text { display: none; }
     .admin-topbar-inner { gap: 10px; padding-inline: 12px; }
@@ -468,7 +464,8 @@
 @media (prefers-reduced-motion: reduce) {
     .admin-console *, .admin-sidebar, .admin-switch-track, .admin-switch-knob { transition: none !important; scroll-behavior: auto !important; }
 }
-.admin-count-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
-.admin-count-row .guide-count { margin: 0; }
+/* The count line gets room above and below, so it does not run into the search box or the table. */
+.admin-count-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-block: 6px 16px; }
+.admin-count-row .guide-count { margin: 0; line-height: 1.55; }
 
 #admin-alerts, #admin-activity, #admin-guide-count { scroll-margin-top: 96px; }

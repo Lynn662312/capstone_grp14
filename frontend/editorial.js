@@ -110,11 +110,12 @@ function editorialNavButton(app, [route, label]) {
 }
 
 // The header row. When the logo, the tabs and the account controls do not fit on one line
-// (a narrow window, or a language with longer words), the tabs move to a row of their own.
+// (a narrow window, a long name, or a language with longer words), the wordmark is dropped
+// first and the logo stays; if that is still not enough, the tabs move to a row of their own.
 class EditorialMast extends React.Component {
     constructor(props) {
         super(props);
-        this.state = { stacked: false };
+        this.state = { layout: 'full' };
         this.fit = this.fit.bind(this);
     }
     componentDidMount() {
@@ -123,8 +124,20 @@ class EditorialMast extends React.Component {
             this.observer.observe(this.node);
         } else window.addEventListener('resize', this.fit);
         this.fit();
+        this.revealCurrent();
     }
-    componentDidUpdate() { this.fit(); }
+    componentDidUpdate() { this.fit(); this.revealCurrent(); }
+    // On a phone the tabs scroll sideways; when the page changes, bring its tab into view.
+    revealCurrent() {
+        const nav = this.node && this.node.querySelector('.edition-nav');
+        const current = nav && nav.querySelector(':scope > [aria-current="page"], :scope > .edition-menu[data-current="true"]');
+        const key = current ? current.textContent : '';
+        if (!nav || key === this.revealed) return;
+        this.revealed = key;
+        if (!current || nav.scrollWidth <= nav.clientWidth) return;
+        const row = nav.getBoundingClientRect(), tab = current.getBoundingClientRect();
+        nav.scrollLeft += tab.left - row.left - (row.width - tab.width) / 2;
+    }
     componentWillUnmount() {
         if (this.observer) this.observer.disconnect();
         else window.removeEventListener('resize', this.fit);
@@ -135,16 +148,23 @@ class EditorialMast extends React.Component {
         const nav = mast && mast.querySelector('.edition-nav');
         const account = mast && mast.querySelector('.edition-account');
         if (!brand || !nav || !account) return;
-        // Each part is measured at its natural width, which is the same on one row or two,
-        // so the header cannot flip back and forth.
+        // Each part is measured at its natural width, which is the same in every layout, so the
+        // header cannot flip back and forth. The wordmark is hidden in the compact layout, so its
+        // width (with the gap before it) is remembered from when it last showed.
+        const word = brand.querySelector('.edition-brand-text');
+        if (word && word.offsetWidth) this.wordWidth = word.offsetWidth + (parseFloat(getComputedStyle(brand).columnGap) || 0);
+        const logo = brand.getBoundingClientRect().width - (word && word.offsetWidth ? this.wordWidth : 0);
         const navGap = parseFloat(getComputedStyle(nav).columnGap) || 0;
         const tabs = Array.from(nav.children).reduce((sum, tab) => sum + tab.getBoundingClientRect().width, 0) + navGap * (nav.children.length - 1);
-        const gap = parseFloat(getComputedStyle(mast).columnGap) || 0;
-        const stacked = brand.getBoundingClientRect().width + tabs + account.scrollWidth + gap * 2 > mast.clientWidth;
-        if (stacked !== this.state.stacked) this.setState({ stacked });
+        const rest = tabs + account.scrollWidth + (parseFloat(getComputedStyle(mast).columnGap) || 0) * 2;
+        const room = mast.clientWidth;
+        const layout = logo + (this.wordWidth || 0) + rest <= room ? 'full' : logo + rest <= room ? 'compact' : 'stacked';
+        if (layout !== this.state.layout) this.setState({ layout });
     }
     render() {
-        return h('div', { ref: node => { this.node = node; }, className: 'edition-wrap edition-mast' + (this.state.stacked ? ' is-stacked' : '') }, this.props.children);
+        const { layout } = this.state;
+        return h('div', { ref: node => { this.node = node; },
+            className: 'edition-wrap edition-mast' + (layout === 'compact' ? ' is-compact' : layout === 'stacked' ? ' is-stacked' : '') }, this.props.children);
     }
 }
 

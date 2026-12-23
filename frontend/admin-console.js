@@ -8,6 +8,8 @@
 
 const ADMIN_SECTIONS = ['overview', 'questions', 'guides', 'services', 'security', 'admins'];
 // Pages a caregiver uses that an administrator never sees.
+// Public pages an administrator sees through the caregiver preview.
+const PUBLIC_VIEWS = ['knowledge', 'resources', 'navigator'];
 const CAREGIVER_ONLY_VIEWS = ['overview', 'agent', 'schedule', 'circles', 'logs', 'chat', 'profile'];
 const QUESTION_STATUSES = [['review', 'To review'], ['done', 'Done'], ['removed', 'Removed']];
 const QUESTION_STATUS_LABEL = Object.fromEntries(QUESTION_STATUSES);
@@ -45,6 +47,8 @@ const AUDIT_EVENTS = {
     'resource.removed': ['Removed a service listing', 'admin'],
     'resource.verified_changed': ['Changed a listing\u2019s verification', 'admin'],
     'question.updated': ['Updated an unanswered question', 'admin'],
+    'question.deleted': ['Deleted an unanswered question', 'admin'],
+    'question.bulk_deleted': ['Deleted every removed question', 'admin'],
     'admin.account_created': ['Created an administrator account', 'admin'],
     'security_alert.status_changed': ['Updated a security alert', 'admin'],
 };
@@ -138,6 +142,8 @@ function auditTarget(event) {
     const d = event.details || {};
     if (d.title) return '\u201C' + d.title + '\u201D';
     if (d.name) return '\u201C' + d.name + '\u201D';
+    if (event.event_type === 'question.bulk_deleted') return (d.count === 1 ? '1 question' : (d.count || 0) + ' questions');
+    if (event.event_type === 'question.deleted') return 'Question #' + event.target_id;
     if (event.target_type === 'unanswered_question') return 'Question #' + event.target_id + (d.status ? ' \u2192 ' + (QUESTION_STATUS_LABEL[d.status] || d.status) : '') + (d.remark_changed ? ' (remark edited)' : '');
     if (event.target_type === 'security_alert') return 'Alert #' + event.target_id + (d.status ? ' \u2192 ' + d.status : '');
     return '';
@@ -155,7 +161,7 @@ class AdminConsole extends React.Component {
             guideFilter: 'all', guideQuery: '', guidePage: 1, editor: null, editorMissing: false,
             security: null, securityStatus: 'idle', alerts: [], alertFilter: 'open', auditFilter: 'all', auditQuery: '', auditLimit: ADMIN_EVENTS_PER_PAGE,
             admins: [], adminsStatus: 'idle', adminForm: { name: '', email: '', password: '' }, showPassword: false,
-            busy: false,
+            busy: false, navOpen: false,
         };
         this.fileInput = null;
         this.lastSection = undefined;
@@ -169,6 +175,9 @@ class AdminConsole extends React.Component {
     }
 
     componentDidMount() {
+        // A public page's address (e.g. /guides) opens the caregiver preview.
+        const { view } = this.app.state;
+        if (PUBLIC_VIEWS.includes(view)) { this.startPreview(view); return; }
         this.enterSection();
         // The menu shows how many questions still need review on every page.
         if (!['overview', 'questions'].includes(this.currentSection())) this.loadQuestions();
@@ -176,6 +185,7 @@ class AdminConsole extends React.Component {
 
     componentDidUpdate() {
         const section = this.currentSection();
+        if (PUBLIC_VIEWS.includes(this.app.state.view)) { this.startPreview(this.app.state.view); return; }
         if (section !== this.lastSection) this.enterSection();
         else if (section && section.startsWith('guides/') && !this.state.editor && !this.state.editorMissing) this.syncEditor(section);
     }
@@ -192,16 +202,12 @@ class AdminConsole extends React.Component {
     }
 
     go(section, patch) {
-        if (patch) this.setState(patch);
+        this.setState({ navOpen: false, ...(patch || {}) });
         this.app.setState({ view: 'admin', adminSection: section, resourceDetail: null, knowledgeArticleId: null }, () => {
             const heading = document.querySelector('.admin-console h1');
             if (heading) heading.focus({ preventScroll: true });
             window.scrollTo(0, 0);
         });
-    }
-
-    preview(view) {
-        this.app.changeView(view);
     }
 
     async run(task, message) {
@@ -247,9 +253,37 @@ class AdminConsole extends React.Component {
         const remarkDrafts = { ...this.state.remarkDrafts };
         if ('remark' in body) delete remarkDrafts[question.id];
         this.setState({ questions: this.state.questions.map(q => q.id === question.id ? updated : q), remarkDrafts });
+        this.refreshQuestionCounts();
+        return true;
+    }
+
+    // Deleting takes a question out of the database for good; Removed only hides it.
+    async deleteQuestion(question) {
+        const text = question.redacted_question.replace(/\[[A-Z_]+\]/g, '\u2026');
+        if (!window.confirm('\u201C' + text.slice(0, 160) + '\u201D\n\n' + window.carebridgeTranslate('Delete this question for good? It is removed from the database and cannot be brought back.'))) return;
+        const deleted = await this.run(() => api('/admin/unanswered-questions/' + question.id, 'DELETE'), 'Question deleted.');
+        if (!deleted) return;
+        const remarkDrafts = { ...this.state.remarkDrafts };
+        delete remarkDrafts[question.id];
+        this.setState({ questions: this.state.questions.filter(q => q.id !== question.id), remarkDrafts });
+        this.refreshQuestionCounts();
+    }
+
+    async deleteRemovedQuestions() {
+        const count = this.questionCounts().removed || 0;
+        if (!count) return;
+        const label = count === 1 ? '1 removed question' : count + ' removed questions';
+        if (!window.confirm(window.carebridgeTranslate('Delete') + ' ' + label + '? ' + window.carebridgeTranslate('They are removed from the database and cannot be brought back.'))) return;
+        const result = await this.run(() => api('/admin/unanswered-questions?status=removed', 'DELETE'));
+        if (!result) return;
+        this.app.showToast((result.deleted === 1 ? '1 question' : result.deleted + ' questions') + ' deleted.');
+        this.setState({ questions: this.state.questions.filter(q => q.status !== 'removed') });
+        this.refreshQuestionCounts();
+    }
+
+    refreshQuestionCounts() {
         api('/admin/unanswered-questions/counts').then(questionCounts => this.setState({ questionCounts })).catch(() => {});
         this.app.refreshPrivate();
-        return true;
     }
 
     writeGuideFor(question) {
@@ -275,8 +309,7 @@ class AdminConsole extends React.Component {
                     h('th', { scope: 'col' }, 'Question'),
                     h('th', { scope: 'col' }, 'Asked'),
                     h('th', { scope: 'col' }, 'Status'),
-                    h('th', { scope: 'col' }, 'Remark'),
-                    h('th', { scope: 'col' }, h('span', { className: 'visually-hidden' }, 'Actions')))),
+                    h('th', { scope: 'col' }, 'Remark'))),
                 h('tbody', null, rows.map(q => {
                     const draft = remarkDrafts[q.id];
                     const remark = draft !== undefined ? draft : q.remark;
@@ -287,7 +320,11 @@ class AdminConsole extends React.Component {
                             h('p', { className: 'admin-question-text' }, redactedText(q.redacted_question)),
                             h('p', { className: 'admin-meta' }, q.language.toUpperCase(), ' \u00B7 ', q.reason, q.pii_redacted ? ' \u00B7 personal details removed' : ''),
                             q.knowledge_id && h('p', { className: 'admin-meta' }, 'Answered by ',
-                                h('button', { type: 'button', className: 'admin-link', onClick: () => this.app.goToGuide(q.knowledge_id) }, guideTitle(q.knowledge_id) || 'guide #' + q.knowledge_id))),
+                                h('button', { type: 'button', className: 'admin-link', onClick: () => this.app.goToGuide(q.knowledge_id) }, guideTitle(q.knowledge_id) || 'guide #' + q.knowledge_id)),
+                            h('div', { className: 'admin-row-actions admin-question-actions' },
+                                q.status === 'review' && h('button', { type: 'button', className: 'btn btn-outline small', disabled: busy, onClick: () => this.writeGuideFor(q) }, h(Icon, { name: 'edit', size: 14 }), 'Write a guide'),
+                                h('button', { type: 'button', className: 'btn btn-outline small danger', disabled: busy, title: 'Delete this question from the database for good',
+                                    onClick: () => this.deleteQuestion(q) }, h(Icon, { name: 'trash', size: 14 }), 'Delete'))),
                         h('td', { 'data-label': 'Asked', className: 'admin-asked-cell' },
                             h('strong', null, q.times_asked === 1 ? 'Once' : q.times_asked + ' times'),
                             h('span', { className: 'admin-meta' }, 'Last ' + adminDay(q.last_asked))),
@@ -304,11 +341,7 @@ class AdminConsole extends React.Component {
                                 h('button', { type: 'button', className: 'btn btn-primary small', disabled: busy, onClick: saveRemark }, 'Save remark'),
                                 h('button', { type: 'button', className: 'btn btn-outline small', disabled: busy, onClick: () => {
                                     const next = { ...remarkDrafts }; delete next[q.id]; this.setState({ remarkDrafts: next });
-                                } }, 'Undo'))),
-                        h('td', { 'data-label': 'Next step', className: 'admin-action-cell' },
-                            q.status === 'review'
-                                ? h('button', { type: 'button', className: 'btn btn-outline small', disabled: busy, onClick: () => this.writeGuideFor(q) }, h(Icon, { name: 'edit', size: 14 }), 'Write a guide')
-                                : h('span', { className: 'admin-meta' }, q.status === 'done' ? 'Done' : 'Not needed')));
+                                } }, 'Undo'))));
                 }))));
     }
 
@@ -327,9 +360,12 @@ class AdminConsole extends React.Component {
                 h('label', { className: 'guide-search' }, h(Icon, { name: 'search', size: 17 }),
                     h('input', { type: 'search', 'aria-label': 'Search questions and remarks', placeholder: 'Search questions and remarks', value: questionQuery,
                         onChange: (e) => this.setState({ questionQuery: e.target.value }) }))),
-            h('p', { className: 'guide-count', 'aria-live': 'polite' },
-                counts.review ? h('strong', null, counts.review + (counts.review === 1 ? ' question still needs' : ' questions still need') + ' review. ') : 'Every question has been reviewed. ',
-                'Set the status when you have dealt with one, and use the remark to say what was done.'),
+            h('div', { className: 'admin-count-row' },
+                h('p', { className: 'guide-count', 'aria-live': 'polite' },
+                    counts.review ? h('strong', null, counts.review + (counts.review === 1 ? ' question still needs' : ' questions still need') + ' review. ') : 'Every question has been reviewed. ',
+                    questionFilter === 'removed' ? 'Removed questions stay here until you delete them.' : 'Set the status when you have dealt with one, and use the remark to say what was done.'),
+                questionFilter === 'removed' && counts.removed > 0 && h('button', { type: 'button', className: 'btn btn-outline small danger', disabled: this.state.busy, onClick: () => this.deleteRemovedQuestions() },
+                    h(Icon, { name: 'trash', size: 14 }), 'Delete all removed (' + counts.removed + ')')),
             h('section', { className: 'panel admin-panel', 'aria-label': 'Questions' },
                 questionsStatus === 'loading' ? h('p', { className: 'admin-empty', role: 'status' }, 'Loading questions\u2026')
                     : questionsStatus === 'error' ? h('p', { className: 'admin-empty' }, 'Questions could not load. ', h('button', { type: 'button', className: 'admin-link', onClick: () => this.loadQuestions() }, 'Try again'))
@@ -778,35 +814,20 @@ class AdminConsole extends React.Component {
         return this.renderOverview();
     }
 
-    renderHeader(section) {
+    renderTopbar() {
         const app = this.app;
         const { view, language, user } = app.state;
         const name = cleanDisplayLabel(user.name);
-        const toReview = this.questionCounts().review || 0;
-        const main = [['overview', 'Overview'], ['questions', 'Questions', toReview], ['guides', 'Care guides'], ['services', 'Services'], ['security', 'Security']];
-        const more = [['admins', 'Administrators', false], ['knowledge', 'Care guides', true], ['resources', 'Find support', true], ['navigator', 'Care navigator', true]];
-        const isCurrent = (key) => key === 'guides' ? section === 'guides' || (section || '').startsWith('guides/') : section === key;
-        const closeMenu = (event) => { const menu = event.currentTarget.closest('details'); if (menu) menu.open = false; };
-        const moreCurrent = section === 'admins' || ['knowledge', 'resources', 'navigator'].includes(view);
-        return h('header', { className: 'editorial-header' },
-            h('div', { className: 'edition-wrap edition-mast' },
+        return h('header', { className: 'editorial-header admin-topbar' },
+            h('div', { className: 'admin-topbar-inner' },
+                h('button', { type: 'button', className: 'admin-menu-btn', 'aria-label': 'Admin menu', 'aria-expanded': this.state.navOpen, 'aria-controls': 'admin-sidebar',
+                    onClick: () => this.setState({ navOpen: !this.state.navOpen }) }, h(Icon, { name: this.state.navOpen ? 'close' : 'menu', size: 20 })),
                 h('button', { className: 'edition-brand', type: 'button', onClick: () => this.go('overview'), 'aria-label': 'Admin console home' },
                     h('span', { className: 'edition-brand-badge' }, h(BrandLogo, { size: 30 })),
                     h('span', { className: 'edition-brand-text' }, 'CareBridge'),
                     h('span', { className: 'admin-tag' }, 'Admin')),
-                h('nav', { className: 'edition-nav', 'aria-label': 'Admin navigation' },
-                    main.map(([key, label, count]) => h('button', { key, type: 'button', className: 'editorial-nav-item', 'aria-current': isCurrent(key) ? 'page' : undefined, onClick: () => this.go(key) },
-                        label, count ? h('span', { className: 'admin-nav-count', 'aria-label': ', ' + count + ' to review' }, count) : null)),
-                    h('details', { className: 'edition-menu', 'data-current': moreCurrent ? 'true' : undefined,
-                        onKeyDown: (event) => { if (event.key === 'Escape' && event.currentTarget.open) { event.currentTarget.open = false; event.currentTarget.querySelector('summary').focus(); } } },
-                        h('summary', null, 'More', h(Icon, { name: 'down', size: 13 })),
-                        h('div', { className: 'edition-menu-links' },
-                            more.map(([key, label, isPreview], index) => [
-                                index === 1 && h('p', { key: 'label', className: 'admin-menu-label' }, 'Public site, as readers see it'),
-                                h('button', { key, type: 'button', className: 'editorial-nav-item', 'aria-current': (isPreview ? view === key : section === key) ? 'page' : undefined,
-                                    onClick: (event) => { closeMenu(event); if (isPreview) this.preview(key); else this.go(key); } },
-                                    isPreview && h(Icon, { name: 'eye', size: 14 }), label)])))),
-                h('div', { className: 'edition-account' },
+                h('div', { className: 'edition-account admin-topbar-tools' },
+                    h(AdminPreviewSwitch, { on: false, onChange: () => this.startPreview() }),
                     h('button', { type: 'button', className: 'edition-theme-btn', title: 'Toggle dark mode', 'aria-label': 'Toggle dark mode', onClick: () => window.carebridgeTheme.toggle() }, h(Icon, { name: 'moon', size: 16 })),
                     h('label', { className: 'edition-language' },
                         h('select', { 'aria-label': 'Language / Bahasa / 语言', value: language, onChange: (event) => {
@@ -817,11 +838,54 @@ class AdminConsole extends React.Component {
                         } }, h('option', { value: 'en' }, 'English'), h('option', { value: 'ms' }, 'Bahasa Melayu'), h('option', { value: 'zh' }, '中文'))),
                     h('div', { className: 'edition-user' },
                         h('button', { type: 'button', className: 'edition-user-link', title: 'Sign-in security', 'aria-label': 'Sign-in security: ' + name,
-                            'aria-current': view === 'privacy' ? 'page' : undefined, onClick: () => this.preview('privacy') },
+                            'aria-current': view === 'privacy' ? 'page' : undefined, onClick: () => this.openPrivacy() },
                             h('span', { className: 'edition-avatar', 'aria-hidden': 'true' }, name.charAt(0).toUpperCase()),
                             h('span', { className: 'edition-user-name' }, name)),
                         h('button', { type: 'button', className: 'edition-account-action edition-logout-btn', title: 'Sign out', 'aria-label': 'Sign out', onClick: () => app.logout() },
                             h(Icon, { name: 'logout', size: 16 }))))));
+    }
+
+    renderSidebar(section) {
+        const { view } = this.app.state;
+        const toReview = this.questionCounts().review || 0;
+        const isCurrent = (key) => key === 'privacy' ? view === 'privacy'
+            : key === 'guides' ? section === 'guides' || (section || '').startsWith('guides/') : section === key;
+        const item = ([key, icon, label, count]) => h('li', { key },
+            h('button', { type: 'button', className: 'admin-nav-item', 'aria-current': isCurrent(key) ? 'page' : undefined,
+                onClick: () => key === 'privacy' ? this.openPrivacy() : this.go(key) },
+                h(Icon, { name: icon, size: 18 }), h('span', null, label),
+                count ? h('span', { className: 'admin-nav-count', 'aria-label': ', ' + count + ' to review' }, count) : null));
+        return h('nav', { id: 'admin-sidebar', className: 'admin-sidebar', 'aria-label': 'Admin navigation' },
+            h('p', { className: 'admin-nav-label' }, 'Manage'),
+            h('ul', null, [
+                ['overview', 'grid', 'Overview'],
+                ['questions', 'chat', 'Questions', toReview],
+                ['guides', 'book', 'Care guides'],
+                ['services', 'building', 'Services'],
+                ['security', 'shield', 'Security'],
+            ].map(item)),
+            h('p', { className: 'admin-nav-label' }, 'Settings'),
+            h('ul', null, [['admins', 'users', 'Administrators'], ['privacy', 'settings', 'Sign-in security']].map(item)),
+            h('button', { type: 'button', className: 'admin-nav-item admin-nav-preview', onClick: () => this.startPreview() },
+                h(Icon, { name: 'eye', size: 18 }), h('span', null, 'Preview caregiver site')),
+            h('p', { className: 'admin-boundary' }, h(Icon, { name: 'shield', size: 14 }),
+                h('span', null, 'Administrators cannot view, join or change families\u2019 care circles, care logs or chats.')));
+    }
+
+    openPrivacy() {
+        this.setState({ navOpen: false });
+        this.app.changeView('privacy');
+    }
+
+    // Shows the caregiver site as a visitor sees it. The admin account is set
+    // aside, not signed out, and comes back when the preview is switched off.
+    startPreview(view) {
+        const app = this.app;
+        this.setState({ navOpen: false });
+        app.setState({
+            adminPreview: { user: app.state.user, section: this.currentSection() || 'overview' },
+            user: null, view: view || 'overview', chatOpen: false, loginOpen: false, resourceDetail: null, knowledgeArticleId: null,
+        }, () => window.scrollTo(0, 0));
     }
 
     render() {
@@ -838,7 +902,7 @@ class AdminConsole extends React.Component {
             security: ['Security and audit', 'Alerts, sign-in problems and a record of who did what.'],
             admins: ['Administrators', 'People who can manage the public site. Add another administrator here.'],
         };
-        let content;
+        let content = null;
         if (section) {
             const [title, subtitle] = editing
                 ? [this.state.editor && this.state.editor.id ? 'Edit care guide' : 'New care guide', 'Readers see the guide exactly as you write it. New and edited guides show \u201CNot yet checked by a clinician\u201D until a check is recorded.']
@@ -855,20 +919,57 @@ class AdminConsole extends React.Component {
         else if (view === 'privacy') {
             content = typeof PrivacySecurityCenter !== 'undefined' && h(PrivacySecurityCenter, { app });
         }
-        else {
-            content = [
-                h('div', { key: 'bar', className: 'admin-preview-bar', role: 'note' },
-                    h('div', { className: 'edition-wrap' }, h(Icon, { name: 'eye', size: 16 }),
-                        h('span', null, 'Preview: this is the public site as visitors and caregivers see it.'),
-                        h('button', { type: 'button', className: 'text-link', onClick: () => this.go('overview') }, 'Back to the admin console'))),
-                h('div', { key: 'page' }, view === 'resources' ? h(EditorialDirectory, { app }) : view === 'navigator' ? app.renderNavigator() : app.renderKnowledge()),
-            ];
-        }
-        return h('div', { className: 'edition-frame' },
+        return h('div', { className: 'admin-shell' + (this.state.navOpen ? ' nav-open' : ''),
+            onKeyDown: (event) => { if (event.key === 'Escape' && this.state.navOpen) this.setState({ navOpen: false }); } },
             h('input', { type: 'file', accept: '.md,.markdown,.txt,text/markdown,text/plain', hidden: true, ref: (el) => { this.fileInput = el; },
                 onChange: (e) => { const file = e.target.files[0]; e.target.value = ''; this.readFile(file); } }),
-            this.renderHeader(section),
-            h('main', { className: 'edition-main', id: 'main' }, h('div', { className: 'edition-view' }, content)),
-            typeof EditorialFooter !== 'undefined' && h(EditorialFooter, { app }));
+            h('a', { className: 'skip-link admin-skip', href: '#main' }, 'Skip to content'),
+            this.renderTopbar(),
+            h('div', { className: 'admin-body' },
+                this.renderSidebar(section),
+                this.state.navOpen && h('button', { type: 'button', className: 'admin-scrim', 'aria-label': 'Close menu', tabIndex: -1, onClick: () => this.setState({ navOpen: false }) }),
+                h('div', { className: 'admin-main' },
+                    h('main', { className: 'edition-main', id: 'main' }, h('div', { className: 'edition-view' }, content)),
+                    typeof EditorialFooter !== 'undefined' && h(EditorialFooter, { app }))));
+    }
+}
+
+// The on/off switch for previewing the caregiver site.
+function AdminPreviewSwitch({ on, onChange }) {
+    return h('button', { type: 'button', role: 'switch', 'aria-checked': on ? 'true' : 'false', className: 'admin-switch' + (on ? ' on' : ''), onClick: onChange,
+        title: on ? 'Switch off to go back to the admin console' : 'See the site as caregivers see it' },
+        h('span', { className: 'admin-switch-track', 'aria-hidden': 'true' }, h('span', { className: 'admin-switch-knob' })),
+        h('span', { className: 'admin-switch-label' }, 'Preview'));
+}
+
+function endAdminPreview(app, section) {
+    const preview = app.state.adminPreview;
+    if (!preview) return;
+    app.setState({ user: preview.user, adminPreview: null, view: 'admin', adminSection: section || preview.section,
+        chatOpen: false, loginOpen: false, resourceDetail: null, knowledgeArticleId: null }, () => window.scrollTo(0, 0));
+}
+
+// Shown above the caregiver site while an administrator previews it.
+class AdminPreviewBar extends React.Component {
+    componentDidMount() { this.check(); }
+    componentDidUpdate() { this.check(); }
+
+    check() {
+        const app = this.props.app;
+        const { adminPreview, user, view, adminSection } = app.state;
+        if (!adminPreview) return;
+        // Someone signed in from the preview: that account replaces the admin one.
+        if (user) app.setState({ adminPreview: null });
+        // Back or Forward reached an admin page: leave the preview for it.
+        else if (view === 'admin') endAdminPreview(app, adminSection);
+    }
+
+    render() {
+        const app = this.props.app;
+        return h('div', { className: 'admin-preview-bar', role: 'region', 'aria-label': 'Caregiver site preview' },
+            h('div', { className: 'admin-preview-inner' },
+                h(Icon, { name: 'eye', size: 17 }),
+                h('p', null, h('strong', null, 'Preview. '), h('span', null, 'This is the site as caregivers and visitors see it. Private pages, such as care circles and logs, stay hidden from administrators.')),
+                h(AdminPreviewSwitch, { on: true, onChange: () => endAdminPreview(app) })));
     }
 }

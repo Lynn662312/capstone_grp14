@@ -112,6 +112,36 @@ def test_question_status_remark_and_counts(client):
     assert client.get('/api/admin/unanswered-questions/counts', headers=caregiver).status_code == 403
 
 
+def test_questions_can_be_deleted_for_good(client):
+    from backend.app import SessionLocal, UnansweredQuestion, record_unanswered_question
+    with SessionLocal() as db, db.begin():
+        for text in ('zzz delete me one', 'zzz delete me two', 'zzz keep me'):
+            record_unanswered_question(db, text, 'en', 'retrieval_only', None)
+    admin = sign_in(client, 'admin@demo.local')
+    caregiver = sign_in(client, 'caregiver@demo.local')
+    rows = {q['redacted_question']: q['id'] for q in client.get('/api/admin/unanswered-questions?status=all', headers=admin).json() if q['redacted_question'].startswith('zzz ')}
+    one, two, keep = rows['zzz delete me one'], rows['zzz delete me two'], rows['zzz keep me']
+
+    assert client.delete(f'/api/admin/unanswered-questions/{one}', headers=caregiver).status_code == 403
+    assert client.delete(f'/api/admin/unanswered-questions/{one}', headers=admin).status_code == 204
+    assert client.delete(f'/api/admin/unanswered-questions/{one}', headers=admin).status_code == 404
+
+    # Deleting in bulk only takes questions already marked removed.
+    assert client.delete('/api/admin/unanswered-questions?status=review', headers=admin).status_code == 422
+    assert client.delete('/api/admin/unanswered-questions?status=removed', headers=caregiver).status_code == 403
+    client.patch(f'/api/admin/unanswered-questions/{two}', headers=admin, json={'status': 'removed'})
+    removed_before = client.get('/api/admin/unanswered-questions/counts', headers=admin).json()['removed']
+    bulk = client.delete('/api/admin/unanswered-questions?status=removed', headers=admin)
+    assert bulk.status_code == 200 and bulk.json() == {'deleted': removed_before}
+    assert client.get('/api/admin/unanswered-questions/counts', headers=admin).json()['removed'] == 0
+    with SessionLocal() as db:
+        left = {r.id for r in db.query(UnansweredQuestion).filter(UnansweredQuestion.id.in_([one, two, keep]))}
+    assert left == {keep}
+    events = client.get('/api/admin/security-audit', headers=admin).json()['system_events']
+    assert any(e['event_type'] == 'question.deleted' and e['target_id'] == str(one) for e in events)
+    assert any(e['event_type'] == 'question.bulk_deleted' and e['details'] == {'count': removed_before} for e in events)
+
+
 def test_older_statuses_are_renamed_at_startup(client):
     from backend.app import SessionLocal, UnansweredQuestion, group_unanswered_questions
     with SessionLocal() as db, db.begin():

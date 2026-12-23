@@ -640,7 +640,7 @@ class App extends React.Component {
             profileSecurity: null,
             publicStatus: 'loading',
             search: '', city: '', resourceType: '', stageFilter: '', resourceDetail: null,
-            knowledgeArticleId: null, knowledgePage: 1, knowledgeTopic: '', knowledgeQuery: '', careMethods: [], researchPapers: {}, researchStatus: 'idle', adminSection: 'overview',
+            knowledgeArticleId: null, knowledgePage: 1, knowledgeTopic: '', knowledgeQuery: '', careMethods: [], researchPapers: {}, researchStatus: 'idle', adminSection: 'overview', adminPreview: null,
             navStage: 'Mild', navNeed: 'General support', navResult: null,
             chatOpen: false, chatQuestion: '', chatMessages: [{ who: 'assistant', text: 'Hello! I can help you find relevant information from the caregiving knowledge base. Ask about daily routines, home safety, communication or caregiver support.' }], chatLoading: false, clearChatConfirm: false,
             newCircleName: '', recipientName: '', circleStage: 'Mild', inviteEmail: '',
@@ -962,6 +962,8 @@ class App extends React.Component {
         }
     }
     changeView(view) {
+        // A dropdown menu left open closes when another page opens.
+        document.querySelectorAll('details.edition-menu[open]').forEach(menu => { menu.open = false; });
         const changed = view !== this.state.view || this.state.loginOpen;
         if (this.state.loginOpen) this.closeAuth();
         this.setState({ view, resourceDetail: null, knowledgeArticleId: null }, () => {
@@ -1054,7 +1056,7 @@ class App extends React.Component {
             this.setState({ busy: false, authError: err.message });
         }
     }
-    logout() { api('/auth/logout', 'POST', {}).catch(() => { }); localStorage.removeItem('carebridge_token'); this.setState({ user: null, circles: [], activeCircleId: null, tutorialCircleId: null, profileId: '', chatQuestion: '', chatMessages: this.loadHistory(null, null, ''), chatLoading: false, clearChatConfirm: false, view: 'overview' }); this.showToast('Signed out.'); }
+    logout() { api('/auth/logout', 'POST', {}).catch(() => { }); localStorage.removeItem('carebridge_token'); this.setState({ user: null, circles: [], activeCircleId: null, tutorialCircleId: null, profileId: '', chatQuestion: '', chatMessages: this.loadHistory(null, null, ''), chatLoading: false, clearChatConfirm: false, view: 'overview', adminPreview: null }); this.showToast('Signed out.'); }
     async runNavigation() {
         this.setState({ busy: true });
         try {
@@ -2350,6 +2352,7 @@ class App extends React.Component {
         }
         return h("div", { className: "editorial-app" + (this.state.chatOpen ? " chat-is-open" : "") + (this.state.view === 'chat' && !this.state.loginOpen ? " chat-view" : "") },
         h("div", { className: "edition-frame", inert: modal ? '' : undefined, "aria-hidden": modal ? true : undefined },
+            this.state.adminPreview && typeof AdminPreviewBar !== 'undefined' && h(AdminPreviewBar, { app: this }),
             h(EditorialHeader, { app: this }),
             h("main", { className: "edition-main" },
                 loginOpen ? this.renderLogin() : h('div', { className: 'edition-view' },

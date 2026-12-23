@@ -72,8 +72,10 @@ Refresh it with `python scripts/export_openapi.py` when API routes/models change
 | PATCH | `/api/admin/security-alerts/{alert_id}` |
 | GET | `/api/admin/security-audit` |
 | GET | `/api/admin/unanswered-questions` |
+| DELETE | `/api/admin/unanswered-questions` |
 | GET | `/api/admin/unanswered-questions/counts` |
 | PATCH | `/api/admin/unanswered-questions/{question_id}` |
+| DELETE | `/api/admin/unanswered-questions/{question_id}` |
 | POST | `/api/agent/care-log-drafts` |
 | POST | `/api/agent/care-log-drafts/{draft_id}/confirm` |
 | POST | `/api/agent/drafts/{draft_id}/confirm` |
@@ -192,8 +194,11 @@ unchanged.
 
 An account with role `admin` manages public content, anonymous feedback and
 other administrator accounts only. It signs in to its own console (`/admin`),
-which uses the caregiver site's look; caregiver pages such as `/`, `/circles`
-or `/chat` open the console instead.
+which uses the caregiver site's colours and type with a sidebar menu;
+caregiver pages such as `/`, `/circles` or `/chat` open the console instead.
+The console's Preview switch shows the caregiver site as a visitor sees it
+(public pages only) until it is switched off; public addresses such as
+`/knowledge` open that preview.
 
 - **No private family data.** An administrator cannot create a care circle
   (`POST /api/circles` returns 403), cannot be added to one (`POST
@@ -226,6 +231,11 @@ or `/chat` open the console instead.
   sends the question back to `review`. `{"resolved": true}` still closes a
   question. Statuses saved before this scheme (`new`, `planned`, `answered`,
   `dismissed`) are renamed at startup.
+  `DELETE /api/admin/unanswered-questions/{id}` deletes one question from the
+  database for good (204). `DELETE /api/admin/unanswered-questions?status=removed`
+  deletes every question marked `removed` and returns `{deleted}`; any other
+  status is refused with 422, so questions still to review are only deleted
+  one at a time. Both are recorded in the activity log.
 - **Activity log.** `GET /api/admin/security-audit?limit=1..500` (default 200)
   returns the newest entries that are not about a care circle, each as
   `{id, event_type, outcome, target_type, target_id, details, actor,

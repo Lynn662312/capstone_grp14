@@ -3419,6 +3419,36 @@ def admin_resolve_unanswered_question(
     return unanswered_out(row)
 
 
+@app.delete('/api/admin/unanswered-questions/{question_id}', status_code=204)
+def admin_delete_unanswered_question(question_id: int, db: Session = Depends(db_session), user: User = Depends(admin_user)):
+    """Delete one question from the database for good."""
+    row = db.get(UnansweredQuestion, question_id)
+    if not row:
+        raise HTTPException(404, 'Unanswered question entry not found')
+    status = question_status(row)
+    db.delete(row)
+    record_audit_event(db, SecurityAuditLog, event_type='question.deleted', actor_user_id=user.id,
+                       target_type='unanswered_question', target_id=question_id, details={'status': status})
+    db.commit()
+
+
+@app.delete('/api/admin/unanswered-questions')
+def admin_delete_removed_questions(
+    status_filter: str = Query(alias='status'),
+    db: Session = Depends(db_session),
+    user: User = Depends(admin_user),
+):
+    """Delete every question marked removed. Other statuses are deleted one at a time."""
+    if status_filter != 'removed':
+        raise HTTPException(422, 'Only removed questions can be deleted together. Delete other questions one at a time.')
+    count = db.scalar(select(func.count(UnansweredQuestion.id)).where(UnansweredQuestion.status == 'removed')) or 0
+    db.execute(delete(UnansweredQuestion).where(UnansweredQuestion.status == 'removed'))
+    record_audit_event(db, SecurityAuditLog, event_type='question.bulk_deleted', actor_user_id=user.id,
+                       target_type='unanswered_question', target_id='removed', details={'count': count})
+    db.commit()
+    return {'deleted': count}
+
+
 # Who did something, for the audit log. Administrators are named; other accounts
 # show only their number and a masked email, because the log is about account
 # security, not about the people using the site.

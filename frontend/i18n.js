@@ -430,3 +430,15 @@ const adminConsoleTranslationsV2 = [
     ['Questions to review', 'Soalan untuk disemak', '待审阅的问题'],
 ];
 for (const [en, ms, zh] of adminConsoleTranslationsV2) dictionary[en] = {ms, zh};
+
+const adminConsoleTranslationsV3 = [
+    ['Settings', 'Tetapan', '设置'],
+    ['Preview', 'Pratonton', '预览'],
+    ['Preview caregiver site', 'Pratonton laman penjaga', '预览照护者网站'],
+    ['Question deleted.', 'Soalan dipadam.', '问题已删除。'],
+    ['Delete this question for good? It is removed from the database and cannot be brought back.', 'Padam soalan ini secara kekal? Ia dibuang daripada pangkalan data dan tidak boleh dikembalikan.', '要永久删除此问题吗？它将从数据库中移除，无法恢复。'],
+    ['They are removed from the database and cannot be brought back.', 'Ia dibuang daripada pangkalan data dan tidak boleh dikembalikan.', '它们将从数据库中移除，无法恢复。'],
+    ['Removed questions stay here until you delete them.', 'Soalan yang dibuang kekal di sini sehingga anda memadamnya.', '已移除的问题会保留在这里，直到你删除它们。'],
+    ['This is the site as caregivers and visitors see it. Private pages, such as care circles and logs, stay hidden from administrators.', 'Inilah laman seperti yang dilihat oleh penjaga dan pelawat. Halaman peribadi, seperti bulatan penjagaan dan log, tersembunyi daripada pentadbir.', '这是照护者和访客看到的网站。照护圈和记录等私人页面不会向管理员显示。'],
+];
+for (const [en, ms, zh] of adminConsoleTranslationsV3) dictionary[en] = {ms, zh};

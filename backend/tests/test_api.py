@@ -41,7 +41,7 @@ def test_navigation_and_rag_retrieval(client):
     answer = response.json()
     assert answer['mode'] == 'retrieval_only'
     assert len(answer['citations']) > 0
-    assert 'demo' in answer['answer'].lower()
+    assert 'knowledge base' in answer['answer'].lower()
 
 
 def test_authorization_circle_tasks_logs(client):

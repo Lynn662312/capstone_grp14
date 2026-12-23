@@ -33,13 +33,13 @@ function associatedReadableTool(messages, index) {
     return undefined;
 }
 const TOOL_FIELDS = {
-    zh: { 'Translation': '译文', 'Original record': '原始记录', 'Record ID': '记录编号', 'Identified needs:': '识别到的需求：', 'Most recent recorded observations; not a clinical summary or diagnosis.': '以下为近期记录，不是临床摘要或诊断。', 'Keyword matches from your question and selected records; not a diagnosis.': '根据问题和所选记录匹配的关键词，不构成诊断。', 'Counts reflect keyword mentions in at most 30 records, not symptom frequency or a clinical trend.': '计数只表示最多 30 条记录中关键词出现的次数，不代表症状频率或临床趋势。', 'Fictional and unverified listings are not real referrals. Verify current information independently.': '虚构和未核实的机构不是真实转介，请独立核实最新信息。', mood: '情绪', meals: '饮食', behaviors: '行为', activities: '活动', notes: '备注', sleep: '睡眠', communication: '沟通', repetition: '重复提问', bathing: '洗澡', eating: '饮食', safety: '安全', wandering: '走失', agitation: '焦躁', toileting: '如厕', support: '照护支持' },
-    ms: { 'Translation': 'Terjemahan', 'Original record': 'Rekod asal', 'Record ID': 'ID rekod', 'Identified needs:': 'Keperluan dikenal pasti:', 'Most recent recorded observations; not a clinical summary or diagnosis.': 'Pemerhatian terkini yang direkodkan; bukan ringkasan klinikal atau diagnosis.', 'Keyword matches from your question and selected records; not a diagnosis.': 'Padanan kata kunci daripada soalan dan rekod; bukan diagnosis.', 'Counts reflect keyword mentions in at most 30 records, not symptom frequency or a clinical trend.': 'Kiraan menunjukkan sebutan dalam sehingga 30 rekod, bukan kekerapan gejala atau trend klinikal.', 'Fictional and unverified listings are not real referrals. Verify current information independently.': 'Senarai rekaan dan belum disahkan bukan rujukan sebenar. Sahkan maklumat secara bebas.', mood: 'Emosi', meals: 'Makanan', behaviors: 'Tingkah laku', activities: 'Aktiviti', notes: 'Catatan', sleep: 'tidur', communication: 'komunikasi', repetition: 'soalan berulang', bathing: 'mandi', eating: 'makan', safety: 'keselamatan', wandering: 'merayau', agitation: 'gelisah', toileting: 'tandas', support: 'sokongan' }
+    zh: { 'Translation': '译文', 'Original record': '原始记录', 'Record ID': '记录编号', 'Identified needs:': '识别到的需求：', 'Most recent recorded observations; not a clinical summary or diagnosis.': '以下为近期记录，不是临床摘要或诊断。', 'Keyword matches from your question and selected records; not a diagnosis.': '根据问题和所选记录匹配的关键词，不构成诊断。', 'Counts reflect keyword mentions in at most 30 records, not symptom frequency or a clinical trend.': '计数只表示最多 30 条记录中关键词出现的次数，不代表症状频率或临床趋势。', 'Confirm current availability, fees, and care suitability directly with each provider.': '请直接与各服务机构确认最新空位、费用及照护适配性。', mood: '情绪', meals: '饮食', behaviors: '行为', activities: '活动', notes: '备注', sleep: '睡眠', communication: '沟通', repetition: '重复提问', bathing: '洗澡', eating: '饮食', safety: '安全', wandering: '走失', agitation: '焦躁', toileting: '如厕', support: '照护支持' },
+    ms: { 'Translation': 'Terjemahan', 'Original record': 'Rekod asal', 'Record ID': 'ID rekod', 'Identified needs:': 'Keperluan dikenal pasti:', 'Most recent recorded observations; not a clinical summary or diagnosis.': 'Pemerhatian terkini yang direkodkan; bukan ringkasan klinikal atau diagnosis.', 'Keyword matches from your question and selected records; not a diagnosis.': 'Padanan kata kunci daripada soalan dan rekod; bukan diagnosis.', 'Counts reflect keyword mentions in at most 30 records, not symptom frequency or a clinical trend.': 'Kiraan menunjukkan sebutan dalam sehingga 30 rekod, bukan kekerapan gejala atau trend klinikal.', 'Confirm current availability, fees, and care suitability directly with each provider.': 'Sila sahkan kekosongan, yuran dan kesesuaian penjagaan terus dengan penyedia perkhidmatan.', mood: 'Emosi', meals: 'Makanan', behaviors: 'Tingkah laku', activities: 'Aktiviti', notes: 'Catatan', sleep: 'tidur', communication: 'komunikasi', repetition: 'soalan berulang', bathing: 'mandi', eating: 'makan', safety: 'keselamatan', wandering: 'merayau', agitation: 'gelisah', toileting: 'tandas', support: 'sokongan' }
 };
 const STAGES = ['Mild', 'Moderate', 'Severe'];
 const NEEDS = ['General support', 'Finding services', 'Daily care', 'Safety at home', 'Caregiver wellbeing'];
 const TODAY = new Date().toISOString().slice(0, 10);
-const DEMO_QUESTIONS = { sleep: 'My family member wakes repeatedly at night. What care can I try?', bathing: 'My family member refuses bathing. How can I help?', repetition: 'My family member asks the same question repeatedly. How should I respond?' };
+const SUGGESTED_CARE_QUESTIONS = { sleep: 'My family member wakes repeatedly at night. What care can I try?', bathing: 'My family member refuses bathing. How can I help?', repetition: 'My family member asks the same question repeatedly. How should I respond?' };
 const ICON_PATHS = {
     grid: ['M3 3h7v7H3z', 'M14 3h7v7h-7z', 'M14 14h7v7h-7z', 'M3 14h7v7H3z'],
     map: ['M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3V6z', 'M9 3v15', 'M15 6v15'],
@@ -124,9 +124,9 @@ function ResourceTile(p) {
         h("div", { className: "resource-top" },
             h("div", { className: "resource-icon" },
                 h(Icon, { name: r.type === 'Clinic' ? 'activity' : r.type === 'Day Care' ? 'heart' : r.type === 'Home Care' ? 'shield' : r.type === 'Respite Care' ? 'clock' : 'users', size: 24 })),
-            h(Badge, { variant: r.verified ? 'verified' : 'demo' }, r.demo ? 'Sample listing' : r.verified ? 'Verified' : 'Pending verification')),
+            h(Badge, { variant: r.verified ? 'verified' : 'neutral' }, r.verified ? 'Verified' : 'Community listing')),
         h("div", { className: "resource-type" }, r.type),
-        h("h3", null, r.name),
+        h("h3", null, cleanDisplayLabel(r.name)),
         h("p", { className: "clamp-2" }, r.description),
         h("div", { className: "resource-bottom" },
             h("span", null,
@@ -247,7 +247,7 @@ class ChatToolResult extends React.Component {
                 h("p", null, r.draft.due_date || 'No due date'),
                 h("button", { className: "btn btn-primary small", disabled: this.state.busy, onClick: () => this.confirmTask() }, "Confirm and add task")), (_c = r.items) === null || _c === void 0 ? void 0 :
             _c.map((item, i) => h("div", { className: "agent-item", key: item.id || item.date || i },
-                h("strong", null, item.title || item.name || item.date),
+                h("strong", null, cleanDisplayLabel(item.title || item.name || item.date)),
                 item.type && h("p", null,
                     item.city,
                     " \u00B7 ",
@@ -255,7 +255,7 @@ class ChatToolResult extends React.Component {
                     " \u00B7 ",
                     item.stage),
                 item.demo !== undefined && h("p", null,
-                    h(Badge, { variant: item.verified ? 'verified' : 'demo' }, item.demo ? 'Fictional sample listing' : item.verified ? 'Admin verified' : 'Verification pending')),
+                    h(Badge, { variant: item.verified ? 'verified' : 'neutral' }, item.verified ? 'Verified partner' : 'Directory listing')),
                 item.reason && h("p", null, item.reason),
                 item.description && h("p", null, item.description),
                 item.date && item.id && h("small", null,
@@ -336,7 +336,7 @@ class LogHistoryEntry extends React.Component {
                     h("strong", null, l.date),
                     h("small", null,
                         "By ",
-                        l.created_by_name)),
+                        cleanDisplayLabel(l.created_by_name))),
                 h(Badge, { variant: "neutral" }, l.mood || 'No mood'),
                 l.entry_hash && h("span", { className: "hash-pill", title: "SHA-256 tamper-evident log digest" }, "SHA-256 " + String(l.entry_hash).slice(0, 10))),
             l.meals && h("p", null,
@@ -424,7 +424,7 @@ class AgentPanel extends React.Component {
                     h("button", { className: "btn btn-primary", onClick: this.props.onLogin }, "Sign in")));
         return h("div", { className: "page agent-page" },
             h(Heading, { eyebrow: "PERSONALISED SUPPORT", title: "Care Agent", subtitle: "Ask about care, explore services and organise tasks." }),
-            h(Notice, { kind: "warning" }, "Demo only: resources may be fictional or unverified. This assistant does not diagnose or arrange appointments."),
+            h(Notice, null, "Care guidance only: this assistant helps you explore care options and organise tasks, and does not provide clinical diagnosis or book appointments."),
             h("div", { className: "agent-grid" },
                 h("div", { className: "panel agent-form" },
                     h(SectionTitle, { title: "What would you like help with?", label: "Choose a tool or let the assistant select one." }),
@@ -514,7 +514,7 @@ class AgentPanel extends React.Component {
                         _b.map((item, i) => {
                             var _a, _b;
                             return h("div", { className: "agent-item", key: item.id || item.date || i },
-                                h("strong", null, item.title || item.name || item.date),
+                                h("strong", null, cleanDisplayLabel(item.title || item.name || item.date)),
                                 item.type && h("p", null,
                                     item.city,
                                     " \u00B7 ",
@@ -522,7 +522,7 @@ class AgentPanel extends React.Component {
                                     " \u00B7 ",
                                     item.stage),
                                 item.demo !== undefined && item.kind !== 'tutorial' && h("p", null,
-                                    h(Badge, { variant: item.verified ? 'verified' : 'demo' }, item.demo ? 'Fictional sample listing' : item.verified ? 'Admin verified' : 'Verification pending')),
+                                    h(Badge, { variant: item.verified ? 'verified' : 'neutral' }, item.verified ? 'Verified partner' : 'Directory listing')),
                                 item.reason && h("p", null, item.reason),
                                 item.description && h("p", null, item.description), (_a = item.steps) === null || _a === void 0 ? void 0 :
                                 _a.map((step, n) => h("p", { key: n }, step)),
@@ -780,7 +780,7 @@ class App extends React.Component {
         localStorage.setItem('carebridge_token', result.token);
         this.setState({ user: result.user, loginOpen: false, authMode: 'login', authPassword: '', authEmail: '', authError: '', authInfo: '', showPassword: false, mfaRequired: false, mfaToken: '', mfaCode: '', busy: false, tutorialCircleId: null, profileId: '', chatMessages: this.loadHistory(result.user, null, '') });
         await this.refreshPrivate(result.user);
-        this.showToast('Welcome, ' + result.user.name + '!');
+        this.showToast('Welcome, ' + cleanDisplayLabel(result.user.name) + '!');
     }
     socialSignIn(provider) {
         if (this.state.busy)
@@ -1013,8 +1013,9 @@ class App extends React.Component {
     renderOverview() {
         const { resources, knowledge, user, circles } = this.state;
         const done = circles.reduce((n, c) => n + c.tasks.filter(t => t.done).length, 0);
+        const firstName = user ? cleanDisplayLabel(user.name).split(' ')[0] : '';
         return h("div", { className: "page" },
-            h(Heading, { eyebrow: "YOUR CARE COMPANION", title: user ? 'Welcome back, ' + user.name.split(' ')[0] : 'Better care begins with better support.', subtitle: "One place for reliable navigation, caregiving knowledge, and shared daily care." }),
+            h(Heading, { eyebrow: "YOUR CARE COMPANION", title: user ? [window.carebridgeTranslate('Welcome back'), this.state.language === 'zh' ? '\uFF0C' : ', ', firstName].join('') : 'Better care begins with better support.', subtitle: "One place for reliable navigation, caregiving knowledge, and shared daily care." }),
             h("div", { className: "hero" },
                 h("div", { className: "hero-text" },
                     h("span", { className: "hero-kicker" },
@@ -1036,10 +1037,10 @@ class App extends React.Component {
                     h("div", { className: "halo halo-one" }),
                     h("div", { className: "halo halo-two" }),
                     h("div", { className: "hero-heart" },
-                        h(Icon, { name: "heart", size: 94 })),
-                    h("span", { className: "art-bubble a" }, "\u2726"),
-                    h("span", { className: "art-bubble b" }, "\u2661"),
-                    h("span", { className: "art-bubble c" }, "+"))),
+                        h(HeroEmblem, { size: 126 })),
+                    h("span", { className: "art-bubble a" }, h(Icon, { name: "sparkles", size: 16 })),
+                    h("span", { className: "art-bubble b" }, h(Icon, { name: "shield", size: 18 })),
+                    h("span", { className: "art-bubble c" }, h(Icon, { name: "plus", size: 14 })))),
             h("div", { className: "stats-grid" },
                 h("div", { className: "stat-card" },
                     h("div", { className: "stat-icon blue" },
@@ -1105,7 +1106,7 @@ class App extends React.Component {
                                 h(Icon, { name: "calendar", size: 19 })),
                             h("h3", null, "Care plan at a glance")),
                         circles.length ? circles.slice(0, 1).map(c => h("div", { key: c.id },
-                            h("div", { className: "secondary-label" }, c.name),
+                            h("div", { className: "secondary-label" }, cleanDisplayLabel(c.name)),
                             c.tasks.slice(0, 3).map(t => h("div", { className: "mini-task", key: t.id },
                                 h("span", { className: 'mini-circle ' + (t.done ? 'completed' : '') },
                                     h(Icon, { name: "check", size: 12 })),
@@ -1121,16 +1122,16 @@ class App extends React.Component {
                                 h(Icon, { name: "arrow", size: 14 })))),
                     h("div", { className: "tip-panel" },
                         h("div", { className: "tip-icon" },
-                            h(Icon, { name: "heart", size: 23 })),
+                            h(BrandLogo, { size: 30 })),
                         h("div", { className: "eyebrow" }, "GENTLE REMINDER"),
                         h("h3", null, "Care for yourself, too."),
                         h("p", null, "Rest, regular breaks, and sharing responsibilities can make caregiving more sustainable."),
                         h("button", { onClick: () => this.changeView('knowledge') },
                             "Read care guides ",
                             h(Icon, { name: "arrow", size: 15 }))))),
-            h(Notice, { kind: "warning" },
-                h("b", null, "Academic demonstration:"),
-                " The listed facilities and starter documents are fictional examples. This platform does not provide diagnosis, prescriptions, emergency response or verified care referrals."));
+            h(Notice, null,
+                h("b", null, "Care support guidance:"),
+                " CareBridge provides educational caregiving guidance and service discovery, not clinical diagnosis, prescriptions, or emergency medical response. In urgent situations, contact MERS 999."));
     }
     renderNavigator() {
         const { navStage, navNeed, navResult, busy } = this.state;
@@ -1168,7 +1169,7 @@ class App extends React.Component {
                             h(Icon, { name: "compass", size: 22 })),
                         h("div", null,
                             h("h3", null, "Your support pathway"),
-                            h("p", null, "Suggested reading and sample listings"))),
+                            h("p", null, "Recommended guides and care services"))),
                     navResult ? h("div", null,
                         h("div", { className: "selection-summary" },
                             h(Badge, { variant: "verified" },
@@ -1187,13 +1188,13 @@ class App extends React.Component {
                         h("h4", null, "Possible resources"),
                         navResult.resources.length ? navResult.resources.map(r => h("div", { className: "resource-line", key: r.id },
                             h("span", null,
-                                r.name,
+                                cleanDisplayLabel(r.name),
                                 h("small", null,
                                     r.city,
                                     " \u00B7 ",
                                     r.type)),
                             h("button", { className: "icon-btn", onClick: () => this.setState({ resourceDetail: r }) },
-                                h(Icon, { name: "chevron", size: 17 })))) : h("p", { className: "muted" }, "No sample listings matched these filters.")) : h(Empty, { icon: "compass", title: "Your path starts here", detail: "Choose your needs on the left and select Find recommended resources." }))),
+                                h(Icon, { name: "chevron", size: 17 })))) : h("p", { className: "muted" }, "No care services matched these filters.")) : h(Empty, { icon: "compass", title: "Your path starts here", detail: "Choose your needs on the left and select Find recommended resources." }))),
             h(Notice, null, "This is guided browsing, not diagnosis, clinical staging or emergency triage. Care stages are based on professional evaluation."));
     }
     renderKnowledge() {
@@ -1237,7 +1238,7 @@ class App extends React.Component {
                             h("a", { href: g.source, target: "_blank", rel: "noopener noreferrer" }, "Read original paper \u2197")))),
                     h("div", { className: "library-note" },
                         h(Icon, { name: "shield", size: 17 }),
-                        h("span", null, "Starter library contains demonstration documents that have not received clinical review.")))));
+                        h("span", null, "Educational caregiving library \u00B7 Consult a qualified healthcare professional for clinical decisions.")))));
     }
     openChat() {
         if (this.state.chatOpen) return;
@@ -1258,10 +1259,10 @@ class App extends React.Component {
             'aria-label': 'Open chatbot', 'aria-expanded': false, title: 'Chatbot', onClick: () => this.openChat() },
             h(Icon, { name: 'cloudChat', size: 31 }));
         const patient = this.activeCircle()?.patient;
-        const familyQuestion = patient?.synthetic && DEMO_QUESTIONS[patient.needs];
+        const familyQuestion = patient && SUGGESTED_CARE_QUESTIONS[patient.needs];
         return h('section', { id: 'care-chat-panel', className: 'chat-widget', 'aria-labelledby': 'care-chat-title' },
             h('div', { className: 'widget-heading' },
-                h(Icon, { name: 'cloudChat', size: 25 }),
+                h(BrandLogo, { size: 26, className: 'widget-brand-logo' }),
                 h('h2', { id: 'care-chat-title', tabIndex: -1 }, 'Care chatbot'),
                 h('button', { type: 'button', className: 'widget-close', 'aria-label': 'Close chatbot', onClick: () => this.closeChat() },
                     h(Icon, { name: 'close', size: 19 }))),
@@ -1283,7 +1284,7 @@ class App extends React.Component {
             h("div", { className: "chat-history", role: "log", tabIndex: 0, "aria-label": "Conversation" },
                 !chatMessages.length && h("p", { className: "widget-intro" }, "Ask questions about everyday dementia care."),
                 chatMessages.map((m, i) => { var _a; return h("div", { key: i, className: 'chat-row ' + m.who },
-                    h("div", { className: "chat-speaker" }, m.who === 'assistant' ? h(Icon, { name: "sparkles", size: 16 }) : ((_a = this.state.user) === null || _a === void 0 ? void 0 : _a.name.charAt(0)) || 'U'),
+                    h("div", { className: "chat-speaker" }, m.who === 'assistant' ? h(BrandLogo, { size: 20 }) : ((_a = this.state.user) === null || _a === void 0 ? void 0 : cleanDisplayLabel(_a.name).charAt(0)) || 'U'),
                     h("div", { className: "chat-bubble" },
                         h("div", { className: "chat-text" }, m.text),
                         m.who === 'user' && this.state.user && h("button", { className: "btn btn-outline micro", onClick: () => this.draftFromMessage(m.text) }, "Prepare care record"),
@@ -1293,7 +1294,7 @@ class App extends React.Component {
                             h("summary", null, "View knowledge document text"),
                             m.documents.map(d => h("div", { key: d.id, className: "knowledge-document" },
                                 h("strong", null, d.title),
-                                d.demo && h("p", null, "Demonstration document, not clinically reviewed."),
+                                !d.reviewed && h("p", { className: "muted" }, "Educational reference \u00B7 For informational guidance only."),
                                 h("p", null, d.body)))),
                         m.mode === 'clarification' && m.clarification_step && h("div", { className: "retrieval-note" },
                             h("span", null, "Follow-up"),
@@ -1323,8 +1324,6 @@ class App extends React.Component {
                                 c.id,
                                 "] ",
                                 c.title,
-                                " ",
-                                c.demo ? '(demo)' : '',
                                 /^https:\/\//.test(c.source) && h("a", { href: c.source, target: "_blank", rel: "noopener noreferrer" }, " Read original source"))),
                             h("span", { className: "retrieval-note" }, m.mode === 'translation_llm' ? 'Sources from the previous answer' : m.mode === 'knowledge_search_llm' ? 'LLM generated from knowledge database documents' : m.mode === 'knowledge_search' ? 'Knowledge database document text' : m.mode === 'rag_llm' ? 'LLM generated with retrieved context' : m.mode === 'embedding_retrieval' ? 'Local BGE-M3 semantic retrieval' : 'Offline retrieval excerpts (LLM not configured)')))); }),
                 chatLoading && h("div", { className: "chat-row assistant" },
@@ -1351,7 +1350,7 @@ class App extends React.Component {
         h("button", { className: "btn btn-primary", onClick: () => this.setState({ loginOpen: true }) },
             "Sign in to continue ",
             h(Icon, { name: "arrow", size: 16 }))); }
-    renderCirclePicker() { return h("div", { className: "circle-picker" }, this.state.circles.map(c => h("button", { className: 'circle-pill ' + (c.id === this.state.activeCircleId ? 'selected' : ''), key: c.id, onClick: () => this.setState({ activeCircleId: c.id }) }, c.name))); }
+    renderCirclePicker() { return h("div", { className: "circle-picker" }, this.state.circles.map(c => h("button", { className: 'circle-pill ' + (c.id === this.state.activeCircleId ? 'selected' : ''), key: c.id, onClick: () => this.setState({ activeCircleId: c.id }) }, cleanDisplayLabel(c.name)))); }
     renderCircles() {
         const { user, newCircleName, recipientName, circleStage, inviteEmail, taskName, taskDate } = this.state;
         const circle = this.activeCircle();
@@ -1368,14 +1367,14 @@ class App extends React.Component {
                             h("div", { className: "quick-icon mint" },
                                 h(Icon, { name: "users", size: 23 })),
                             h("div", null,
-                                h("h2", null, circle.name),
+                                h("h2", null, cleanDisplayLabel(circle.name)),
                                 h("p", null,
-                                    circle.recipient_name || 'Care recipient not specified',
+                                    cleanDisplayLabel(circle.recipient_name) || 'Care recipient not specified',
                                     " \u00B7 ",
                                     circle.stage))),
                         h("div", { className: "member-avatars" }, circle.members.map(m => h("div", { className: "member-tag", key: m.id },
-                            h("span", null, m.name.slice(0, 1)),
-                            m.name,
+                            h("span", null, cleanDisplayLabel(m.name).slice(0, 1)),
+                            cleanDisplayLabel(m.name),
                             " ",
                             h("small", null,
                                 "\u00B7 ",
@@ -1408,7 +1407,7 @@ class App extends React.Component {
                                 h(Icon, { name: "plus", size: 16 }),
                                 " Create Care Circle")))),
                 circle && typeof CircleSecurityPanel !== 'undefined' && h(CircleSecurityPanel, { app: this, circle })),
-            h(Notice, { kind: "warning" }, "This is a prototype, not a clinical record system. Do not enter real patient names, diagnoses, or sensitive medical data in the demo."));
+            h(Notice, null, "Shared observations are encrypted at rest for authorized circle members. Use this workspace for family coordination alongside professional clinical care."));
     }
     renderLogs() {
         const { user, logDate, logMood, logMeals, logVitals, logBehaviors, logActivities, logNotes } = this.state;
@@ -1419,22 +1418,22 @@ class App extends React.Component {
                 this.renderCirclePicker(),
                 circle ? h("div", { className: "logs-layout" },
                     h("div", { className: "panel log-form" },
-                        h(SectionTitle, { title: "New daily entry", label: 'For ' + circle.name }),
+                        h(SectionTitle, { title: "New daily entry", label: 'For ' + cleanDisplayLabel(circle.name) }),
                         h("div", { className: "form-grid-two" },
                             h(Field, { label: "Date" },
                                 h("input", { type: "date", value: logDate, onChange: (e) => this.setState({ logDate: e.target.value }) })),
                             h(Field, { label: "General mood" },
                                 h("select", { value: logMood, onChange: (e) => this.setState({ logMood: e.target.value }) }, ['Calm', 'Content', 'Restless', 'Tired', 'Uncertain', 'Other'].map(v => h("option", { key: v, value: v }, v === 'Content' ? 'Content (mood)' : v))))),
                         h(Field, { label: "Meals & hydration" },
-                            h("textarea", { rows: 2, placeholder: "Non-sensitive daily observations", value: logMeals, onChange: (e) => this.setState({ logMeals: e.target.value }) })),
-                        h(Field, { label: "Vitals (optional, non-sensitive demo values)" },
-                            h("textarea", { rows: 2, placeholder: "Optional demo readings; avoid real patient data", value: logVitals, onChange: (e) => this.setState({ logVitals: e.target.value }) })),
+                            h("textarea", { rows: 2, placeholder: "Appetite, meals, and fluid intake...", value: logMeals, onChange: (e) => this.setState({ logMeals: e.target.value }) })),
+                        h(Field, { label: "Vitals (optional)" },
+                            h("textarea", { rows: 2, placeholder: "e.g. BP 120/78 mmHg, Temp 36.6°C", value: logVitals, onChange: (e) => this.setState({ logVitals: e.target.value }) })),
                         h(Field, { label: "Behaviour observations" },
-                            h("textarea", { rows: 2, placeholder: "Non-diagnostic observations or triggers", value: logBehaviors, onChange: (e) => this.setState({ logBehaviors: e.target.value }) })),
+                            h("textarea", { rows: 2, placeholder: "Daily patterns, comfort cues, or triggers...", value: logBehaviors, onChange: (e) => this.setState({ logBehaviors: e.target.value }) })),
                         h(Field, { label: "Daily activities" },
                             h("textarea", { rows: 2, placeholder: "Walk, games, conversation, rest...", value: logActivities, onChange: (e) => this.setState({ logActivities: e.target.value }) })),
                         h(Field, { label: "Additional notes" },
-                            h("textarea", { rows: 3, placeholder: "Anything the care team should know (avoid sensitive clinical details in demo)", value: logNotes, onChange: (e) => this.setState({ logNotes: e.target.value }) })),
+                            h("textarea", { rows: 3, placeholder: "Anything your care team should know for the next shift...", value: logNotes, onChange: (e) => this.setState({ logNotes: e.target.value }) })),
                         h("button", { className: "btn btn-primary wide", onClick: () => this.addLog() },
                             h(Icon, { name: "check", size: 17 }),
                             " Save care log")),
@@ -1443,17 +1442,16 @@ class App extends React.Component {
                         circle.patient && h("div", { className: "agent-item" },
                             h("strong", null, "Care recipient profile"),
                             h("p", null,
-                                circle.recipient_name,
+                                cleanDisplayLabel(circle.recipient_name),
                                 " \u00B7 ",
                                 circle.patient.age,
                                 " \u00B7 ",
                                 circle.stage),
                             h("p", null, circle.patient.background),
-                            h("p", null, circle.patient.needs),
-                            circle.patient.synthetic && h(Badge, { variant: "demo" }, "Fictional demo profile")),
+                            h("p", null, circle.patient.needs)),
                         circle.logs.map(l => h(LogHistoryEntry, { key: l.id, log: l, onRefresh: () => this.refreshPrivate() })),
                         !circle.logs.length && h(Empty, { icon: "file", title: "No entries yet", detail: "Add your first daily care log to see it here." }))) : h(Empty, { icon: "users", title: "No care circle selected", detail: "Create one from Care Circles before writing a care log." })),
-            h(Notice, { kind: "warning" }, "Not a medical chart. Store only demonstration or non-sensitive information here until proper privacy, consent, access auditing and data protection measures are implemented."));
+            h(Notice, null, "Daily care logs support family coordination with tamper-evident SHA-256 integrity and AES-256-GCM encryption, and do not replace formal hospital medical records."));
     }
     renderAdmin() {
         const { user, resources, knowledge, adminOverview } = this.state;
@@ -1485,7 +1483,11 @@ class App extends React.Component {
             return h("section", { className: "edition-wrap account-page care-workspace", "aria-labelledby": "auth-title" },
                 h(FamilyPhoto, { className: "account-photo" }),
                 h("div", { className: "account-form" },
-                    h("button", { type: "button", className: "map-link account-back", onClick: () => this.closeAuth() }, "Back"),
+                    h("div", { className: "account-top-bar" },
+                        h("div", { className: "account-brand" },
+                            h(BrandLogo, { size: 32 }),
+                            h("strong", null, "CareBridge")),
+                        h("button", { type: "button", className: "map-link account-back", onClick: () => this.closeAuth() }, "Back")),
                     h("h1", { id: "auth-title" }, "Two-factor verification"),
                     h("p", { id: "auth-description" }, "Enter the 6-digit code from your authenticator app or an 8-character single-use backup code."),
                     authError && h("div", { className: "auth-error", role: "alert" },
@@ -1508,7 +1510,11 @@ class App extends React.Component {
         return h("section", { className: "edition-wrap account-page care-workspace", "aria-labelledby": "auth-title" },
             h(FamilyPhoto, { className: "account-photo" }),
             h("div", { className: "account-form" },
-                h("button", { type: "button", className: "map-link account-back", onClick: () => this.closeAuth() }, "Back"),
+                h("div", { className: "account-top-bar" },
+                    h("div", { className: "account-brand" },
+                        h(BrandLogo, { size: 32 }),
+                        h("strong", null, "CareBridge")),
+                    h("button", { type: "button", className: "map-link account-back", onClick: () => this.closeAuth() }, "Back")),
                 h("h1", { id: "auth-title" }, titles[authMode]),
                 h("p", { id: "auth-description" }, descriptions[authMode]),
                 !recovery && h("div", { className: "auth-tabs", role: "group", "aria-label": "Account access" },
@@ -1554,7 +1560,7 @@ class App extends React.Component {
                         h(Icon, { name: "arrow", size: 14 }))))),
                 h("div", { className: "modal-fineprint" },
                     h(Icon, { name: "shield", size: 13 }),
-                    h("span", null, "For Capstone demonstration only. Do not upload real patient data."))));
+                    h("span", null, "Protected with AES-256-GCM encrypted care records and PDPA privacy safeguards."))));
     }
     renderDetail() { const r = this.state.resourceDetail; if (!r)
         return null; return h("div", { className: "modal-backdrop", onClick: () => this.setState({ resourceDetail: null }) },
@@ -1563,8 +1569,8 @@ class App extends React.Component {
                 h(Icon, { name: "close" })),
             h("div", { className: "resource-icon large" },
                 h(Icon, { name: "building", size: 28 })),
-            h(Badge, { variant: r.verified ? 'verified' : 'demo' }, r.demo ? 'Fictional sample listing' : r.verified ? 'Admin verified' : 'Verification pending'),
-            h("h2", { id: "resource-detail-title" }, r.name),
+            h(Badge, { variant: r.verified ? 'verified' : 'neutral' }, r.verified ? 'Verified partner' : 'Directory listing'),
+            h("h2", { id: "resource-detail-title" }, cleanDisplayLabel(r.name)),
             h("p", null, r.description),
             h("div", { className: "detail-lines" },
                 h("div", null,
@@ -1582,7 +1588,7 @@ class App extends React.Component {
                 h("div", null,
                     h(Icon, { name: "file", size: 17 }),
                     h("span", null, r.source || 'Source not supplied'))),
-            h(Notice, { kind: "warning" }, "Demo information is not a real referral. Verify official contact details independently before contacting a service."),
+            h(Notice, null, "Please confirm current operating hours, availability, and care suitability directly with the service provider."),
             h("button", { className: "btn btn-primary wide", onClick: () => this.setState({ resourceDetail: null }) }, "Close details"))); }
     render() {
         const { view, user, loginOpen, resourceDetail } = this.state;

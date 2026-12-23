@@ -63,7 +63,7 @@ def test_standalone_recommend_endpoint_handles_situational_matches_and_budget_re
     assert tool['count'] >= 1
     assert any(item['id'] == 'MY-MOCK-001' for item in tool['items'])
     assert tool['extracted_needs']
-    assert 'Cempaka Day Centre (Demo)' in body['answer']
+    assert 'Cempaka Day Centre' in body['answer']
 
     # Over-constrained budget triggers actionable +25%/+50% and drop-filter relaxations.
     strict = client.post(RECOMMEND, json={
@@ -124,7 +124,7 @@ def test_llm_dual_mode_enriches_filters_and_gracefully_falls_back_on_error(statu
                 'care_needs': ['home_visit'],
                 'service_rationale': 'Home care supports seniors comfortably in their own home.',
             })
-        return 'Based on the demo directory, Banyan Home Support (Demo) in George Town offers Mandarin-speaking home visits at RM 1,500/month with a 5.0 rating.'
+        return 'Based on the directory, Banyan Home Support in George Town offers Mandarin-speaking home visits at RM 1,500/month with a 5.0 rating.'
 
     monkeypatch.setattr(core, 'request_llm', mock_llm)
     res = client.post(RECOMMEND, json={
@@ -141,7 +141,7 @@ def test_llm_dual_mode_enriches_filters_and_gracefully_falls_back_on_error(statu
     assert tool['facility_filters']['service'] == 'home_care'
     assert 'min_rating' not in tool['facility_filters']
     assert any(item['id'] == 'MY-MOCK-019' for item in tool['items'])
-    assert 'Banyan Home Support (Demo)' in body['answer']
+    assert 'Banyan Home Support' in body['answer']
     assert len(calls) == 2
 
     # When external AI fails, agent seamlessly falls back to local situational rules.

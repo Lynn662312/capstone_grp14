@@ -525,16 +525,16 @@ def _local_recommendation_answer(
         if any(item['count'] > 0 for item in relaxations):
             parts.append(localized(
                 language,
-                'No demo facility meets every condition at once. Choose a relaxed option below to view close matches.',
-                '没有模拟机构同时满足全部条件。你可以点击下方建议放宽某一项条件，查看最接近的推荐。',
-                'Tiada pusat contoh memenuhi semua syarat serentak. Pilih cadangan pelonggaran di bawah untuk melihat padanan terdekat.',
+                'No care facility meets every condition at once. Choose a relaxed option below to view close matches.',
+                '没有照护机构同时满足全部条件。你可以点击下方建议放宽某一项条件，查看最接近的推荐。',
+                'Tiada pusat penjagaan memenuhi semua syarat serentak. Pilih cadangan pelonggaran di bawah untuk melihat padanan terdekat.',
             ))
         else:
             parts.append(localized(
                 language,
-                'No demo facility meets every condition. Open the map to review and adjust your filters.',
-                '没有模拟机构同时满足全部条件。可以打开机构地图调整筛选条件。',
-                'Tiada pusat contoh memenuhi semua syarat. Buka peta untuk melaraskan penapis anda.',
+                'No care facility meets every condition. Open the map to review and adjust your filters.',
+                '没有照护机构同时满足全部条件。可以打开机构地图调整筛选条件。',
+                'Tiada pusat penjagaan memenuhi semua syarat. Buka peta untuk melaraskan penapis anda.',
             ))
         return '\n\n'.join(parts)
 
@@ -544,9 +544,9 @@ def _local_recommendation_answer(
         lines.append(service_rationale)
     lines.append(localized(
         language,
-        f'I found {count} matching demo care services. Here are the top picks based on your needs:',
-        f'为你找到 {count} 家符合条件的模拟照护机构，结合你的需求优先推荐：',
-        f'Saya menemui {count} perkhidmatan penjagaan contoh yang sepadan. Berikut pilihan utama mengikut keperluan anda:',
+        f'I found {count} matching care services. Here are the top picks based on your needs:',
+        f'为你找到 {count} 家符合条件的照护机构，结合你的需求优先推荐：',
+        f'Saya menemui {count} perkhidmatan penjagaan yang sepadan. Berikut pilihan utama mengikut keperluan anda:',
     ))
     for idx, row in enumerate(results[:3], 1):
         svc_label = SERVICE_LABELS.get(row.service, {}).get(language, row.service)

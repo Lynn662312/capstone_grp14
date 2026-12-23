@@ -41,7 +41,8 @@ from backend.facility_directory import (
 from backend import patient_status
 from backend.transactions import locked_row, write_transaction
 from backend.care_memory import register_memory
-from backend.care_schedule import register_schedule
+# Dates are Malaysian dates (UTC+8), whatever time zone the server runs in.
+from backend.care_schedule import register_schedule, today_local
 from backend.care_service_agent import register_care_service_agent
 from backend.assistant import register_assistant
 from backend.chat_history import register_chat_history
@@ -1778,7 +1779,7 @@ def record_unanswered_question(db: Session, question: str, language: str | None,
     if not scrubbed:
         return
     scrubbed = scrubbed[:1000]
-    today = datetime.combine(date.today(), datetime.min.time())
+    today = datetime.combine(today_local(), datetime.min.time())
     fingerprint = question_fingerprint(scrubbed)
     existing = db.scalar(select(UnansweredQuestion).where(
         UnansweredQuestion.question_hash == fingerprint, UnansweredQuestion.status == 'review').limit(1))
@@ -1812,7 +1813,7 @@ def prepare_care_log_draft(db: Session, user: User, circle_id: int, text_value: 
     db.add(draft)
     db.flush()
     return {'id':draft.id, 'circle_id':circle.id, 'recipient_name':circle.recipient_name,
-            'date':date.today().isoformat(), 'notes':text_value}
+            'date':today_local().isoformat(), 'notes':text_value}
 
 
 
@@ -1872,7 +1873,7 @@ async def build_patient_status(db: Session, circle: Circle, data: PatientStatusI
     language = language_override or patient_status.pick_language(data.question, previous, data.response_language)
     intent, query = patient_status.resolve_lookup(data.question, previous)
     try:
-        start, end = patient_status.lookup_range(query, date.today())
+        start, end = patient_status.lookup_range(query, today_local())
     except ValueError:
         raise HTTPException(422, 'Use valid YYYY-MM-DD dates in ascending order, within 90 days') from None
     sources = []
@@ -2543,7 +2544,7 @@ async def execute_agent_tool(data: AgentRequest, db: Session, user: User):
         elif action == 'extract':
             result['notice'] = 'Keyword matches from your question and selected records; not a diagnosis.'
         elif action == 'compare':
-            today = date.today(); current_start=(today-timedelta(days=6)).isoformat(); previous_start=(today-timedelta(days=13)).isoformat(); today_text=today.isoformat()
+            today = today_local(); current_start=(today-timedelta(days=6)).isoformat(); previous_start=(today-timedelta(days=13)).isoformat(); today_text=today.isoformat()
             previous=[x for x in logs if previous_start <= x.date < current_start]
             current=[x for x in logs if current_start <= x.date <= today_text]
             result['comparison']={'current_start':current_start,'current_end':today_text,'previous_start':previous_start,
@@ -3499,7 +3500,7 @@ def ensure_preview_account(db: Session) -> User:
     if account.role != 'caregiver':
         raise HTTPException(409, 'The preview account is not a caregiver account.')
     if db.scalar(select(Membership).where(Membership.user_id == account.id).limit(1)) is None:
-        today = date.today()
+        today = today_local()
         circle = Circle(name='Demo Family Care Circle', recipient_name='Mak Siti', stage='Moderate', created_by=account.id)
         db.add(circle)
         db.flush()

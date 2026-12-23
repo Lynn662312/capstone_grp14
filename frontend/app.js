@@ -797,7 +797,7 @@ class App extends React.Component {
             this.setState({ chatSessions: [], chatSessionsStatus: 'idle', activeChatId: user ? this.storedChatId() : '', renamingChatId: '', profileSecurity: null });
             if (user && this.pendingChatId) { const pending = this.pendingChatId; this.pendingChatId = null; this.openChatSession(pending); }
         }
-        if (user && this.state.chatSessionsStatus === 'idle' && (this.state.view === 'chat' || this.state.view === 'profile')) this.refreshChatSessions();
+        if (user && this.state.chatSessionsStatus === 'idle' && (this.state.view === 'chat' || this.state.view === 'profile' || this.state.view === 'overview')) this.refreshChatSessions();
         if (user && this.state.view === 'profile' && !this.state.profileSecurity) this.loadProfileSecurity();
         if (this.state.view === 'chat' && (previous.chatMessages !== chatMessages || previous.chatLoading !== chatLoading || previous.view !== 'chat')) {
             const pageHistory = document.querySelector('.chat-page .chat-history');
@@ -1301,128 +1301,134 @@ class App extends React.Component {
             this.setState({ logMeals: '', logVitals: '', logBehaviors: '', logActivities: '', logNotes: '' });
         }, 'Care log saved.');
     }
+    // Signed-in home: what needs attention now, and one click to each task.
     renderOverview() {
-        const { resources, knowledge, user, circles } = this.state;
-        const done = circles.reduce((n, c) => n + c.tasks.filter(t => t.done).length, 0);
+        const { resources, user, circles, chatSessions, chatSessionsStatus } = this.state;
         const firstName = user ? cleanDisplayLabel(user.name).split(' ')[0] : '';
-        return h("div", { className: "page" },
-            h(Heading, { eyebrow: "YOUR CARE COMPANION", title: user ? [window.carebridgeTranslate('Welcome back'), this.state.language === 'zh' ? '\uFF0C' : ', ', firstName].join('') : 'Better care begins with better support.', subtitle: "One place for reliable navigation, caregiving knowledge, and shared daily care." }),
-            h("div", { className: "hero" },
-                h("div", { className: "hero-text" },
-                    h("span", { className: "hero-kicker" },
-                        h(Icon, { name: "sparkles", size: 15 }),
-                        " CARE WITH CONFIDENCE"),
-                    h("h2", null,
-                        "Every small act of care",
-                        h("br", null),
-                        "makes a difference."),
-                    h("p", null, "Explore support services, find practical information, and stay connected with your care team \u2014 all in one place."),
-                    h("div", { className: "hero-ctas" },
-                        h("button", { className: "btn btn-white", onClick: () => this.changeView('resources') },
-                            "Explore resources ",
-                            h(Icon, { name: "arrow", size: 17 })),
-                        h("button", { className: "hero-link", onClick: () => this.changeView('navigator') },
-                            "Find guided support ",
-                            h(Icon, { name: "chevron", size: 16 })))),
-                h("div", { className: "hero-art", "aria-hidden": "true" },
-                    h("div", { className: "halo halo-one" }),
-                    h("div", { className: "halo halo-two" }),
-                    h("div", { className: "hero-heart" },
-                        h(HeroEmblem, { size: 126 })),
-                    h("span", { className: "art-bubble a" }, h(Icon, { name: "sparkles", size: 16 })),
-                    h("span", { className: "art-bubble b" }, h(Icon, { name: "shield", size: 18 })),
-                    h("span", { className: "art-bubble c" }, h(Icon, { name: "plus", size: 14 })))),
-            h("div", { className: "stats-grid" },
-                h("div", { className: "stat-card" },
-                    h("div", { className: "stat-icon blue" },
-                        h(Icon, { name: "building" })),
-                    h("div", null,
-                        h("div", { className: "stat-number" }, resources.length),
-                        h("span", null, "Support resources"))),
-                h("div", { className: "stat-card" },
-                    h("div", { className: "stat-icon green" },
-                        h(Icon, { name: "book" })),
-                    h("div", null,
-                        h("div", { className: "stat-number" }, knowledge.length),
-                        h("span", null, "Knowledge guides"))),
-                h("div", { className: "stat-card" },
-                    h("div", { className: "stat-icon amber" },
-                        h(Icon, { name: "users" })),
-                    h("div", null,
-                        h("div", { className: "stat-number" }, circles.length),
-                        h("span", null, "Your care circles"))),
-                h("div", { className: "stat-card" },
-                    h("div", { className: "stat-icon rose" },
-                        h(Icon, { name: "check" })),
-                    h("div", null,
-                        h("div", { className: "stat-number" }, done),
-                        h("span", null, "Tasks completed")))),
-            h("div", { className: "dashboard-layout" },
-                h("section", null,
-                    h(SectionTitle, { title: "How can we help today?", label: "Choose a starting point for your next step." }),
-                    h("div", { className: "quick-grid" },
-                        h("button", { className: "quick-card", onClick: () => this.changeView('resources') },
-                            h("div", { className: "quick-icon sky" },
-                                h(Icon, { name: "search", size: 24 })),
-                            h("h3", null, "Find nearby support"),
-                            h("p", null, "Browse care services and community resources by location and needs."),
-                            h("span", null,
-                                "Explore directory ",
-                                h(Icon, { name: "arrow", size: 15 }))),
-                        h("button", { className: "quick-card", onClick: () => this.changeView('navigator') },
-                            h("div", { className: "quick-icon mint" },
-                                h(Icon, { name: "compass", size: 24 })),
-                            h("h3", null, "Navigate care needs"),
-                            h("p", null, "Explore resources by care stage and the kind of help you need."),
-                            h("span", null,
-                                "Get started ",
-                                h(Icon, { name: "arrow", size: 15 }))),
-                        h("button", { className: "quick-card", onClick: () => this.changeView('knowledge') },
-                            h("div", { className: "quick-icon violet" },
-                                h(Icon, { name: "chat", size: 24 })),
-                            h("h3", null, "Ask the knowledge base"),
-                            h("p", null, "Find document-based information on common caregiving questions."),
-                            h("span", null,
-                                "Ask a question ",
-                                h(Icon, { name: "arrow", size: 15 })))),
-                    h("div", { className: "overview-resource" },
-                        h(SectionTitle, { title: "Featured support resources", action: h("button", { className: "text-link", onClick: () => this.changeView('resources') },
-                                "View all ",
-                                h(Icon, { name: "arrow", size: 14 })) }),
-                        h("div", { className: "featured-grid" }, resources.slice(0, 2).map(r => h(ResourceTile, { key: r.id, r: r, open: (a) => this.setState({ resourceDetail: a }) }))))),
-                h("aside", { className: "right-stack" },
-                    h("div", { className: "right-panel" },
-                        h("div", { className: "right-panel-header" },
-                            h("div", { className: "tiny-icon" },
-                                h(Icon, { name: "calendar", size: 19 })),
-                            h("h3", null, "Care plan at a glance")),
-                        circles.length ? circles.slice(0, 1).map(c => h("div", { key: c.id },
-                            h("div", { className: "secondary-label" }, cleanDisplayLabel(c.name)),
-                            c.tasks.slice(0, 3).map(t => h("div", { className: "mini-task", key: t.id },
-                                h("span", { className: 'mini-circle ' + (t.done ? 'completed' : '') },
-                                    h(Icon, { name: "check", size: 12 })),
-                                h("div", null,
-                                    h("span", null, t.title),
-                                    h("small", null, t.due_date || 'Flexible')))),
-                            h("button", { className: "text-link", onClick: () => this.changeView('circles') },
-                                "Open Care Circles ",
-                                h(Icon, { name: "arrow", size: 14 })))) : h("div", { className: "support-empty" },
-                            "Create a Care Circle to start coordinating tasks with family members.",
-                            h("button", { className: "text-link", onClick: () => this.changeView('circles') },
-                                "Set up a circle ",
-                                h(Icon, { name: "arrow", size: 14 })))),
-                    h("div", { className: "tip-panel" },
-                        h("div", { className: "tip-icon" },
-                            h(BrandLogo, { size: 30 })),
-                        h("div", { className: "eyebrow" }, "GENTLE REMINDER"),
-                        h("h3", null, "Care for yourself, too."),
+        const now = new Date();
+        const hour = now.getHours();
+        const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+        const pad = (n) => String(n).padStart(2, '0');
+        const today = now.getFullYear() + '-' + pad(now.getMonth() + 1) + '-' + pad(now.getDate());
+        const openTasks = circles.flatMap(c => c.tasks.filter(t => !t.done).map(t => ({ ...t, circle: c })))
+            .sort((a, b) => (a.due_date || '9999').localeCompare(b.due_date || '9999'));
+        const overdue = openTasks.filter(t => t.due_date && t.due_date < today);
+        const dueToday = openTasks.filter(t => t.due_date === today);
+        const guideCount = this.guides().length;
+        const lastLog = circles.flatMap(c => c.logs || []).map(l => l.date).sort().pop();
+        const openCircle = (c) => this.setState({ activeCircleId: c.id }, () => this.changeView('circles'));
+        const formatDue = (date) => {
+            if (!date) return 'No due date';
+            if (date === today) return 'Due today';
+            if (date < today) return 'Overdue \u00B7 ' + date;
+            return 'Due ' + date;
+        };
+        const stat = ({ key, icon, tone, value, label, detail, alert, view, action }) => h("li", { key },
+            h("button", { type: "button", className: 'home-stat ' + tone + (alert ? ' has-alert' : ''), onClick: action || (() => this.changeView(view)) },
+                h("span", { className: "home-stat-icon", "aria-hidden": "true" }, h(Icon, { name: icon, size: 20 })),
+                h("span", { className: "home-stat-body" },
+                    h("span", { className: "home-stat-value" }, value),
+                    h("span", { className: "home-stat-label" }, label),
+                    h("span", { className: "home-stat-detail" }, detail)),
+                h("span", { className: "home-stat-go", "aria-hidden": "true" }, h(Icon, { name: "arrow", size: 16 }))));
+        const actions = [
+            ['chat', 'chat', 'Ask the care assistant', 'Get answers from trusted care guides, in plain words.'],
+            circles.length ? ['logs', 'clipboard', 'Record today\u2019s care', 'Note mood, meals, sleep and changes for your circle.']
+                : ['circles', 'users', 'Create a care circle', 'Invite family to share tasks and daily notes.'],
+            ['resources', 'search', 'Find support near you', 'Day care, home care and community services.'],
+            ['navigator', 'compass', 'Plan with the care navigator', 'Guides and services for a care stage and need.'],
+        ];
+        const recentChats = chatSessions.slice(0, 3);
+        const topics = [...new Set(this.guides().filter(g => g.kind === 'method').map(g => g.topic))];
+        const suggested = topics.slice(0, 3).map(topic => this.guides().find(g => g.kind === 'method' && g.topic === topic)).filter(Boolean);
+        return h("div", { className: "page home-page" },
+            h("section", { className: "home-welcome", "aria-labelledby": "home-title" },
+                h("div", { className: "home-welcome-text" },
+                    h("p", { className: "home-date" }, now.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })),
+                    h("h1", { id: "home-title" }, window.carebridgeTranslate(greeting), this.state.language === 'zh' ? '\uFF0C' : ', ', firstName),
+                    h("p", { className: "home-welcome-lead" },
+                        overdue.length ? [h("strong", { key: "n" }, overdue.length), overdue.length === 1 ? ' task is overdue. ' : ' tasks are overdue. ', 'Start there, or pick something below.']
+                            : dueToday.length ? [h("strong", { key: "n" }, dueToday.length), dueToday.length === 1 ? ' task is due today.' : ' tasks are due today.']
+                                : 'Nothing is overdue. What would you like to do today?'),
+                    h("div", { className: "home-welcome-actions" },
+                        h("button", { type: "button", className: "btn btn-white", onClick: () => this.changeView('chat') },
+                            h(Icon, { name: "chat", size: 17 }), " Ask the care assistant"),
+                        overdue.length || dueToday.length
+                            ? h("button", { type: "button", className: "hero-link", onClick: () => this.changeView('schedule') }, "Review tasks ", h(Icon, { name: "chevron", size: 16 }))
+                            : h("button", { type: "button", className: "hero-link", onClick: () => this.changeView('resources') }, "Find support ", h(Icon, { name: "chevron", size: 16 })))),
+                h("div", { className: "home-welcome-art", "aria-hidden": "true" }, h(HeroEmblem, { size: 104 }))),
+            h("section", { className: "home-section", "aria-labelledby": "home-glance-title" },
+                h("h2", { id: "home-glance-title", className: "home-section-title" }, "Your care at a glance"),
+                h("ul", { className: "home-stats" },
+                    stat({ key: 'circles', icon: 'users', tone: 'amber', value: circles.length, label: 'Care circles',
+                        detail: circles.length ? (lastLog ? 'Last care log ' + lastLog : 'No care logs yet') : 'Create your first circle', view: 'circles' }),
+                    stat({ key: 'tasks', icon: 'check', tone: 'rose', value: openTasks.length, label: 'Open tasks', alert: overdue.length > 0,
+                        detail: overdue.length ? overdue.length + ' overdue' : dueToday.length ? dueToday.length + ' due today' : openTasks.length ? 'None overdue' : 'All caught up', view: 'schedule' }),
+                    stat({ key: 'guides', icon: 'book', tone: 'green', value: guideCount, label: 'Care guides', detail: 'Read by topic, with sources', view: 'knowledge' }),
+                    stat({ key: 'services', icon: 'building', tone: 'blue', value: resources.length, label: 'Support services', detail: 'Search by city and need', view: 'resources' }))),
+            h("div", { className: "home-layout" },
+                h("div", { className: "home-main" },
+                    h("section", { className: "home-section", "aria-labelledby": "home-actions-title" },
+                        h("h2", { id: "home-actions-title", className: "home-section-title" }, "Start a task"),
+                        h("ul", { className: "home-actions" }, actions.map(([view, icon, title, text]) => h("li", { key: view },
+                            h("button", { type: "button", className: "home-action", onClick: () => this.changeView(view) },
+                                h("span", { className: "home-action-icon", "aria-hidden": "true" }, h(Icon, { name: icon, size: 22 })),
+                                h("span", { className: "home-action-text" }, h("strong", null, title), h("span", null, text)),
+                                h("span", { className: "home-action-go", "aria-hidden": "true" }, h(Icon, { name: "chevron", size: 18 }))))))),
+                    h("section", { className: "home-section home-card", "aria-labelledby": "home-chats-title" },
+                        h("div", { className: "home-card-head" },
+                            h("h2", { id: "home-chats-title" }, "Continue a conversation"),
+                            recentChats.length > 0 && h("button", { type: "button", className: "text-link", onClick: () => this.changeView('chat') }, "All chats ", h(Icon, { name: "arrow", size: 14 }))),
+                        chatSessionsStatus === 'loading' && !recentChats.length ? h("p", { className: "home-muted", role: "status" }, "Loading your chats\u2026")
+                            : recentChats.length ? h("ul", { className: "home-list" }, recentChats.map(c => h("li", { key: c.id },
+                                h("button", { type: "button", className: "home-list-item", onClick: () => { this.openChatSession(c.id); this.changeView('chat'); } },
+                                    h("span", { className: "home-list-icon", "aria-hidden": "true" }, h(Icon, { name: "chat", size: 16 })),
+                                    h("span", { className: "home-list-text" }, h("strong", null, c.title), h("small", null, new Date(c.updated_at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }))),
+                                    h(Icon, { name: "chevron", size: 16 })))))
+                                : h("div", { className: "home-empty" },
+                                    h("p", null, "Your saved chats will appear here, so you can pick up where you left off."),
+                                    h("button", { type: "button", className: "btn btn-outline small", onClick: () => this.changeView('chat') }, "Start a chat"))),
+                    suggested.length > 0 && h("section", { className: "home-section home-card", "aria-labelledby": "home-reading-title" },
+                        h("div", { className: "home-card-head" },
+                            h("h2", { id: "home-reading-title" }, "Suggested reading"),
+                            h("button", { type: "button", className: "text-link", onClick: () => this.changeView('knowledge') }, "All care guides ", h(Icon, { name: "arrow", size: 14 }))),
+                        h("ul", { className: "home-reading" }, suggested.map(g => h("li", { key: g.id },
+                            h("button", { type: "button", className: "home-reading-item", onClick: () => this.goToGuide(g.id) },
+                                h("small", null, g.topic),
+                                h("strong", null, g.title),
+                                h("span", null, g.teaser))))))),
+                h("aside", { className: "home-side" },
+                    h("section", { className: "home-card", "aria-labelledby": "home-tasks-title" },
+                        h("div", { className: "home-card-head" },
+                            h("h2", { id: "home-tasks-title" }, "Coming up"),
+                            openTasks.length > 0 && h("button", { type: "button", className: "text-link", onClick: () => this.changeView('schedule') }, "Schedule ", h(Icon, { name: "arrow", size: 14 }))),
+                        openTasks.length ? h("ul", { className: "home-list" }, openTasks.slice(0, 5).map(t => h("li", { key: t.id },
+                            h("button", { type: "button", className: 'home-list-item home-task' + (t.due_date && t.due_date < today ? ' is-overdue' : ''), onClick: () => this.changeView('schedule') },
+                                h("span", { className: "home-list-icon", "aria-hidden": "true" }, h(Icon, { name: t.due_date && t.due_date < today ? 'bell' : 'calendar', size: 16 })),
+                                h("span", { className: "home-list-text" },
+                                    h("strong", null, t.title),
+                                    h("small", null, formatDue(t.due_date), ' \u00B7 ', cleanDisplayLabel(t.circle.name)))))))
+                            : h("div", { className: "home-empty" },
+                                h("p", null, circles.length ? 'No open tasks. Add one when something needs doing.' : 'Tasks you share with family will appear here.'),
+                                h("button", { type: "button", className: "btn btn-outline small", onClick: () => this.changeView(circles.length ? 'schedule' : 'circles') }, circles.length ? 'Add a task' : 'Create a care circle'))),
+                    circles.length > 0 && h("section", { className: "home-card", "aria-labelledby": "home-circles-title" },
+                        h("div", { className: "home-card-head" }, h("h2", { id: "home-circles-title" }, "Your care circles")),
+                        h("ul", { className: "home-list" }, circles.slice(0, 4).map(c => h("li", { key: c.id },
+                            h("button", { type: "button", className: "home-list-item", onClick: () => openCircle(c) },
+                                h("span", { className: "home-avatar", "aria-hidden": "true" }, (cleanDisplayLabel(c.recipient_name || c.name) || '?').charAt(0).toUpperCase()),
+                                h("span", { className: "home-list-text" },
+                                    h("strong", null, cleanDisplayLabel(c.name)),
+                                    h("small", null, c.stage, ' \u00B7 ', c.members.length, c.members.length === 1 ? ' member' : ' members')),
+                                h(Icon, { name: "chevron", size: 16 })))))),
+                    h("section", { className: "home-card home-tip", "aria-labelledby": "home-tip-title" },
+                        h("p", { className: "home-tip-eyebrow" }, "Gentle reminder"),
+                        h("h2", { id: "home-tip-title" }, "Care for yourself, too."),
                         h("p", null, "Rest, regular breaks, and sharing responsibilities can make caregiving more sustainable."),
-                        h("button", { onClick: () => this.changeView('knowledge') },
-                            "Read care guides ",
-                            h(Icon, { name: "arrow", size: 15 }))))),
-            h(Notice, null,
-                h("b", null, "Care support guidance:"),
-                " CareBridge provides educational caregiving guidance and service discovery, not clinical diagnosis, prescriptions, or emergency medical response. In urgent situations, contact MERS 999."));
+                        h("button", { type: "button", className: "text-link", onClick: () => this.setState({ knowledgeTopic: 'Support', knowledgeQuery: '', knowledgePage: 1 }, () => this.changeView('knowledge')) },
+                            "Guides on caregiver support ", h(Icon, { name: "arrow", size: 14 }))))),
+            h("aside", { className: "home-urgent", role: "note" },
+                h(Icon, { name: "shield", size: 20 }),
+                h("p", null, h("strong", null, "In an emergency, call MERS 999."), " CareBridge offers educational guidance and service discovery. It does not diagnose, prescribe or respond to emergencies.")));
     }
     renderNavigator() {
         const { navStage, navNeed, navResult, busy } = this.state;
@@ -1646,9 +1652,17 @@ class App extends React.Component {
         const doc = guide.doc;
         const isMethod = guide.kind === 'method';
         const reviewed = isMethod ? doc.review_status !== 'not_clinically_reviewed' : doc.reviewed;
+        const external = (url, text) => h("a", { href: url, target: "_blank", rel: "noopener noreferrer" },
+            text, h("span", { className: "visually-hidden" }, " (opens in a new tab)"), " \u2197");
+        const toSources = (text) => h("button", { type: "button", className: "article-fact-link", onClick: () => this.jumpToSection('guide-sources') }, text);
+        const sourceUrl = isMethod ? doc.source.url : (/^https:\/\//i.test(doc.source) ? doc.source : '');
+        const sourceName = isMethod ? doc.source.organization : (sourceHost(doc.source) === 'pmc.ncbi.nlm.nih.gov' ? 'PubMed Central' : sourceHost(doc.source));
+        const reviewText = reviewed ? 'Checked by a clinician' : 'Not yet checked by a clinician';
         const facts = isMethod
-            ? [['Source', doc.source.organization], ['Steps', String(doc.care_steps.length)], ['Research', doc.research.length ? doc.research.length + (doc.research.length === 1 ? ' paper' : ' papers') : 'None linked'], ['Review', reviewed ? 'Clinically reviewed' : 'Not clinically reviewed']]
-            : [['Type', doc.demo ? 'Tutorial library' : 'Published guide'], ['Stage', doc.stage], ['Source', sourceHost(doc.source) || 'See below'], ['Review', reviewed ? 'Clinically reviewed' : 'Review pending']];
+            ? [['Source', external(sourceUrl, sourceName)], ['Steps', String(doc.care_steps.length)],
+                ['Research', doc.research.length ? toSources(doc.research.length + (doc.research.length === 1 ? ' paper' : ' papers')) : 'None linked'], ['Clinical review', reviewText]]
+            : [['Type', doc.demo ? 'Tutorial library' : 'Published guide'], ['Stage', doc.stage],
+                ['Source', sourceUrl ? external(sourceUrl, sourceName) : toSources('See below')], ['Clinical review', reviewText]];
         const contents = isMethod
             ? [['guide-when', 'When this may help'], ['guide-steps', 'What to do'], ['guide-help', 'When to seek help'], doc.scenarios.length ? ['guide-situations', 'Example situations'] : null, ['guide-sources', 'Sources']].filter(Boolean)
             : [];
@@ -1675,8 +1689,11 @@ class App extends React.Component {
                     h("header", { className: "article-header" },
                         h("p", { className: "guide-eyebrow" }, guide.topic, isMethod ? h("span", { className: "article-id" }, doc.id) : null),
                         h("h1", { id: "guide-title", tabIndex: -1 }, guide.title),
-                        h("dl", { className: "article-facts" }, facts.map(([term, value]) => h("div", { key: term, className: term === 'Review' && !reviewed ? 'is-caution' : '' },
-                            h("dt", null, term), h("dd", null, value))))),
+                        h("dl", { className: "article-facts" }, facts.map(([term, value]) => h("div", { key: term, className: term === 'Clinical review' && !reviewed ? 'is-caution' : '' },
+                            h("dt", null, term), h("dd", null, value)))),
+                        !reviewed && h("details", { className: "article-review-note" },
+                            h("summary", null, h(Icon, { name: "info", size: 15 }), " What does \u201Cnot yet checked by a clinician\u201D mean?"),
+                            h("p", null, "This guide summarises published guidance or research, but a doctor, nurse or other clinician has not yet checked it for CareBridge. Use it as general information, and talk to a health professional before changing someone\u2019s care."))),
                     isMethod ? this.renderMethodBody(doc) : this.renderKnowledgeBody(doc),
                     h("section", { className: "article-ask", "aria-labelledby": "article-ask-title" },
                         h("div", { className: "article-ask-icon", "aria-hidden": "true" }, h(Icon, { name: "chat", size: 22 })),

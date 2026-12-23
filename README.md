@@ -95,10 +95,37 @@ Open **http://127.0.0.1:8000** and sign in with the demo account
 `caregiver@demo.local` / `Demo12345!`. API docs: http://127.0.0.1:8000/docs.
 
 - Local SQLite is used by default and seeds demo data automatically.
-- PostgreSQL: [POSTGRESQL.md](POSTGRESQL.md). Fictional family accounts:
-  [FAMILY_DEMO.md](FAMILY_DEMO.md).
+- PostgreSQL: [POSTGRESQL.md](POSTGRESQL.md).
 - Use `127.0.0.1`, not `localhost`, so it matches `PUBLIC_BASE_URL` and the
   Google redirect URI.
+
+### Demo accounts
+
+All demo accounts use the password `Demo12345!` and contain fictional data only.
+
+| Login button | Email | Care recipient |
+|---|---|---|
+| Caregiver demo | `caregiver@demo.local` | created automatically |
+| Admin demo | `admin@demo.local` | created automatically |
+| Sleep care family demo | `family.sleep@demo.local` | night waking, severe stage |
+| Bathing care family demo | `family.bathing@demo.local` | bathing refusal, mild stage |
+| Repetition care family demo | `family.repetition@demo.local` | repeated questions, moderate stage |
+
+The three **family** accounts are not created automatically. Run this once for
+each database (SQLite or PostgreSQL); running it again is safe and keeps
+existing records:
+
+```bash
+python scripts/seed_family_demos.py --recent-status
+```
+
+Details: [FAMILY_DEMO.md](FAMILY_DEMO.md).
+
+> [!TIP]
+> If a demo login still fails, check which database the server really uses:
+> open http://127.0.0.1:8000/api/health. Variables set in the terminal (for
+> example `$env:DATABASE_URL`) override `.env`, so start the server from a fresh
+> terminal or clear them with `Remove-Item Env:DATABASE_URL`.
 
 ## Configuration
 
@@ -113,7 +140,7 @@ local demo needs none of them.
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google login ([setup](docs/setup/AUTHENTICATION.md)) |
 | `RESEND_API_KEY`, `EMAIL_FROM` | Password-reset email |
 | `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL` | AI assistant |
-| `EMBEDDING_SEARCH` | BGE-M3 semantic search ([EMBEDDING.md](EMBEDDING.md)) |
+| `EMBEDDING_SEARCH` | BGE-M3 semantic search ([setup](#semantic-search-optional)) |
 
 ### AI provider
 
@@ -135,6 +162,41 @@ LLM_API_KEY=your-key
 
 Without a key the assistant still answers with offline retrieval. Personal data
 (MyKad, phone, email, address) is redacted before any text leaves the server.
+
+### Semantic search (optional)
+
+General care questions work without this. **Personalized questions about a
+named care recipient** (for example "Alpha doesn't want to eat and is angry")
+need BGE-M3 vector search. Without it they fail with *"Personalized search
+requires local vector search"*.
+
+Requirements: **PostgreSQL with the pgvector extension** (SQLite cannot do
+vector search) and about **2.5 GB of disk and 2 GB of RAM** for the model.
+
+```bash
+# 1. Point .env at PostgreSQL (Neon, Supabase and Render Postgres include pgvector)
+#    DATABASE_URL=postgresql://...      EMBEDDING_SEARCH=true
+
+# 2. Install the embedding dependencies (CPU build of PyTorch)
+python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+python -m pip install -r backend/requirements-embedding.txt
+
+# 3. Enable pgvector once per database: run this SQL in your provider's
+#    SQL editor (Neon: SQL Editor) or with psql
+#    CREATE EXTENSION IF NOT EXISTS vector;
+
+# 4. Import the 50 shared tutorial vectors from data/embeddings/
+python scripts/embedding_cli.py import
+
+# 5. Test it. The first run downloads the BGE-M3 model (~2.2 GB) into .model_cache/
+python scripts/embedding_cli.py search "mother refuses to eat and gets angry"
+```
+
+Then restart the server. A local PostgreSQL install (instead of a cloud one)
+needs pgvector compiled for your PostgreSQL version; see
+[EMBEDDING.md](EMBEDDING.md) for the Windows build. The model needs more memory
+than Render's free plan offers, so the live demo runs with
+`EMBEDDING_SEARCH=false`.
 
 ## Deployment
 

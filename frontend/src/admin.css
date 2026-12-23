@@ -29,30 +29,9 @@
     font-weight: 750;
 }
 
-/* Dark mode: the console swaps the caregiver site's warm brown for navy blue.
-   Text is at least 5.9:1 against every surface it sits on (WCAG AA is 4.5:1),
-   and input boxes and buttons have a 3.4:1 outline so they are easy to find.
-   Only the console changes; the caregiver site and its preview keep their
-   own colours. */
-:root[data-theme="dark"] .editorial-app.admin-app {
-    --edition-paper: #0e1a2c;
-    --edition-sheet: #15253b;
-    --edition-ink: #ecf3fc;
-    --edition-copy: #b9c8dc;
-    --edition-line: #304b70;
-    --edition-keyline: #9db3cf;
-    --edition-oxide: #86bdff;
-    --edition-action-text: #07162a;
-    --edition-wash: #1c2f4a;
-    --edition-tag: #203a5c;
-    --edition-verified: #1d3b3a;
-    --edition-focus: #ffd479;
-    --edition-shadow: #03080f;
-    --edition-elev: 0 10px 30px rgba(0, 0, 0, 0.4);
-    --edition-elev-hover: 0 16px 38px rgba(0, 0, 0, 0.5);
-    background: var(--edition-paper);
-    color-scheme: dark;
-}
+/* Dark mode uses the site-wide navy palette (editorial.css). The console
+   adds stronger outlines on its form fields and buttons (3.4:1 against the
+   cards) and a deep navy fill for inputs. */
 :root[data-theme="dark"] .editorial-app.admin-app :is(input, select, textarea, .guide-search, .btn-outline, .admin-switch, .admin-menu-btn, .guide-topic:not(.active)) { border-color: #5677a3; }
 :root[data-theme="dark"] .editorial-app.admin-app :is(input, select, textarea):not([type="checkbox"]):not([type="radio"]) { background-color: #0f1e33; color: var(--edition-ink); }
 :root[data-theme="dark"] .editorial-app.admin-app select option { background: #0f1e33; color: var(--edition-ink); }

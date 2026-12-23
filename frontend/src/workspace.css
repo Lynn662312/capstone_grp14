@@ -697,7 +697,7 @@
     background: linear-gradient(110deg, #1c7969, #339786 67%, #56ad92);
     box-shadow: 0 14px 32px rgba(24, 96, 82, 0.18);
 }
-:root[data-theme="dark"] .home-welcome { background: linear-gradient(115deg, #204f43, #285d4d); box-shadow: none; border: 1px solid #638e7c; }
+:root[data-theme="dark"] .home-welcome { background: linear-gradient(115deg, #1d3d6b, #24508a); box-shadow: none; border: 1px solid #5b80b0; }
 .home-welcome-text { position: relative; z-index: 1; max-inline-size: 640px; }
 .home-date { margin: 0 0 4px; font-size: 14px; opacity: 0.86; }
 .home-welcome h1 { margin: 0 0 8px; color: inherit; font: 700 clamp(28px, 3.4vw, 38px)/1.15 var(--edition-serif); }
@@ -724,7 +724,7 @@
 .home-stat.green .home-stat-icon { background: #e2f4ea; color: #1f7f62; }
 .home-stat.amber .home-stat-icon { background: #fff1d6; color: #a4741f; }
 .home-stat.rose .home-stat-icon { background: #fce9ec; color: #b4525f; }
-:root[data-theme="dark"] .home-stat .home-stat-icon { background: #29483b; color: #b4ebce; }
+:root[data-theme="dark"] .home-stat .home-stat-icon { background: #203a5c; color: #b9d8ff; }
 .home-stat-body { display: flex; flex-direction: column; min-inline-size: 0; }
 .home-stat-value { font-size: 28px; font-weight: 750; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .home-stat-label { font-size: 15px; font-weight: 650; }
@@ -768,6 +768,7 @@
 .home-task.is-overdue .home-list-icon { background: #fbe3e0; color: #a23b36; }
 .home-task.is-overdue small { color: #a23b36; font-weight: 650; }
 :root[data-theme="dark"] .home-task.is-overdue small { color: #f2a59c; }
+:root[data-theme="dark"] .home-task.is-overdue .home-list-icon { background: #4d2a33; color: #f6b8ae; }
 .home-empty p, .home-muted { margin: 4px 0 12px; color: var(--edition-copy); font-size: 14.5px; line-height: 1.55; }
 .home-reading { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .home-reading-item { display: flex; flex-direction: column; gap: 4px; inline-size: 100%; block-size: 100%; padding: 14px; border: 1px solid var(--edition-line); border-radius: 14px; background: var(--edition-paper); color: var(--edition-ink); font: inherit; text-align: start; cursor: pointer; }

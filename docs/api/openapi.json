@@ -1550,6 +1550,19 @@
         "title": "Review",
         "type": "object"
       },
+      "ReviewedIn": {
+        "properties": {
+          "reviewed": {
+            "title": "Reviewed",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "reviewed"
+        ],
+        "title": "ReviewedIn",
+        "type": "object"
+      },
       "ScheduleOptions": {
         "properties": {
           "base_plan_id": {
@@ -1724,10 +1737,44 @@
       },
       "UnansweredResolveIn": {
         "properties": {
+          "knowledge_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Knowledge Id"
+          },
           "resolved": {
-            "default": true,
-            "title": "Resolved",
-            "type": "boolean"
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolved"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "new",
+                  "planned",
+                  "answered",
+                  "dismissed"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
           }
         },
         "title": "UnansweredResolveIn",
@@ -1942,6 +1989,59 @@
           }
         ],
         "summary": "Admin Update Knowledge"
+      }
+    },
+    "/api/admin/knowledge/{knowledge_id}/reviewed": {
+      "patch": {
+        "description": "Record that a clinician has (or has not) checked this guide. Editing a guide clears it again.",
+        "operationId": "admin_review_knowledge_api_admin_knowledge__knowledge_id__reviewed_patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "knowledge_id",
+            "required": true,
+            "schema": {
+              "title": "Knowledge Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewedIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Admin Review Knowledge"
       }
     },
     "/api/admin/overview": {
@@ -2264,6 +2364,7 @@
     },
     "/api/admin/unanswered-questions": {
       "get": {
+        "description": "Anonymous questions the guides could not answer, most asked first.",
         "operationId": "admin_list_unanswered_questions_api_admin_unanswered_questions_get",
         "parameters": [
           {
@@ -2274,6 +2375,16 @@
               "default": false,
               "title": "Include Resolved",
               "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Status",
+              "type": "string"
             }
           }
         ],

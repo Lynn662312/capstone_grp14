@@ -605,7 +605,7 @@ class AdminSecurityGovernance extends React.Component {
     render() {
         const { audit, unanswered, alerts, busy } = this.state;
         return h('div', { className: 'security-grid', style: { marginTop: '1.5rem' } },
-            h('section', { className: 'panel security-card' },
+            !this.props.hideQuestions && h('section', { className: 'panel security-card' },
                 h(SectionTitle, {
                     title: 'Zero-identity unanswered caregiving questions',
                     label: 'PII-redacted retrieval misses with no user ID, circle ID or IP stored.',

@@ -33,7 +33,7 @@ const catalogSections = {
 class AdminCatalog extends React.Component {
     constructor(props) {
         super(props);
-        this.state = { section: 'resources', query: '', editor: null, busy: false };
+        this.state = { section: props.only || 'resources', query: '', editor: null, busy: false };
     }
 
     openEditor(item) {
@@ -108,7 +108,7 @@ class AdminCatalog extends React.Component {
         const items = (isResource ? this.props.resources : this.props.guides).filter(item =>
             [catalog.titleKey, catalog.categoryKey, catalog.locationKey].some(key => item[key].toLowerCase().includes(term)));
         return h('div', { className: 'admin-catalog' },
-            h('div', { className: 'admin-actions', role: 'group', 'aria-label': 'Content management' },
+            !this.props.only && h('div', { className: 'admin-actions', role: 'group', 'aria-label': 'Content management' },
                 Object.entries(catalogSections).map(([key, group]) => h('button', {
                     key, type: 'button', className: 'btn ' + (section === key ? 'btn-primary' : 'btn-outline'),
                     'aria-pressed': section === key, disabled: busy,

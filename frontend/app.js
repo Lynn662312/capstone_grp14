@@ -565,6 +565,7 @@ function routeFromPath(pathname) {
     if (parts[0] === 'circles' && parts.length === 3 && parts[2] === 'logs' && numeric(parts[1])) return { view: 'logs', circleId: numeric(parts[1]) };
     if (parts[0] === 'chat' && parts.length === 2 && /^[a-f0-9]{32}$/.test(parts[1])) return { view: 'chat', chatId: parts[1] };
     if (parts[0] === 'knowledge' && parts.length === 2 && (numeric(parts[1]) || /^METHOD-\d{3}$/.test(parts[1]))) return { view: 'knowledge', articleId: numeric(parts[1]) || parts[1] };
+    if (parts[0] === 'admin' && parts.length === 2 && ['questions', 'guides', 'services', 'security'].includes(parts[1])) return { view: 'admin', adminSection: parts[1] };
     const view = parts.length === 1 && Object.keys(VIEW_PATHS).find(key => VIEW_PATHS[key] === '/' + parts[0]);
     return view ? { view } : { view: 'overview', unknown: true };
 }
@@ -574,6 +575,7 @@ function pathForState(state) {
     if (state.view === 'logs' && state.activeCircleId) return '/circles/' + state.activeCircleId + '/logs';
     if (state.view === 'chat' && state.user && state.activeChatId) return '/chat/' + state.activeChatId;
     if (state.view === 'knowledge' && state.knowledgeArticleId) return '/knowledge/' + state.knowledgeArticleId;
+    if (state.view === 'admin' && state.adminSection && state.adminSection !== 'overview') return '/admin/' + state.adminSection;
     return VIEW_PATHS[state.view] || '/';
 }
 // The care-guide list keeps its page, topic and search in the query string,
@@ -636,7 +638,7 @@ class App extends React.Component {
             profileSecurity: null,
             publicStatus: 'loading',
             search: '', city: '', resourceType: '', stageFilter: '', resourceDetail: null,
-            knowledgeArticleId: null, knowledgePage: 1, knowledgeTopic: '', knowledgeQuery: '', careMethods: [], researchPapers: {}, researchStatus: 'idle',
+            knowledgeArticleId: null, knowledgePage: 1, knowledgeTopic: '', knowledgeQuery: '', careMethods: [], researchPapers: {}, researchStatus: 'idle', adminSection: 'overview',
             navStage: 'Mild', navNeed: 'General support', navResult: null,
             chatOpen: false, chatQuestion: '', chatMessages: [{ who: 'assistant', text: 'Hello! I can help you find relevant information from the caregiving knowledge base. Ask about daily routines, home safety, communication or caregiver support.' }], chatLoading: false, clearChatConfirm: false,
             newCircleName: '', recipientName: '', circleStage: 'Mild', inviteEmail: '',
@@ -660,6 +662,7 @@ class App extends React.Component {
         this.applyRoute = () => {
             const route = routeFromPath(window.location.pathname);
             const patch = { view: route.view, resourceDetail: null };
+            if (route.view === 'admin') patch.adminSection = route.adminSection || 'overview';
             if (route.view === 'knowledge') {
                 const query = new URLSearchParams(window.location.search);
                 patch.knowledgeArticleId = route.articleId || null;
@@ -684,7 +687,9 @@ class App extends React.Component {
         };
         this.updateTitle = () => {
             const article = this.state.view === 'knowledge' && this.state.knowledgeArticleId && this.findGuide(this.state.knowledgeArticleId);
-            document.title = (this.state.resourceDetail ? cleanDisplayLabel(this.state.resourceDetail.name) : article ? article.title : VIEW_TITLES[this.state.view] || 'Home') + ' \u00B7 CareBridge';
+            const adminTitles = { questions: 'Unanswered questions', guides: 'Manage care guides', services: 'Service listings', security: 'Security and audit' };
+            const pageTitle = this.state.view === 'admin' && adminTitles[this.state.adminSection] ? adminTitles[this.state.adminSection] : VIEW_TITLES[this.state.view] || 'Home';
+            document.title = (this.state.resourceDetail ? cleanDisplayLabel(this.state.resourceDetail.name) : article ? article.title : pageTitle) + ' \u00B7 CareBridge';
         };
         this.syncUrl = (replace) => {
             const path = pathForState(this.state) + queryForState(this.state);
@@ -807,7 +812,8 @@ class App extends React.Component {
         const guideMoved = previous.knowledgeArticleId !== this.state.knowledgeArticleId || previous.knowledgePage !== this.state.knowledgePage || previous.knowledgeTopic !== this.state.knowledgeTopic;
         if (this.routeReady && !this.applyingRoute && (previous.knowledge !== this.state.knowledge || previous.careMethods !== this.state.careMethods) && this.state.knowledgeArticleId) this.updateTitle();
         if (this.routeReady && !this.applyingRoute && previous.knowledgeQuery !== this.state.knowledgeQuery && !guideMoved && previous.view === this.state.view) this.syncUrl(true);
-        if (this.routeReady && (guideMoved || previous.view !== this.state.view || previous.activeCircleId !== this.state.activeCircleId || previous.resourceDetail !== resourceDetail || previous.activeChatId !== this.state.activeChatId)) {
+        this.enforceAdminView();
+        if (this.routeReady && (guideMoved || previous.adminSection !== this.state.adminSection || previous.view !== this.state.view || previous.activeCircleId !== this.state.activeCircleId || previous.resourceDetail !== resourceDetail || previous.activeChatId !== this.state.activeChatId)) {
             // Choosing a page or opening details adds a history entry; the
             // automatic choice of a circle only corrects the current one.
             // Back/Forward already set the URL, so only the title follows.
@@ -815,7 +821,7 @@ class App extends React.Component {
             // the first reply naming a new chat only corrects the current entry.
             const chatSwitch = previous.activeChatId !== this.state.activeChatId && !!previous.activeChatId && previous.user?.id === user?.id;
             if (this.applyingRoute) this.updateTitle();
-            else this.syncUrl(previous.view === this.state.view && previous.resourceDetail === resourceDetail && !chatSwitch && !guideMoved);
+            else this.syncUrl(previous.view === this.state.view && previous.adminSection === this.state.adminSection && previous.resourceDetail === resourceDetail && !chatSwitch && !guideMoved);
         }
         if (chatOpen && (!previous.chatOpen || previous.chatMessages !== chatMessages || previous.chatLoading !== chatLoading)) {
             const history = document.querySelector('#care-chat-panel .chat-history');
@@ -877,11 +883,31 @@ class App extends React.Component {
         }
         this.setState({ authRestoring: false });
         this.routeReady = true;
+        this.enforceAdminView();
         if (this.pendingChatId && this.state.user) { const pending = this.pendingChatId; this.pendingChatId = null; this.openChatSession(pending); }
         this.syncUrl(true);
         await publicLoad;
     }
     showToast(message, type = 'success') { this.setState({ toast: { message, type } }); }
+    // Administrators have no care circles, logs or chats: caregiver pages open the
+    // admin console instead, replacing the URL so Back does not loop.
+    enforceAdminView() {
+        const { user, view, loginOpen } = this.state;
+        if (!this.routeReady || this.applyingRoute || loginOpen || user?.role !== 'admin' || !CAREGIVER_ONLY_VIEWS.includes(view)) return;
+        this.applyingRoute = true;
+        this.setState({ view: 'admin', adminSection: 'overview', chatOpen: false }, () => {
+            this.applyingRoute = false;
+            window.history.replaceState(null, '', '/admin');
+            this.updateTitle();
+        });
+    }
+    renderToast() {
+        return this.state.toast && h("div", { className: 'toast ' + this.state.toast.type, role: "alert" },
+            this.state.toast.type === 'error' ? h(Icon, { name: "info", size: 18 }) : h(Icon, { name: "check", size: 18 }),
+            h("span", null, this.state.toast.message),
+            h("button", { 'aria-label': 'Dismiss notification', onClick: () => this.setState({ toast: null }) },
+                h(Icon, { name: "close", size: 15 })));
+    }
     // Gives immediate feedback for a save: the button shows progress at once,
     // the result is reported as soon as the server confirms it, and the page
     // data refreshes afterwards instead of delaying the message.
@@ -2312,6 +2338,12 @@ class App extends React.Component {
     render() {
         const { view, user, loginOpen, resourceDetail } = this.state;
         const modal = Boolean(resourceDetail);
+        if (user && user.role === 'admin' && !loginOpen && typeof AdminConsole !== 'undefined') {
+            return h("div", { className: "editorial-app admin-app" },
+                h("div", { inert: modal ? '' : undefined, "aria-hidden": modal ? true : undefined }, h(AdminConsole, { app: this })),
+                this.renderDetail(),
+                this.renderToast());
+        }
         return h("div", { className: "editorial-app" + (this.state.chatOpen ? " chat-is-open" : "") + (this.state.view === 'chat' && !this.state.loginOpen ? " chat-view" : "") },
         h("div", { className: "edition-frame", inert: modal ? '' : undefined, "aria-hidden": modal ? true : undefined },
             h(EditorialHeader, { app: this }),

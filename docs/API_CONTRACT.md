@@ -60,6 +60,7 @@ Refresh it with `python scripts/export_openapi.py` when API routes/models change
 | POST | `/api/admin/knowledge` |
 | DELETE | `/api/admin/knowledge/{knowledge_id}` |
 | PUT | `/api/admin/knowledge/{knowledge_id}` |
+| PATCH | `/api/admin/knowledge/{knowledge_id}/reviewed` |
 | GET | `/api/admin/overview` |
 | POST | `/api/admin/resources` |
 | DELETE | `/api/admin/resources/{resource_id}` |
@@ -184,6 +185,39 @@ Europe PMC by `scripts/build_research_articles.py` into
 checks that the chatbot's data in `data/mock/` and `backend/mock_data.py` is
 unchanged.
 
+## Platform administrators
+
+An account with role `admin` manages public content and anonymous feedback
+only. It signs in to its own console (`/admin`); caregiver pages such as `/`,
+`/circles` or `/chat` open the console instead.
+
+- **No private family data.** An administrator cannot create a care circle
+  (`POST /api/circles` returns 403), cannot be added to one (`POST
+  /api/circles/{id}/members` returns 403), and `GET /api/circles` returns an
+  empty list. A membership row for an administrator, however it was created,
+  grants no access: every circle check treats it as absent.
+- **Care guides.** `POST`, `PUT` and `DELETE /api/admin/knowledge/...` publish,
+  edit and remove guides; the console can fill the form from a `.md` or `.txt`
+  file (`# Title`, optional `Topic:`, `Stage:` and `Source:` lines, then the
+  text). `PATCH /api/admin/knowledge/{id}/reviewed` with `{"reviewed": true}`
+  records that a clinician checked a guide; any edit clears it. The care
+  methods from `data/mock/tutorials.jsonl` are read only.
+- **Unanswered questions.** When the assistant finds no matching guide, the
+  question is stored for review without the account, circle, IP address or
+  session. Before storing, MyKad numbers, phone numbers, emails and addresses
+  are replaced with `[REDACTED_…]`, and the asker's own name and the names of
+  the people in their care circles with `[NAME]`. Repeats of an open question
+  (matched by a SHA-256 of the scrubbed text) raise `times_asked` instead of
+  adding a row, and dates are kept to the day.
+  `GET /api/admin/unanswered-questions?status=new|planned|answered|dismissed|all`
+  lists them, most asked first, as `{id, redacted_question, language,
+  source_mode, reason, pii_redacted, times_asked, status, knowledge_id,
+  resolved, created_at, last_asked}` (dates as `YYYY-MM-DD`).
+  `PATCH /api/admin/unanswered-questions/{id}` takes `{"status": ...,
+  "knowledge_id": ...}`; `answered` needs the guide that answers it, and
+  removing that guide reopens the question. `{"resolved": true}` still closes
+  a question.
+
 ## Page URLs
 
 Browser page URLs mirror these resources without `/api`, and the server returns
@@ -192,7 +226,8 @@ the app for them so a refresh or bookmark reopens the same page: `/`,
 `?q=` and `?page=` keep its filter and page), `/knowledge/{id}` (a care method
 such as `METHOD-006`, or the number of an administrator-published guide), `/chat`,
 `/chat/{session_id}`, `/schedule`, `/circles`, `/circles/{id}`,
-`/circles/{id}/logs`, `/care-logs`, `/agent`, `/profile`, `/privacy`, `/admin`.
+`/circles/{id}/logs`, `/care-logs`, `/agent`, `/profile`, `/privacy`, `/admin`,
+`/admin/questions`, `/admin/guides`, `/admin/services`, `/admin/security`.
 
 ## Existing domain shapes
 

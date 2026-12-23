@@ -423,7 +423,13 @@ class AccountDeleteIn(BaseModel):
 
 
 class UnansweredResolveIn(BaseModel):
-    resolved: bool = True
+    resolved: Optional[bool] = None
+    status: Optional[Literal['new', 'planned', 'answered', 'dismissed']] = None
+    knowledge_id: Optional[int] = None
+
+
+class ReviewedIn(BaseModel):
+    reviewed: bool
 
 class TaskIn(BaseModel):
     title: str = Field(min_length=2, max_length=160)
@@ -682,6 +688,11 @@ def active_membership_condition():
 
 
 def get_active_membership(db: Session, circle_id: int, user_id: int) -> Membership | None:
+    # Platform administrators manage public content only and never hold a circle
+    # membership, even one created before this rule (role boundary in docs/API_CONTRACT.md).
+    account = db.get(User, user_id)
+    if account is not None and account.role == 'admin':
+        return None
     return db.scalar(
         select(Membership).where(
             Membership.circle_id == circle_id,
@@ -1656,18 +1667,73 @@ def mock_profiles():
 
 
 
-def record_unanswered_question(db: Session, question: str, language: str | None, source_mode: str) -> None:
-    """Persist a zero-identity, Malaysian-PII-scrubbed retrieval miss for admin curation."""
+# Honorifics stay readable ("Madam [NAME]"); only the names themselves are removed.
+NAME_TITLES = {'madam', 'mdm', 'mrs', 'miss', 'encik', 'puan', 'cik', 'tuan', 'datuk', 'dato', 'datin',
+               'auntie', 'aunty', 'uncle', 'grandma', 'grandpa', 'nenek', 'atuk', 'family', 'care', 'circle'}
+
+
+def known_names(db: Session, user: User | None) -> set[str]:
+    """Names the asker could mention: their own, and the people in their care circles."""
+    if user is None:
+        return set()
+    names = {user.name, user.email.split('@')[0]}
+    circle_ids = db.scalars(select(Membership.circle_id).where(Membership.user_id == user.id, active_membership_condition())).all()
+    if circle_ids:
+        names.update(db.scalars(select(Circle.recipient_name).where(Circle.id.in_(circle_ids))).all())
+        member_ids = db.scalars(select(Membership.user_id).where(Membership.circle_id.in_(circle_ids))).all()
+        names.update(db.scalars(select(User.name).where(User.id.in_(member_ids))).all())
+    parts = set()
+    for name in names:
+        for part in re.split(r'[\s._-]+', name or ''):
+            if len(part) >= 3 and not part.isdigit() and part.lower() not in NAME_TITLES:
+                parts.add(part)
+    return parts
+
+
+def anonymise_question(db: Session, question: str, user: User | None) -> tuple[str, bool]:
+    """Scrub identifiers (MyKad, phone, email, address) and the names the asker is known by."""
     scrubbed, cats = redact_malaysian_pii((question or '').strip())
+    for part in sorted(known_names(db, user), key=len, reverse=True):
+        scrubbed, count = re.subn(r'(?<!\w)' + re.escape(part) + r'(?!\w)', '[NAME]', scrubbed, flags=re.IGNORECASE)
+        if count:
+            cats.append('name')
+    return scrubbed, bool(cats)
+
+
+def question_fingerprint(text_value: str) -> str:
+    return hashlib.sha256(' '.join(re.findall(r'[\w\[\]]+', text_value.lower())).encode()).hexdigest()
+
+
+def record_unanswered_question(db: Session, question: str, language: str | None, source_mode: str, user: User | None = None) -> None:
+    """Persist a zero-identity, PII-scrubbed retrieval miss for admin curation.
+
+    No account, circle, IP or session is stored. Dates are kept to the day, and
+    a repeat of an open question adds to its count instead of a new row.
+    """
+    scrubbed, redacted = anonymise_question(db, question, user)
     if not scrubbed:
         return
-    db.add(UnansweredQuestion(
-        redacted_question=scrubbed[:1000],
-        language=(language or 'en')[:8],
-        source_mode=source_mode[:32],
-        pii_redacted=bool(cats),
-        resolved=False,
-    ))
+    scrubbed = scrubbed[:1000]
+    today = datetime.combine(date.today(), datetime.min.time())
+    fingerprint = question_fingerprint(scrubbed)
+    existing = db.scalar(select(UnansweredQuestion).where(
+        UnansweredQuestion.question_hash == fingerprint, UnansweredQuestion.status.in_(('new', 'planned'))).limit(1))
+    if existing:
+        existing.times_asked = (existing.times_asked or 1) + 1
+        existing.last_asked_at = today
+    else:
+        db.add(UnansweredQuestion(
+            redacted_question=scrubbed,
+            language=(language or 'en')[:8],
+            source_mode=source_mode[:32],
+            pii_redacted=redacted,
+            resolved=False,
+            created_at=today,
+            question_hash=fingerprint,
+            times_asked=1,
+            last_asked_at=today,
+            status='new',
+        ))
     db.flush()
 
 
@@ -2192,7 +2258,7 @@ async def answer_knowledge(
         with operation('knowledge.search'):
             found=[selected_guide] if selected_guide else search_knowledge_database(db,rewritten_query or data.question)
         if not found:
-            record_unanswered_question(db, data.question, response_language or data.response_language, 'knowledge_search_empty')
+            record_unanswered_question(db, data.question, response_language or data.response_language, 'knowledge_search_empty', user)
             answer={'zh':'知识库中没有找到匹配的文档。请换个标题、编号或关键词再试。','ms':'Tiada dokumen sepadan ditemui. Cuba tajuk, nombor atau kata kunci lain.','en':'No matching document was found. Try another title, number or keyword.'}.get(response_language or 'en')
             return {'answer':answer,'citations':[],'documents':[],'mode':'knowledge_search_empty'}
         citations=[{'id':doc.id,'title':doc.title,'source':doc.source,'reviewed':doc.reviewed,'demo':doc.demo} for doc in found]
@@ -2252,7 +2318,7 @@ async def answer_knowledge(
         except Exception:
             raise HTTPException(503, 'Vector search unavailable. Check the embedding setup and database.')
         if not hits:
-            record_unanswered_question(db, data.question, response_language or data.response_language, 'embedding_retrieval')
+            record_unanswered_question(db, data.question, response_language or data.response_language, 'embedding_retrieval', user)
             return {'answer':'No tutorials are available. Consult a qualified professional.', 'citations':[], 'mode':'embedding_retrieval', 'disclaimer':'Educational information only.'}
         answer = 'Potentially relevant care methods (check the source and suitability with a professional):\n\n' + '\n\n'.join(
             f"[{item['method_id']}] {item['title']}: {' '.join(item['care_steps'])}\nWhen to seek help: {item['seek_help']}" for _, item in hits)
@@ -2291,7 +2357,7 @@ async def answer_knowledge(
     ranked = sorted(docs, key=score, reverse=True)
     picked = [d for d in ranked if score(d) > 0][:3]
     if not picked:
-        record_unanswered_question(db, data.question, response_language or data.response_language, 'retrieval_only')
+        record_unanswered_question(db, data.question, response_language or data.response_language, 'retrieval_only', user)
         return {'answer': 'I could not find a sufficiently relevant document in the caregiving knowledge base. Please try a more specific caregiving question or consult a qualified professional.', 'citations': [], 'mode': 'retrieval_only', 'disclaimer': 'Educational information only; not a medical diagnosis.'}
     if data.use_llm and not os.getenv('LLM_API_KEY', '').strip():
         raise HTTPException(503, 'LLM is not configured. Set LLM_API_KEY on the server.')
@@ -2606,6 +2672,8 @@ def erase_circle_records(db: Session, circle_id: int) -> None:
 
 @app.get('/api/circles')
 def list_circles(db: Session = Depends(db_session), user: User = Depends(current_user)):
+    if user.role == 'admin':
+        return []
     ids = db.scalars(
         select(Membership.circle_id).where(Membership.user_id == user.id, active_membership_condition())
     ).all()
@@ -2614,6 +2682,8 @@ def list_circles(db: Session = Depends(db_session), user: User = Depends(current
 
 @app.post('/api/circles')
 def create_circle(data: CircleIn, db: Session = Depends(db_session), user: User = Depends(current_user)):
+    if user.role == 'admin':
+        raise HTTPException(403, 'Administrator accounts cannot create or join care circles')
     with write_transaction(db):
         circle = Circle(name=data.name.strip(), recipient_name=data.recipient_name.strip(), stage=data.stage, created_by=user.id)
         db.add(circle)
@@ -2638,6 +2708,8 @@ def add_member(circle_id: int, data: MemberIn, db: Session = Depends(db_session)
         target = db.scalar(select(User).where(User.email == data.email.lower().strip()))
         if not target:
             raise HTTPException(404, 'Account not found. Ask them to register first.')
+        if target.role == 'admin':
+            raise HTTPException(403, 'Administrator accounts cannot be added to care circles')
         expires_at = None
         if data.expires_in_hours is not None:
             expires_at = datetime.now(timezone.utc).replace(tzinfo=None, microsecond=0) + timedelta(hours=data.expires_in_hours)
@@ -3233,28 +3305,49 @@ def circle_security_alerts(circle_id: int, db: Session = Depends(db_session), us
     ]
 
 
+UNANSWERED_SOURCES = {
+    'retrieval_only': 'No matching care guide',
+    'knowledge_search_empty': 'Guide search found nothing',
+    'embedding_retrieval': 'No matching care method',
+    'user_flagged': 'Asker said the answer did not help',
+}
+
+
+def unanswered_out(row) -> dict:
+    status = row.status or ('dismissed' if row.resolved else 'new')
+    last = row.last_asked_at or row.created_at
+    return {
+        'id': row.id,
+        'redacted_question': row.redacted_question,
+        'language': row.language,
+        'source_mode': row.source_mode,
+        'reason': UNANSWERED_SOURCES.get(row.source_mode, 'Not answered from a guide'),
+        'pii_redacted': row.pii_redacted,
+        'times_asked': row.times_asked or 1,
+        'status': status,
+        'knowledge_id': row.knowledge_id,
+        'resolved': status in ('answered', 'dismissed'),
+        # Day only: exact times could be matched against other records.
+        'created_at': row.created_at.date().isoformat(),
+        'last_asked': last.date().isoformat(),
+    }
+
+
 @app.get('/api/admin/unanswered-questions')
 def admin_list_unanswered_questions(
     include_resolved: bool = False,
+    status_filter: str = Query(default='', alias='status'),
     db: Session = Depends(db_session),
     user: User = Depends(admin_user),
 ):
+    """Anonymous questions the guides could not answer, most asked first."""
     stmt = select(UnansweredQuestion)
-    if not include_resolved:
+    if status_filter in ('new', 'planned', 'answered', 'dismissed'):
+        stmt = stmt.where(UnansweredQuestion.status == status_filter)
+    elif status_filter != 'all' and not include_resolved:
         stmt = stmt.where(UnansweredQuestion.resolved.is_(False))
-    rows = db.scalars(stmt.order_by(UnansweredQuestion.id.desc()).limit(100)).all()
-    return [
-        {
-            'id': r.id,
-            'redacted_question': r.redacted_question,
-            'language': r.language,
-            'source_mode': r.source_mode,
-            'pii_redacted': r.pii_redacted,
-            'resolved': r.resolved,
-            'created_at': r.created_at.isoformat(),
-        }
-        for r in rows
-    ]
+    rows = db.scalars(stmt.order_by(UnansweredQuestion.times_asked.desc(), UnansweredQuestion.id.desc()).limit(200)).all()
+    return [unanswered_out(r) for r in rows]
 
 
 @app.patch('/api/admin/unanswered-questions/{question_id}')
@@ -3267,9 +3360,25 @@ def admin_resolve_unanswered_question(
     row = db.get(UnansweredQuestion, question_id)
     if not row:
         raise HTTPException(404, 'Unanswered question entry not found')
-    row.resolved = data.resolved
+    if data.knowledge_id is not None:
+        guide = db.get(Knowledge, data.knowledge_id)
+        if not guide or guide.deleted:
+            raise HTTPException(404, 'Care guide not found')
+        row.knowledge_id = guide.id
+    if data.status:
+        status = data.status
+    elif data.resolved is not None:
+        status = 'answered' if data.resolved and row.knowledge_id else 'dismissed' if data.resolved else 'new'
+    else:
+        status = 'dismissed'
+    if status == 'answered' and not row.knowledge_id:
+        raise HTTPException(422, 'Link the care guide that answers this question')
+    if status in ('new', 'planned', 'dismissed') and data.knowledge_id is None:
+        row.knowledge_id = None if status != 'planned' else row.knowledge_id
+    row.status = status
+    row.resolved = status in ('answered', 'dismissed')
     db.commit()
-    return {'id': row.id, 'resolved': row.resolved}
+    return unanswered_out(row)
 
 
 @app.get('/api/admin/security-audit')
@@ -3402,6 +3511,20 @@ def admin_delete_knowledge(knowledge_id: int, db: Session = Depends(db_session),
     with write_transaction(db):
         doc = lock_catalog_entry(db, Knowledge, knowledge_id, 'Care guide not found')
         doc.deleted = True
+        # Questions this guide answered are open again.
+        db.execute(update(UnansweredQuestion).where(UnansweredQuestion.knowledge_id == doc.id)
+                   .values(status='new', resolved=False, knowledge_id=None))
+
+
+@app.patch('/api/admin/knowledge/{knowledge_id}/reviewed')
+def admin_review_knowledge(knowledge_id: int, data: ReviewedIn, db: Session = Depends(db_session), user: User = Depends(admin_user)):
+    """Record that a clinician has (or has not) checked this guide. Editing a guide clears it again."""
+    with write_transaction(db):
+        doc = lock_catalog_entry(db, Knowledge, knowledge_id, 'Care guide not found')
+        doc.reviewed = data.reviewed
+        record_audit_event(db, SecurityAuditLog, event_type='knowledge.review_changed', actor_user_id=user.id,
+                           target_type='knowledge', target_id=doc.id, details={'reviewed': data.reviewed})
+        return doc_out(doc)
 
 
 def initialize_schema():
@@ -3416,6 +3539,13 @@ def initialize_schema():
         'memberships': {'expires_at': 'TIMESTAMP'},
         'resources': {'deleted': 'BOOLEAN NOT NULL DEFAULT FALSE'},
         'knowledge': {'deleted': 'BOOLEAN NOT NULL DEFAULT FALSE', 'seed_title': 'VARCHAR(170)'},
+        'unanswered_questions': {
+            'question_hash': "VARCHAR(64) NOT NULL DEFAULT ''",
+            'times_asked': 'INTEGER NOT NULL DEFAULT 1',
+            'last_asked_at': 'TIMESTAMP',
+            'status': "VARCHAR(16) NOT NULL DEFAULT 'new'",
+            'knowledge_id': 'INTEGER',
+        },
     }
     with engine.begin() as connection:
         if engine.dialect.name == 'postgresql':
@@ -3433,8 +3563,30 @@ def initialize_schema():
                         connection.exec_driver_sql(f'ALTER TABLE {table} ADD COLUMN {name} {definition}')
 
 
+def group_unanswered_questions():
+    """Fingerprint questions recorded before grouping existed and merge open repeats."""
+    with SessionLocal() as db, db.begin():
+        rows = db.scalars(select(UnansweredQuestion).where(UnansweredQuestion.question_hash == '').order_by(UnansweredQuestion.id)).all()
+        if not rows:
+            return
+        open_by_hash = {r.question_hash: r for r in db.scalars(select(UnansweredQuestion).where(
+            UnansweredQuestion.question_hash != '', UnansweredQuestion.status.in_(('new', 'planned')))).all()}
+        for row in rows:
+            row.question_hash = question_fingerprint(row.redacted_question)
+            row.status = row.status if row.status and row.status != 'new' else ('dismissed' if row.resolved else 'new')
+            row.last_asked_at = row.last_asked_at or row.created_at
+            keeper = open_by_hash.get(row.question_hash)
+            if row.status in ('new', 'planned') and keeper is not None:
+                keeper.times_asked = (keeper.times_asked or 1) + (row.times_asked or 1)
+                keeper.last_asked_at = max(keeper.last_asked_at or row.created_at, row.last_asked_at)
+                db.delete(row)
+            elif row.status in ('new', 'planned'):
+                open_by_hash[row.question_hash] = row
+
+
 def seed_demo():
     initialize_schema()
+    group_unanswered_questions()
     if not DEMO_SEED:
         return
     with SessionLocal() as db, db.begin():
@@ -3511,7 +3663,7 @@ def homepage():
 UI_PAGE_PATHS = ('/agent', '/resources', '/resources/{resource_id}', '/navigation', '/knowledge',
                  '/knowledge/{knowledge_id}',
                  '/schedule', '/circles', '/circles/{circle_id}', '/circles/{circle_id}/logs',
-                 '/care-logs', '/privacy', '/admin', '/profile', '/chat', '/chat/{session_id}')
+                 '/care-logs', '/privacy', '/admin', '/admin/{section}', '/profile', '/chat', '/chat/{session_id}')
 for _ui_path in UI_PAGE_PATHS:
     app.add_api_route(_ui_path, homepage, methods=['GET'], include_in_schema=False)
 

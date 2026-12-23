@@ -14,7 +14,7 @@
       button.setAttribute('aria-pressed', String(dark));
     });
     const browserColor = document.querySelector('meta[name="theme-color"]');
-    if (browserColor) browserColor.content = dark ? '#0e1a2c' : '#f7f3e9';
+    if (browserColor) browserColor.content = dark ? '#171717' : '#f7f3e9';
   }
 
   window.carebridgeTheme = {

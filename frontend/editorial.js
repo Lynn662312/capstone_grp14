@@ -70,13 +70,30 @@ const editorialMainNav = [
 ];
 
 const editorialCareNav = [
-    ['circles', 'Care Circles'],
+    ['circles', 'Care circles'],
     ['schedule', 'Care schedule'],
-    ['logs', 'Daily Care Logs'],
+    ['logs', 'Daily care logs'],
     ['agent', 'Care Agent'],
     ['profile', 'My profile'],
     ['privacy', 'Privacy & security'],
 ];
+
+// Icons beside each page in the phone menu, so a page can be recognised at a glance.
+const editorialNavIcons = {
+    overview: 'home', resources: 'search', navigator: 'compass', knowledge: 'book', chat: 'chat',
+    circles: 'users', schedule: 'calendar', logs: 'clipboard', agent: 'sparkles', profile: 'user',
+    privacy: 'shield', admin: 'settings',
+};
+
+// Phones, and screens too short for two rows of header (a phone turned sideways), get a menu
+// button and a side panel instead of the row of tabs. The same query is in mobile.css.
+const MOBILE_NAV_QUERY = '(max-width: 760px), (max-height: 500px)';
+
+function changeLanguage(app, value) {
+    localStorage.setItem('carebridge_language', value);
+    document.documentElement.lang = value === 'zh' ? 'zh-Hans' : value;
+    app.setState({ language: value });
+}
 
 function photoUrl(file) {
     return '/static/editorial/' + file + '.jpg';
@@ -124,20 +141,8 @@ class EditorialMast extends React.Component {
             this.observer.observe(this.node);
         } else window.addEventListener('resize', this.fit);
         this.fit();
-        this.revealCurrent();
     }
-    componentDidUpdate() { this.fit(); this.revealCurrent(); }
-    // On a phone the tabs scroll sideways; when the page changes, bring its tab into view.
-    revealCurrent() {
-        const nav = this.node && this.node.querySelector('.edition-nav');
-        const current = nav && nav.querySelector(':scope > [aria-current="page"], :scope > .edition-menu[data-current="true"]');
-        const key = current ? current.textContent : '';
-        if (!nav || key === this.revealed) return;
-        this.revealed = key;
-        if (!current || nav.scrollWidth <= nav.clientWidth) return;
-        const row = nav.getBoundingClientRect(), tab = current.getBoundingClientRect();
-        nav.scrollLeft += tab.left - row.left - (row.width - tab.width) / 2;
-    }
+    componentDidUpdate() { this.fit(); }
     componentWillUnmount() {
         if (this.observer) this.observer.disconnect();
         else window.removeEventListener('resize', this.fit);
@@ -147,18 +152,35 @@ class EditorialMast extends React.Component {
         const brand = mast && mast.querySelector('.edition-brand');
         const nav = mast && mast.querySelector('.edition-nav');
         const account = mast && mast.querySelector('.edition-account');
+        const menu = mast && mast.querySelector('.edition-menu-btn');
         if (!brand || !nav || !account) return;
         // Each part is measured at its natural width, which is the same in every layout, so the
         // header cannot flip back and forth. The wordmark is hidden in the compact layout, so its
         // width (with the gap before it) is remembered from when it last showed.
+        // Widths are fractional (not rounded), so the wordmark's width plus the logo's adds up to
+        // the brand's in both layouts.
         const word = brand.querySelector('.edition-brand-text');
-        if (word && word.offsetWidth) this.wordWidth = word.offsetWidth + (parseFloat(getComputedStyle(brand).columnGap) || 0);
-        const logo = brand.getBoundingClientRect().width - (word && word.offsetWidth ? this.wordWidth : 0);
-        const navGap = parseFloat(getComputedStyle(nav).columnGap) || 0;
-        const tabs = Array.from(nav.children).reduce((sum, tab) => sum + tab.getBoundingClientRect().width, 0) + navGap * (nav.children.length - 1);
-        const rest = tabs + account.scrollWidth + (parseFloat(getComputedStyle(mast).columnGap) || 0) * 2;
+        const wordShown = Boolean(word && word.getClientRects().length);
+        if (wordShown) this.wordWidth = word.getBoundingClientRect().width + (parseFloat(getComputedStyle(brand).columnGap) || 0);
+        const logo = brand.getBoundingClientRect().width - (wordShown ? this.wordWidth : 0);
+        const gap = parseFloat(getComputedStyle(mast).columnGap) || 0;
         const room = mast.clientWidth;
-        const layout = logo + (this.wordWidth || 0) + rest <= room ? 'full' : logo + rest <= room ? 'compact' : 'stacked';
+        // A roomier layout comes back only with a pixel to spare, so a width right at the limit
+        // cannot make the header switch back and forth.
+        const order = { full: 0, compact: 1, stacked: 2 };
+        const fits = (width, layout) => width <= room - (order[this.state.layout] > order[layout] ? 1 : 0);
+        let layout;
+        if (!nav.getClientRects().length && menu) {
+            // Phone header: the tabs are in the side panel. Only the wordmark can give way, when a
+            // long "Sign in" label (or a narrow phone) leaves no room for it.
+            const rest = menu.getBoundingClientRect().width + account.scrollWidth + gap * 2;
+            layout = fits(logo + (this.wordWidth || 0) + rest, 'full') ? 'full' : 'compact';
+        } else {
+            const navGap = parseFloat(getComputedStyle(nav).columnGap) || 0;
+            const tabs = Array.from(nav.children).reduce((sum, tab) => sum + tab.getBoundingClientRect().width, 0) + navGap * (nav.children.length - 1);
+            const rest = tabs + account.scrollWidth + gap * 2;
+            layout = fits(logo + (this.wordWidth || 0) + rest, 'full') ? 'full' : fits(logo + rest, 'compact') ? 'compact' : 'stacked';
+        }
         if (layout !== this.state.layout) this.setState({ layout });
     }
     render() {
@@ -170,10 +192,15 @@ class EditorialMast extends React.Component {
 
 function EditorialHeader({ app }) {
     const { user, view, language } = app.state;
-    const careRoutes = user?.role === 'admin' ? [...editorialCareNav, ['admin', 'Admin Console']] : editorialCareNav;
+    const careRoutes = user?.role === 'admin' ? [...editorialCareNav, ['admin', 'Admin console']] : editorialCareNav;
     const displayName = user ? cleanDisplayLabel(user.name) : '';
     return h('header', { className: 'editorial-header' },
         h(EditorialMast, null,
+            // Shown on phones only. Labelled "Menu" as well as drawn, so it is recognised at once.
+            h('button', { id: 'mobile-nav-toggle', type: 'button', className: 'edition-menu-btn', 'aria-haspopup': 'dialog',
+                'aria-expanded': app.state.mobileNavOpen ? 'true' : 'false', 'aria-controls': 'mobile-nav',
+                onClick: () => app.setState({ mobileNavOpen: true }) },
+                h(Icon, { name: 'menu', size: 20 }), h('span', null, 'Menu')),
             h('button', { className: 'edition-brand', type: 'button', onClick: () => app.changeView('overview'), 'aria-label': 'CareBridge home' },
                 h('span', { className: 'edition-brand-badge' }, h(BrandLogo, { size: 30 })),
                 h('span', { className: 'edition-brand-text' }, 'CareBridge')),
@@ -200,12 +227,7 @@ function EditorialHeader({ app }) {
                     h('select', {
                         'aria-label': 'Language / Bahasa / 语言',
                         value: language,
-                        onChange: (event) => {
-                            const value = event.target.value;
-                            localStorage.setItem('carebridge_language', value);
-                            document.documentElement.lang = value === 'zh' ? 'zh-Hans' : value;
-                            app.setState({ language: value });
-                        },
+                        onChange: (event) => changeLanguage(app, event.target.value),
                     }, h('option', { value: 'en' }, 'English'), h('option', { value: 'ms' }, 'Bahasa Melayu'), h('option', { value: 'zh' }, '中文'))),
                 user ? h('div', { className: 'edition-user' },
                     h('button', { type: 'button', className: 'edition-user-link', title: 'My profile', 'aria-label': 'My profile: ' + displayName,
@@ -216,6 +238,197 @@ function EditorialHeader({ app }) {
                         h(Icon, { name: 'logout', size: 16 })))
                     : h('button', { type: 'button', className: 'edition-account-action edition-signin-btn', onClick: () => app.setState({ loginOpen: true }) },
                         'Sign in', h(Icon, { name: 'arrow', size: 14 })))));
+}
+
+// A side panel that slides in from the left, where the menu button is, over a dimmed page.
+// The caregiver site uses it on phones and the admin console wherever its sidebar does not fit.
+// It closes with the X, a tap on the page beside it, Escape, a swipe to the left, or by choosing
+// a page, and the rest of the site cannot be reached until it does (the caller makes the page
+// behind it inert). Props: open, onClose, id, label, toggleId (the button that opened it, which
+// gets focus back), query (the screens it is used on: it closes when the window leaves them),
+// brand, children (the body) and foot (kept apart at the bottom).
+class SidePanel extends React.Component {
+    constructor(props) {
+        super(props);
+        this.onMedia = this.onMedia.bind(this);
+        this.onKeyDown = this.onKeyDown.bind(this);
+        this.onTouchStart = this.onTouchStart.bind(this);
+        this.onTouchMove = this.onTouchMove.bind(this);
+        this.onTouchEnd = this.onTouchEnd.bind(this);
+        this.wasOpen = false;
+    }
+    componentDidMount() {
+        this.media = window.matchMedia(this.props.query);
+        if (this.media.addEventListener) this.media.addEventListener('change', this.onMedia);
+        else this.media.addListener(this.onMedia);
+    }
+    componentWillUnmount() {
+        if (this.media.removeEventListener) this.media.removeEventListener('change', this.onMedia);
+        else this.media.removeListener(this.onMedia);
+        if (this.wasOpen) document.documentElement.classList.remove('mobile-nav-locked');
+    }
+    componentDidUpdate() {
+        const open = Boolean(this.props.open);
+        if (open === this.wasOpen) return;
+        this.wasOpen = open;
+        // The page behind does not scroll while the panel is open.
+        document.documentElement.classList.toggle('mobile-nav-locked', open);
+        if (open) {
+            if (this.closeButton) this.closeButton.focus();
+            return;
+        }
+        // Back to the menu button, unless a new page has taken focus to its heading.
+        const active = document.activeElement;
+        if (!active || active === document.body || (this.panel && this.panel.contains(active))) {
+            const toggle = document.getElementById(this.props.toggleId);
+            if (toggle && toggle.getClientRects().length) toggle.focus();
+        }
+    }
+    // A window widened past the panel's screens shows the full navigation again, so it closes.
+    onMedia(event) { if (!event.matches && this.props.open) this.close(); }
+    close() { this.props.onClose(); }
+    onKeyDown(event) {
+        if (event.key === 'Escape') {
+            event.preventDefault();
+            this.close();
+            return;
+        }
+        if (event.key !== 'Tab' || !this.panel) return;
+        const items = Array.from(this.panel.querySelectorAll('button, select, a[href]')).filter(el => !el.disabled && el.getClientRects().length);
+        if (!items.length) return;
+        const first = items[0], last = items[items.length - 1];
+        if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+        else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+    }
+    // The panel follows a finger dragging it to the left, and closes when let go far enough.
+    onTouchStart(event) {
+        const touch = event.touches[0];
+        this.drag = { x: touch.clientX, y: touch.clientY, dx: 0, axis: null };
+    }
+    onTouchMove(event) {
+        const drag = this.drag;
+        if (!drag || !this.panel) return;
+        const touch = event.touches[0];
+        const dx = touch.clientX - drag.x, dy = touch.clientY - drag.y;
+        if (!drag.axis && Math.abs(dx) + Math.abs(dy) > 10) drag.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+        if (drag.axis !== 'x') return;
+        drag.dx = Math.min(0, dx);
+        this.panel.style.transition = 'none';
+        this.panel.style.transform = 'translateX(' + drag.dx + 'px)';
+    }
+    onTouchEnd() {
+        const drag = this.drag;
+        this.drag = null;
+        if (!drag || !this.panel) return;
+        this.panel.style.transition = '';
+        this.panel.style.transform = '';
+        if (drag.axis === 'x' && drag.dx < -Math.min(90, this.panel.offsetWidth / 3)) this.close();
+    }
+    render() {
+        const { open, id, label, brand, foot, className } = this.props;
+        return h('div', { className: 'mnav' + (className ? ' ' + className : '') + (open ? ' is-open' : ''), onKeyDown: this.onKeyDown },
+            h('div', { className: 'mnav-scrim', 'aria-hidden': 'true', onClick: () => this.close() }),
+            h('div', { id, className: 'mnav-panel', role: 'dialog', 'aria-modal': 'true', 'aria-label': label,
+                ref: node => { this.panel = node; },
+                onTouchStart: this.onTouchStart, onTouchMove: this.onTouchMove, onTouchEnd: this.onTouchEnd, onTouchCancel: this.onTouchEnd },
+                h('div', { className: 'mnav-head' },
+                    brand,
+                    h('button', { type: 'button', className: 'mnav-close', 'aria-label': 'Close menu', title: 'Close menu',
+                        ref: node => { this.closeButton = node; }, onClick: () => this.close() },
+                        h(Icon, { name: 'close', size: 22 }))),
+                h('div', { className: 'mnav-body' }, this.props.children),
+                foot && h('div', { className: 'mnav-foot' }, foot)));
+    }
+}
+
+function PanelBrand({ tag }) {
+    return h('span', { className: 'mnav-brand' },
+        h('span', { className: 'edition-brand-badge' }, h(BrandLogo, { size: 28 })),
+        h('span', { className: 'mnav-brand-text' }, 'CareBridge'),
+        tag && h('span', { className: 'admin-tag' }, tag));
+}
+
+// Who is signed in, as a row that opens their account page.
+function PanelAccount({ name, detail, current, onClick }) {
+    return h('button', { type: 'button', className: 'mnav-account', 'aria-current': current ? 'page' : undefined, onClick },
+        h('span', { className: 'edition-avatar', 'aria-hidden': 'true' }, name.charAt(0).toUpperCase()),
+        h('span', { className: 'mnav-account-copy' }, h('strong', null, name), h('span', null, detail)),
+        h(Icon, { name: 'chevron', size: 18 }));
+}
+
+// Each language named in itself, so a reader finds their own whatever the page is in.
+const PANEL_LANGUAGES = [['en', 'English', 'en'], ['ms', 'Bahasa Melayu', 'ms'], ['zh', '中文', 'zh-Hans']];
+
+// Language and dark mode, each named in words. The three languages are all on show, with the
+// current one filled in, and one tap changes it (radio buttons, so arrow keys move between them);
+// the switch shows whether dark mode is on.
+class PanelSettings extends React.Component {
+    toggleTheme() {
+        window.carebridgeTheme.toggle();
+        this.forceUpdate();
+    }
+    render() {
+        const { app } = this.props;
+        const { language } = app.state;
+        const dark = document.documentElement.dataset.theme === 'dark';
+        return h('div', { className: 'mnav-settings' },
+            h('fieldset', { className: 'mnav-language' },
+                h('legend', null, h(Icon, { name: 'globe', size: 20 }), h('span', null, 'Language / Bahasa / 语言')),
+                h('div', { className: 'mnav-segments' }, PANEL_LANGUAGES.map(([value, label, lang]) =>
+                    h('label', { key: value, className: 'mnav-segment' + (language === value ? ' is-on' : '') },
+                        h('input', { type: 'radio', name: 'mnav-language', value, checked: language === value,
+                            onChange: () => changeLanguage(app, value) }),
+                        h('span', { lang }, label))))),
+            h('button', { type: 'button', role: 'switch', 'aria-checked': dark ? 'true' : 'false', className: 'mnav-setting mnav-switch',
+                onClick: () => this.toggleTheme() },
+                h(Icon, { name: 'moon', size: 20 }),
+                h('span', { className: 'mnav-setting-name' }, 'Dark mode'),
+                h('span', { className: 'mnav-switch-track', 'aria-hidden': 'true' }, h('span', { className: 'mnav-switch-knob' }))));
+    }
+}
+
+// The caregiver site's phone menu. Every page is listed with an icon and its full name, the
+// current one highlighted; signing out sits apart at the bottom.
+function MobileNav({ app }) {
+    const { user, view, adminPreview, loginOpen } = app.state;
+    const close = () => app.setState({ mobileNavOpen: false });
+    const go = (route) => app.changeView(route);
+    // Like opening a page: the sign-in form shows from its top, with focus on its heading.
+    const signIn = () => {
+        window.scrollTo({ top: 0, behavior: 'instant' });
+        app.setState({ loginOpen: true, mobileNavOpen: false }, () => {
+            const heading = document.querySelector('.edition-main h1, .edition-main h2');
+            if (!heading) return;
+            heading.tabIndex = -1;
+            heading.focus({ preventScroll: true });
+        });
+    };
+    const careRoutes = user?.role === 'admin' ? [...editorialCareNav, ['admin', 'Admin console']] : editorialCareNav;
+    const name = user ? cleanDisplayLabel(user.name) : '';
+    const item = ([route, label]) => h('li', { key: route },
+        h('button', { type: 'button', className: 'mnav-item', 'aria-current': view === route && !loginOpen ? 'page' : undefined, onClick: () => go(route) },
+            h(Icon, { name: editorialNavIcons[route] || 'grid', size: 20 }),
+            h('span', null, label)));
+    const foot = adminPreview
+        ? h('button', { type: 'button', className: 'mnav-item mnav-exit', onClick: () => { close(); endAdminPreview(app); } },
+            h(Icon, { name: 'eye', size: 20 }), h('span', null, 'Leave preview: back to the admin console'))
+        : user && h('button', { type: 'button', className: 'mnav-item mnav-exit', onClick: () => { close(); app.logout(); } },
+            h(Icon, { name: 'logout', size: 20 }), h('span', null, 'Sign out'));
+    return h(SidePanel, { open: Boolean(app.state.mobileNavOpen), onClose: close, id: 'mobile-nav', toggleId: 'mobile-nav-toggle', query: MOBILE_NAV_QUERY,
+        label: 'Menu', brand: h(PanelBrand, null), foot },
+        user
+            ? h(PanelAccount, { name, detail: adminPreview ? 'Demo caregiver account' : 'View your profile', current: view === 'profile' && !loginOpen, onClick: () => go('profile') })
+            : h('div', { className: 'mnav-signin' },
+                h('p', null, 'Sign in to keep your care circles, tasks and chats in one place.'),
+                h('button', { type: 'button', className: 'btn btn-primary', onClick: signIn }, 'Sign in', h(Icon, { name: 'arrow', size: 16 }))),
+        h('nav', { 'aria-label': 'Main navigation' },
+            h('h2', { className: 'mnav-label', id: 'mnav-explore' }, 'Explore'),
+            h('ul', { className: 'mnav-list', 'aria-labelledby': 'mnav-explore' }, editorialMainNav.map(item)),
+            h('h2', { className: 'mnav-label', id: 'mnav-care' }, 'My care'),
+            h('ul', { className: 'mnav-list', 'aria-labelledby': 'mnav-care' }, careRoutes.map(item))),
+        h('section', { 'aria-labelledby': 'mnav-settings' },
+            h('h2', { className: 'mnav-label', id: 'mnav-settings' }, 'Settings'),
+            h(PanelSettings, { app })));
 }
 
 function EditorialFilters({ app, compact }) {

@@ -557,3 +557,18 @@ const adminConsoleTranslationsV5 = [
     ['Guide', 'Panduan', '指南'],
 ];
 for (const [en, ms, zh] of adminConsoleTranslationsV5) dictionary[en] = {ms, zh};
+
+const mobileNavTranslations = [
+    ['Menu', 'Menu', '菜单'],
+    ['Close menu', 'Tutup menu', '关闭菜单'],
+    ['Explore', 'Terokai', '浏览'],
+    ['Chat', 'Sembang', '聊天'],
+    ['My profile', 'Profil saya', '我的资料'],
+    ['View your profile', 'Lihat profil anda', '查看我的资料'],
+    ['Demo caregiver account', 'Akaun penjaga demo', '演示照护者账号'],
+    ['Sign in to keep your care circles, tasks and chats in one place.', 'Log masuk untuk menyimpan kumpulan penjagaan, tugas dan perbualan anda di satu tempat.', '登录后，照护圈、任务和聊天都集中在一处。'],
+    ['Leave preview: back to the admin console', 'Tinggalkan pratonton: kembali ke konsol pentadbir', '退出预览：返回管理员控制台'],
+    ['Admin menu', 'Menu pentadbir', '管理菜单'],
+    ['Admin navigation', 'Navigasi pentadbir', '管理导航'],
+];
+for (const [en, ms, zh] of mobileNavTranslations) dictionary[en] = {ms, zh};

@@ -1,0 +1,210 @@
+/* Phone layout: a menu button and a side panel in place of the row of tabs.
+   The caregiver site uses them on phones, and on screens too short for two rows of header (a
+   phone turned sideways): MOBILE_NAV_QUERY in editorial.js. The admin console uses them wherever
+   its sidebar does not fit, up to 960px wide (admin.css), so their look applies up to there. */
+
+.edition-menu-btn, .mnav { display: none; }
+
+/* ---------- The menu button and side panel: how they look ---------- */
+@media (max-width: 960px), (max-height: 500px) {
+    .edition-menu-btn {
+        align-items: center; gap: 8px; flex: none;
+        min-height: 44px; padding: 0 14px 0 11px;
+        border: 1px solid var(--edition-line); border-radius: 12px;
+        background: var(--edition-sheet); color: var(--edition-ink);
+        font: 650 15px/1 "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+        cursor: pointer; transition: background-color 0.15s ease, border-color 0.15s ease;
+    }
+    .edition-menu-btn[aria-expanded="true"] { background: var(--edition-wash); border-color: var(--edition-oxide); }
+    .edition-menu-btn:active { transform: scale(0.97); }
+
+    /* ---------- Side panel ---------- */
+    :root.mobile-nav-locked, :root.mobile-nav-locked body { overflow: hidden; overscroll-behavior: none; }
+
+    .mnav-scrim {
+        position: fixed; inset: 0; z-index: 16;
+        background: rgba(24, 19, 14, 0.46);
+        opacity: 0; visibility: hidden;
+        transition: opacity 0.24s ease, visibility 0s linear 0.24s;
+        -webkit-tap-highlight-color: transparent;
+    }
+    :root[data-theme="dark"] .mnav-scrim { background: rgba(0, 0, 0, 0.6); }
+    .mnav.is-open .mnav-scrim { opacity: 1; visibility: visible; transition: opacity 0.24s ease; }
+
+    /* Leaves a strip of the page showing, which says "this is on top" and is a place to tap to close. */
+    .mnav-panel {
+        position: fixed; inset-block: 0; inset-inline-start: 0; z-index: 17;
+        inline-size: min(340px, calc(100vw - 56px)); max-inline-size: 100%;
+        display: flex; flex-direction: column;
+        padding-block: env(safe-area-inset-top) env(safe-area-inset-bottom); padding-inline-start: env(safe-area-inset-left);
+        background: var(--edition-paper); color: var(--edition-ink);
+        border-inline-end: 1px solid var(--edition-line);
+        box-shadow: 12px 0 40px rgba(24, 19, 14, 0.2);
+        font-family: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+        transform: translateX(-104%); visibility: hidden;
+        transition: transform 0.26s cubic-bezier(0.22, 0.8, 0.24, 1), visibility 0s linear 0.26s;
+        touch-action: pan-y;
+    }
+    .mnav.is-open .mnav-panel { transform: none; visibility: visible; transition: transform 0.26s cubic-bezier(0.22, 0.8, 0.24, 1); }
+
+    .mnav-head {
+        flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+        min-height: 60px; padding-inline: 16px 10px; border-bottom: 1px solid var(--edition-line);
+    }
+    .mnav-brand { display: inline-flex; align-items: center; gap: 10px; min-width: 0; }
+    .mnav-brand .edition-brand-badge { width: 36px; height: 36px; }
+    .mnav-brand-text { font: 700 21px/1 var(--edition-serif); letter-spacing: -0.04em; }
+    .mnav-close {
+        display: grid; place-items: center; flex: none; width: 44px; height: 44px; padding: 0;
+        border: 1px solid var(--edition-line); border-radius: 12px; background: var(--edition-sheet); color: var(--edition-ink); cursor: pointer;
+    }
+    .mnav-close:active { background: var(--edition-wash); border-color: var(--edition-oxide); color: var(--edition-oxide); }
+
+    .mnav-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 14px 12px 18px; }
+
+    /* Who is signed in, and a way to their profile. */
+    .mnav-account {
+        display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 10px 12px;
+        border: 1px solid var(--edition-line); border-radius: 14px; background: var(--edition-sheet); color: var(--edition-ink);
+        font: inherit; text-align: start; cursor: pointer;
+    }
+    .mnav-account:active, .mnav-account[aria-current="page"] { border-color: var(--edition-oxide); background: var(--edition-wash); }
+    .mnav-account .edition-avatar { flex: none; width: 40px; height: 40px; font-size: 16px; }
+    .mnav-account-copy { flex: 1; min-width: 0; display: grid; gap: 2px; }
+    .mnav-account-copy strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 16px; font-weight: 700; }
+    .mnav-account-copy span { color: var(--edition-copy); font-size: 13.5px; }
+    .mnav-account > svg { flex: none; color: var(--edition-copy); }
+    .mnav-signin { padding: 14px; border: 1px solid var(--edition-line); border-radius: 14px; background: var(--edition-wash); }
+    .mnav-signin p { margin: 0 0 12px; color: var(--edition-copy); font-size: 14.5px; line-height: 1.5; }
+    .editorial-app .mnav-signin .btn { display: flex; justify-content: center; gap: 8px; width: 100%; min-height: 46px; font-size: 15px; }
+
+    .mnav-label {
+        margin: 20px 12px 6px; color: var(--edition-copy);
+        font: 750 12px/1.3 "Segoe UI", "Microsoft YaHei", system-ui, sans-serif; letter-spacing: 0.08em; text-transform: uppercase;
+    }
+    .mnav-list { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+
+    /* Rows at least 48px tall with the full page name: easy to read and to hit with a thumb. */
+    .mnav-item {
+        display: flex; align-items: center; gap: 14px; width: 100%; min-height: 48px; padding: 10px 12px;
+        border: 0; border-radius: 12px; background: transparent; color: var(--edition-ink);
+        font: 550 16px/1.3 "Segoe UI", "Microsoft YaHei", system-ui, sans-serif; text-align: start; cursor: pointer;
+        transition: background-color 0.15s ease;
+    }
+    .mnav-item svg { flex: none; color: var(--edition-copy); }
+    .mnav-item:active { background: var(--edition-tag); }
+    .mnav-item[aria-current="page"] { background: var(--edition-tag); color: var(--edition-oxide); font-weight: 700; box-shadow: inset 3px 0 0 var(--edition-oxide); }
+    .mnav-item[aria-current="page"] svg { color: var(--edition-oxide); }
+
+    /* Settings say what they are, and the switch shows whether dark mode is on. */
+    .mnav-settings { margin-top: 4px; }
+    .mnav-setting {
+        display: flex; align-items: center; gap: 14px; width: 100%; min-height: 52px; padding: 6px 12px;
+        border: 0; border-radius: 12px; background: transparent; color: var(--edition-ink);
+        font: 550 16px/1.3 "Segoe UI", "Microsoft YaHei", system-ui, sans-serif; text-align: start; cursor: pointer;
+    }
+    .mnav-switch:active { background: var(--edition-tag); }
+    .mnav-setting > svg { flex: none; color: var(--edition-copy); }
+    .mnav-setting-name { flex: 1; min-width: 0; }
+    /* Language: the three choices side by side under their name, the current one filled in, so
+       the setting is seen at a glance and changed with one tap. */
+    .mnav-language { min-width: 0; margin: 0; padding: 10px 0 8px; border: 0; }
+    .mnav-language legend {
+        float: left; width: 100%; display: flex; align-items: center; gap: 14px; padding: 0 12px 10px;
+        color: var(--edition-ink); font: 550 16px/1.3 "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+    }
+    .mnav-language legend svg { flex: none; color: var(--edition-copy); }
+    .mnav-segments {
+        clear: both; display: grid; grid-template-columns: auto auto auto; gap: 4px; padding: 4px;
+        border: 1px solid var(--edition-line); border-radius: 13px; background: var(--edition-wash);
+    }
+    .mnav-segment {
+        position: relative; display: grid; place-items: center; min-height: 44px; padding: 4px 8px; border-radius: 9px;
+        color: var(--edition-ink); font: 600 14.5px/1.2 "Segoe UI", "Microsoft YaHei", system-ui, sans-serif; text-align: center; cursor: pointer;
+        transition: background-color 0.15s ease, color 0.15s ease;
+    }
+    .mnav-segment input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+    .mnav-segment.is-on { background: var(--edition-oxide); color: var(--edition-action-text); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18); }
+    .mnav-segment:has(input:focus-visible) { outline: 3px solid var(--edition-focus); outline-offset: 2px; }
+    .mnav-switch-track { position: relative; flex: none; width: 46px; height: 28px; border-radius: 999px; background: var(--edition-line); transition: background-color 0.16s ease; }
+    .mnav-switch-knob { position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3); transition: transform 0.16s ease; }
+    .mnav-switch[aria-checked="true"] .mnav-switch-track { background: var(--edition-oxide); }
+    .mnav-switch[aria-checked="true"] .mnav-switch-knob { transform: translateX(18px); }
+
+    /* Signing out (or leaving the preview) is kept apart from the pages, so it is not tapped by mistake. */
+    .mnav-foot { flex: none; padding: 8px 12px 10px; border-top: 1px solid var(--edition-line); background: var(--edition-paper); }
+    .mnav-exit { color: var(--edition-oxide); font-weight: 650; }
+    .mnav-exit svg { color: var(--edition-oxide); }
+
+    .mnav :focus-visible { outline: 3px solid var(--edition-focus); outline-offset: 2px; }
+    /* Hover tints only where there is a pointer that hovers; on a touch screen they would stay
+       on after a tap. */
+    @media (hover: hover) {
+        .edition-menu-btn:hover { background: var(--edition-wash); border-color: var(--edition-oxide); }
+        .mnav-close:hover { background: var(--edition-wash); border-color: var(--edition-oxide); color: var(--edition-oxide); }
+        .mnav-account:hover { border-color: var(--edition-oxide); background: var(--edition-wash); }
+        .mnav-item:not([aria-current="page"]):hover, .mnav-switch:hover { background: var(--edition-wash); }
+        .mnav-segment:not(.is-on):hover { background: var(--edition-sheet); }
+    }
+}
+
+/* ---------- The caregiver site on a phone ---------- */
+@media (max-width: 760px), (max-height: 500px) {
+    /* Header: [Menu] [logo CareBridge] ... [account] */
+    .editorial-header { padding-inline: env(safe-area-inset-left) env(safe-area-inset-right); }
+    .edition-mast, .edition-mast.is-compact, .edition-mast.is-stacked { flex-wrap: nowrap; gap: 8px; min-height: 60px; }
+    .edition-mast .edition-brand, .edition-mast .edition-account,
+    .edition-mast.is-stacked .edition-brand, .edition-mast.is-stacked .edition-account { min-height: 60px; }
+    .edition-mast .edition-nav, .edition-mast .edition-theme-btn, .edition-mast .edition-language, .edition-mast .edition-logout-btn { display: none; }
+    .edition-brand { gap: 9px; }
+    .edition-brand-badge { width: 36px; height: 36px; }
+    .edition-brand-text { font-size: 21px; }
+
+    .edition-mast .edition-menu-btn { display: inline-flex; }
+
+    /* The avatar is a 44px target that opens My profile; the name is in the menu. */
+    .edition-account { gap: 0; }
+    .edition-user { padding: 0; border: 0; background: transparent; }
+    .edition-user-link { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: transparent; cursor: pointer; }
+    .edition-user-link .edition-avatar { width: 36px; height: 36px; font-size: 15px; box-shadow: 0 0 0 2px var(--edition-paper), 0 0 0 3px var(--edition-line); }
+    .edition-user-link[aria-current="page"] .edition-avatar { box-shadow: 0 0 0 2px var(--edition-paper), 0 0 0 4px var(--edition-oxide); }
+    .edition-user-name { display: none; }
+    .edition-signin-btn { min-height: 44px; padding-inline: 14px; border-radius: 12px; font-size: 14.5px; white-space: nowrap; }
+    .edition-signin-btn svg { display: none; }
+
+    .mnav:not(.admin-mnav) { display: block; }
+
+    /* The floating chat button would cover the page; Chat is in the menu. */
+    .chat-launcher { display: none; }
+
+    /* ---------- Touch targets on the pages ---------- */
+    /* Small text links get a hit area of about 44px without changing how they look. */
+    .editorial-app :is(.text-link, .edition-footer-action) { position: relative; }
+    .editorial-app :is(.text-link, .edition-footer-action)::after { content: ""; position: absolute; inset: -12px -8px; }
+    .chat-main-heading .assistant-mode { min-height: 40px; }
+    .chat-main-heading .assistant-mode input { width: 20px; height: 20px; }
+
+    /* ---------- Admin preview banner: one slim bar above the header ---------- */
+    .admin-preview-bar { block-size: 52px; }
+    .admin-preview-bar + .editorial-header { top: 52px; }
+    .admin-preview-inner { gap: 10px; padding-inline: 14px; }
+    .admin-preview-inner p { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; font-size: 13px; line-height: 1.35; }
+    .admin-preview-bar .admin-switch { min-block-size: 40px; padding-block: 4px; }
+}
+
+/* A phone turned sideways has little height: the preview banner scrolls away with the page. */
+@media (max-height: 500px) {
+    .admin-preview-bar { position: static; }
+    .admin-preview-bar + .editorial-header { top: 0; }
+    .mnav-head { min-height: 52px; }
+    .mnav-item { min-height: 44px; padding-block: 8px; }
+    .mnav-label { margin-top: 14px; }
+    /* Too short to pin the top and bottom rows: the whole panel scrolls instead. */
+    .mnav-panel { overflow-y: auto; overscroll-behavior: contain; }
+    .mnav-body { flex: none; overflow: visible; }
+    .mnav-head { position: sticky; top: 0; z-index: 1; background: var(--edition-paper); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .mnav-scrim, .mnav-panel, .mnav.is-open .mnav-scrim, .mnav.is-open .mnav-panel, .mnav-switch-track, .mnav-switch-knob, .mnav-item, .mnav-segment { transition: none; }
+}

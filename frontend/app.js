@@ -74,6 +74,9 @@ const ICON_PATHS = {
     close: ['M18 6 6 18', 'm6 6 12 12'],
     edit: ['M12 20h9', 'M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z'],
     trash: ['M3 6h18', 'M8 6V4h8v2', 'M19 6l-1 14H6L5 6', 'M10 11v6', 'M14 11v6'],
+    home: ['M3 10.5 12 3l9 7.5', 'M5 9v11a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9'],
+    user: ['M20 21a8 8 0 0 0-16 0', 'M12 13a5 5 0 1 0 0-10 5 5 0 0 0 0 10'],
+    globe: ['M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20', 'M2 12h20', 'M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z'],
     building: ['M4 22V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v18', 'M17 9h3a2 2 0 0 1 2 2v11', 'M2 22h20', 'M8 6h5', 'M8 10h5', 'M8 14h5', 'M8 18h5'],
 };
 function Icon(p) {
@@ -648,7 +651,8 @@ class App extends React.Component {
             chatOpen: false, chatQuestion: '', chatMessages: [{ who: 'assistant', text: 'Hello! I can help you find relevant information from the caregiving knowledge base. Ask about daily routines, home safety, communication or caregiver support.' }], chatLoading: false, clearChatConfirm: false,
             newCircleName: '', recipientName: '', circleStage: 'Mild', inviteEmail: '',
             taskName: '', taskDate: '', logDate: TODAY, logMood: 'Calm', logMeals: '', logVitals: '', logBehaviors: '', logActivities: '', logNotes: '',
-            adminOverview: null, toast: null, language: localStorage.getItem('carebridge_language') || 'en'
+            adminOverview: null, toast: null, language: localStorage.getItem('carebridge_language') || 'en',
+            mobileNavOpen: false
         };
         this.chatSessions = {};
         this.authFocusReturn = null;
@@ -969,7 +973,7 @@ class App extends React.Component {
         document.querySelectorAll('details.edition-menu[open]').forEach(menu => { menu.open = false; });
         const changed = view !== this.state.view || this.state.loginOpen;
         if (this.state.loginOpen) this.closeAuth();
-        this.setState({ view, resourceDetail: null, knowledgeArticleId: null }, () => {
+        this.setState({ view, resourceDetail: null, knowledgeArticleId: null, mobileNavOpen: false }, () => {
             if (!changed) return;
             const heading = document.querySelector('.edition-main h1');
             if (heading) {
@@ -2375,8 +2379,10 @@ class App extends React.Component {
                 this.renderDetail(),
                 this.renderToast());
         }
+        // While the phone menu is open, the page behind it cannot be reached.
+        const covered = modal || this.state.mobileNavOpen;
         return h("div", { className: "editorial-app" + (this.state.chatOpen ? " chat-is-open" : "") + (this.state.view === 'chat' && !this.state.loginOpen ? " chat-view" : "") },
-        h("div", { className: "edition-frame", inert: modal ? '' : undefined, "aria-hidden": modal ? true : undefined },
+        h("div", { className: "edition-frame", inert: covered ? '' : undefined, "aria-hidden": covered ? true : undefined },
             this.state.adminPreview && typeof AdminPreviewBar !== 'undefined' && h(AdminPreviewBar, { app: this }),
             h(EditorialHeader, { app: this }),
             h("main", { className: "edition-main" },
@@ -2395,6 +2401,7 @@ class App extends React.Component {
                 view === 'profile' && this.renderProfile())),
             h(EditorialFooter, { app: this }),
             this.renderChat()),
+        h(MobileNav, { app: this }),
         this.renderDetail(),
         this.state.authRestoring && !this.state.toast && h("div", { className: "toast", role: "status" }, h("span", null, "Signing you in\u2026")),
         this.state.toast && h("div", { className: 'toast ' + this.state.toast.type, role: "alert" },

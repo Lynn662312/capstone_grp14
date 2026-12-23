@@ -29,33 +29,28 @@
     font-weight: 750;
 }
 
-/* Dark mode uses the site-wide navy palette (editorial.css). The console
-   adds stronger outlines on its form fields and buttons (3.4:1 against the
-   cards) and a deep navy fill for inputs. */
-:root[data-theme="dark"] .editorial-app.admin-app :is(input, select, textarea, .guide-search, .btn-outline, .admin-switch, .admin-menu-btn, .guide-topic:not(.active)) { border-color: #5677a3; }
-:root[data-theme="dark"] .editorial-app.admin-app :is(input, select, textarea):not([type="checkbox"]):not([type="radio"]) { background-color: #0f1e33; color: var(--edition-ink); }
-:root[data-theme="dark"] .editorial-app.admin-app select option { background: #0f1e33; color: var(--edition-ink); }
+/* Dark mode uses the site-wide grey palette (editorial.css). The console
+   adds stronger outlines on its form fields and buttons (over 3:1 against the
+   cards) and a deeper grey fill for inputs. */
+:root[data-theme="dark"] .editorial-app.admin-app :is(input, select, textarea, .guide-search, .btn-outline, .admin-switch, .edition-menu-btn, .guide-topic:not(.active)) { border-color: #6e6e6e; }
+:root[data-theme="dark"] .editorial-app.admin-app :is(input, select, textarea, .guide-search):not([type="checkbox"]):not([type="radio"]) { background-color: #1a1a1a; color: var(--edition-ink); }
+:root[data-theme="dark"] .editorial-app.admin-app select option { background: #1a1a1a; color: var(--edition-ink); }
 :root[data-theme="dark"] .editorial-app.admin-app .btn-outline.danger { border-color: #b06a62; color: #f7aea5; }
 /* The status dropdowns keep their own colours: amber to review, green done. */
 :root[data-theme="dark"] .editorial-app.admin-app .admin-console select.admin-status-select.status-review:not([type="checkbox"]):not([type="radio"]) { background-color: #4a3a1c; border-color: #a5813a; color: #f6d79b; }
 :root[data-theme="dark"] .editorial-app.admin-app .admin-console select.admin-status-select.status-done:not([type="checkbox"]):not([type="radio"]) { background-color: #1d3b3a; border-color: #5e9a86; color: #c8efd9; }
 :root[data-theme="dark"] .editorial-app.admin-app .admin-console select.admin-status-select.status-removed:not([type="checkbox"]):not([type="radio"]) { background-color: var(--edition-wash); color: var(--edition-copy); }
-:root[data-theme="dark"] .editorial-app.admin-app :is(input, textarea)::placeholder { color: #9fb2cb; opacity: 1; }
-:root[data-theme="dark"] .editorial-app.admin-app .home-stat .home-stat-icon { background: #203a5c; color: #9ccbff; }
-:root[data-theme="dark"] .editorial-app.admin-app .admin-nav-count { background: #86bdff; color: #07162a; }
-:root[data-theme="dark"] .editorial-app.admin-app ::selection { background: #86bdff; color: #07162a; }
-:root[data-theme="dark"] .editorial-app.admin-app :focus-visible { outline-color: #ffd479; }
+:root[data-theme="dark"] .editorial-app.admin-app :is(input, textarea)::placeholder { color: #a3a3a3; opacity: 1; }
+:root[data-theme="dark"] .editorial-app.admin-app .home-stat .home-stat-icon { background: #353535; color: #dcdcdc; }
+:root[data-theme="dark"] .editorial-app.admin-app .admin-nav-count { background: #efb59d; color: #1f1410; }
+:root[data-theme="dark"] .editorial-app.admin-app ::selection { background: #efb59d; color: #1f1410; }
+:root[data-theme="dark"] .editorial-app.admin-app :focus-visible { outline-color: #8ab4f8; }
 
 /* Shell: the caregiver header on top, a sidebar on the left */
 .admin-shell { min-block-size: 100vh; }
 .admin-topbar-inner { display: flex; align-items: center; gap: 18px; min-block-size: 74px; padding-inline: 24px; }
 .admin-topbar .edition-brand { margin-inline-end: auto; }
 .admin-topbar-tools { gap: 10px; }
-.admin-menu-btn {
-    display: none; place-items: center; inline-size: 44px; block-size: 44px; flex: none;
-    border: 1px solid var(--edition-line); border-radius: 12px; background: var(--edition-sheet); color: var(--edition-ink); cursor: pointer;
-}
-.admin-menu-btn:hover { border-color: var(--edition-oxide); color: var(--edition-oxide); }
 .admin-body { display: grid; grid-template-columns: 264px minmax(0, 1fr); }
 .admin-sidebar {
     position: sticky; top: 75px; align-self: start; block-size: calc(100vh - 75px); overflow-y: auto;
@@ -74,7 +69,7 @@
 .admin-nav-item:hover { background: var(--edition-wash); }
 .admin-nav-item[aria-current="page"] { background: var(--edition-tag); color: var(--edition-oxide); font-weight: 700; box-shadow: inset 3px 0 0 var(--edition-oxide); }
 .admin-nav-item[aria-current="page"] svg { color: var(--edition-oxide); }
-.admin-nav-item:focus-visible, .admin-menu-btn:focus-visible, .admin-switch:focus-visible { outline: 3px solid var(--edition-focus); outline-offset: 2px; }
+.admin-nav-item:focus-visible, .admin-switch:focus-visible { outline: 3px solid var(--edition-focus); outline-offset: 2px; }
 .admin-nav-preview { margin-top: 10px; border: 1px dashed var(--edition-line); }
 .admin-boundary { display: flex; gap: 8px; margin: 18px 4px 0; padding: 12px; border-radius: 12px; background: var(--edition-wash); color: var(--edition-copy); font-size: 13px; line-height: 1.5; }
 .admin-boundary svg { flex: none; margin-top: 2px; color: var(--edition-oxide); }
@@ -82,7 +77,6 @@
 .admin-main .edition-main { flex: 1 0 auto; }
 .editorial-app.admin-app .admin-main .edition-view > .page { width: min(1240px, calc(100% - 72px)); }
 .admin-main .edition-footer .edition-wrap { width: calc(100% - 72px); }
-.admin-scrim { display: none; }
 .admin-skip { position: absolute; inset-inline-start: 12px; top: -60px; z-index: 30; padding: 10px 14px; border-radius: 10px; background: var(--edition-oxide); color: var(--edition-action-text); font-weight: 700; }
 .admin-skip:focus { top: 12px; }
 
@@ -181,7 +175,7 @@
 :root[data-theme="dark"] .admin-badge.ok { color: #c8efd9; }
 :root[data-theme="dark"] .admin-badge.warn { background: #4a3a1c; color: #f6d79b; }
 :root[data-theme="dark"] .admin-badge.danger { background: #4d2a26; color: #f6b8ae; }
-:root[data-theme="dark"] .admin-badge.info { background: #23384a; color: #b9dbf5; }
+:root[data-theme="dark"] .admin-badge.info { background: #333a40; color: #d3dce4; }
 
 /* Tables: rows become cards on narrow screens. */
 .admin-table-wrap { overflow-x: auto; margin-inline: -8px; }
@@ -401,18 +395,21 @@
     .admin-question-table .admin-asked-cell { white-space: normal; }
 }
 
+/* Where the sidebar does not fit (ADMIN_NAV_QUERY in admin-console.js), a labelled Menu button
+   opens it as a side panel (mobile.css). The panel also holds the account, language, dark mode
+   and Sign out, so the top bar keeps only [Menu] [logo] ... [Preview] [avatar]. */
 @media (max-width: 960px) {
-    .admin-menu-btn { display: grid; }
+    .admin-topbar .edition-menu-btn { display: inline-flex; }
+    .mnav.admin-mnav { display: block; }
     .admin-body { grid-template-columns: minmax(0, 1fr); }
-    .admin-sidebar {
-        position: fixed; inset: 75px auto 0 0; z-index: 12; inline-size: min(290px, 86vw); block-size: auto;
-        transform: translateX(-105%); transition: transform 0.2s ease; box-shadow: var(--edition-elev-hover); visibility: hidden;
-    }
-    .admin-shell.nav-open .admin-sidebar { transform: none; visibility: visible; }
-    .admin-shell.nav-open .admin-scrim { display: block; position: fixed; inset: 75px 0 0; z-index: 11; border: 0; background: rgba(20, 16, 12, 0.35); }
+    .admin-sidebar { display: none; }
     .admin-topbar-inner { padding-inline: 16px; gap: 12px; }
-    .admin-topbar .edition-user-name { display: none; }
+    .admin-topbar .admin-topbar-tools { gap: 10px; }
+    .admin-topbar :is(.edition-user-name, .edition-theme-btn, .edition-language, .edition-logout-btn) { display: none; }
     .editorial-app.admin-app .admin-main .edition-view > .page, .admin-main .edition-footer .edition-wrap { width: calc(100% - 40px); }
+    .admin-mnav .mnav-preview { margin-top: 10px; border: 1px dashed var(--edition-line); }
+    .admin-mnav .admin-boundary { margin: 14px 0 0; }
+    .admin-mnav .mnav-brand .admin-tag { margin-inline-start: 0; }
 }
 
 @media (max-width: 1070px) {
@@ -422,6 +419,15 @@
 }
 
 @media (max-width: 760px) {
+    /* As tall as the caregiver site's phone header. */
+    .admin-topbar-inner { min-block-size: 60px; }
+    /* Titles, source links and the help toggles get a hit area of about 44px without changing
+       how they look. */
+    .admin-title-link, a.admin-source { position: relative; }
+    .admin-title-link::after, a.admin-source::after { content: ""; position: absolute; inset: -12px -4px; }
+    .admin-help { padding-block: 4px; }
+    .admin-help summary { padding-block: 10px; }
+    .admin-help[open] { padding-block-end: 14px; }
     .admin-console .page-heading { flex-direction: column; align-items: stretch; }
     .admin-head-actions .btn { flex: 1; }
     .admin-console .panel.admin-panel { padding: 16px; }
@@ -430,7 +436,7 @@
     .admin-table thead { display: none; }
     .admin-table tr { padding: 14px 0; border-bottom: 1px solid var(--edition-line); }
     .admin-table tbody tr:last-child { border-bottom: 0; }
-    .admin-table td { padding: 6px 0; border: 0; min-inline-size: 0 !important; max-inline-size: none !important; white-space: normal; }
+    .admin-table td, .admin-table td:first-child { padding: 6px 0; border: 0; inline-size: 100%; min-inline-size: 0 !important; max-inline-size: none !important; white-space: normal; }
     .admin-table tbody tr:hover td { background: transparent; }
     .admin-table td[data-label]::before { content: attr(data-label); display: block; margin-bottom: 4px; color: var(--edition-copy); font-size: 12px; font-weight: 750; letter-spacing: 0.05em; text-transform: uppercase; }
     .admin-table td.admin-question-cell::before, .admin-guide-table td:first-child::before, .admin-service-table td:first-child::before, .admin-table td.admin-action-cell::before { display: none; }
@@ -444,21 +450,57 @@
     .admin-question-table td.admin-remark-cell { grid-column: 1 / -1; }
     .admin-top-question { flex-direction: column; align-items: stretch; }
     .admin-pager { gap: 10px; }
+
+    /* Activity log: each entry is one short item, what happened and its result first, then who
+       and when, in place of four labelled blocks. The column names are not needed: a time, a
+       person and an action read as what they are. */
+    .admin-audit-table tr {
+        display: grid; grid-template-columns: minmax(0, 1fr) auto;
+        grid-template-areas: "what result" "who who" "when when"; gap: 6px 12px; padding: 14px 0;
+    }
+    .admin-audit-table td { padding: 0; }
+    .admin-audit-table td[data-label]::before { display: none; }
+    .admin-audit-table td:nth-child(1) { grid-area: when; }
+    .admin-audit-table td:nth-child(2) { grid-area: who; }
+    .admin-audit-table td:nth-child(3) { grid-area: what; font-size: 15px; font-weight: 650; line-height: 1.4; overflow-wrap: anywhere; }
+    .admin-audit-table td:nth-child(4) { grid-area: result; align-self: start; inline-size: auto; }
+    .admin-audit-table .admin-target { font-weight: 400; }
+    .admin-audit-table .admin-when { color: var(--edition-copy); font-size: 13px; line-height: 1.4; }
+    .admin-audit-table .admin-when :is(time, small) { display: inline; margin: 0; font-size: inherit; }
+    .admin-audit-table .admin-when small::before { content: " \B7  "; content: " \B7  " / ""; }
+    .admin-audit-table .admin-who { gap: 8px; }
+    .admin-audit-table .admin-who-avatar { inline-size: 26px; block-size: 26px; font-size: 12px; }
+    .admin-audit-table .admin-who-text strong { font-size: 14px; }
+
+    /* Filters in two even columns rather than a ragged wrap. */
+    .admin-security #admin-activity .guide-topics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .admin-security #admin-activity .guide-topic { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-inline-size: 0; padding-inline: 14px 10px; border-radius: 12px; line-height: 1.2; text-align: start; }
+    .admin-console .guide-topic { min-block-size: 44px; }
+}
+
+/* The logo stands in for the name and "Admin" is in the side panel: in Malay the top bar needs
+   about 575px for both. */
+@media (max-width: 600px) {
+    .admin-topbar .admin-tag, .admin-topbar .edition-brand-text { display: none; }
 }
 
 @media (max-width: 560px) {
     .admin-console .home-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    /* Dark mode stays in the footer; the logo stands in for the name. */
-    .admin-topbar .edition-language, .admin-topbar .admin-tag, .admin-topbar .edition-theme-btn, .admin-topbar .edition-brand-text { display: none; }
-    .admin-topbar-inner { gap: 10px; padding-inline: 12px; }
-    .admin-topbar-tools { gap: 8px; }
-    .admin-switch { padding-inline-end: 10px; }
+    .admin-topbar-inner { gap: 8px; padding-inline: 12px; }
+    .admin-topbar .admin-topbar-tools { gap: 8px; }
+    .admin-switch { padding-inline-end: 12px; }
     .admin-preview-bar { block-size: 64px; }
     .admin-preview-bar + .editorial-header { top: 64px; }
     .admin-preview-inner { padding-inline: 14px; }
     .admin-preview-inner p { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; font-size: 13px; }
     .admin-preview-inner p span { display: none; }
     .admin-preview-inner p::after { content: "You are seeing the caregiver site."; }
+}
+
+/* On the narrowest phones the avatar gives way to the Preview switch; who is signed in is at the
+   top of the side panel. */
+@media (max-width: 359px) {
+    .admin-topbar .edition-user { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -226,6 +226,9 @@ function AdminBadge(p) {
     return h('span', { className: 'admin-badge ' + (p.tone || 'muted') }, p.children);
 }
 
+// Screens where the sidebar does not fit and is a side panel instead (the same width is in admin.css).
+const ADMIN_NAV_QUERY = '(max-width: 960px)';
+
 class AdminConsole extends React.Component {
     constructor(props) {
         super(props);
@@ -1171,8 +1174,11 @@ class AdminConsole extends React.Component {
         const name = cleanDisplayLabel(user.name);
         return h('header', { className: 'editorial-header admin-topbar' },
             h('div', { className: 'admin-topbar-inner' },
-                h('button', { type: 'button', className: 'admin-menu-btn', 'aria-label': 'Admin menu', 'aria-expanded': this.state.navOpen, 'aria-controls': 'admin-sidebar',
-                    onClick: () => this.setState({ navOpen: !this.state.navOpen }) }, h(Icon, { name: this.state.navOpen ? 'close' : 'menu', size: 20 })),
+                // Where the sidebar does not fit. Labelled "Menu" as on the caregiver site.
+                h('button', { id: 'admin-nav-toggle', type: 'button', className: 'edition-menu-btn', 'aria-haspopup': 'dialog',
+                    'aria-expanded': this.state.navOpen ? 'true' : 'false', 'aria-controls': 'admin-nav-panel',
+                    onClick: () => this.setState({ navOpen: true }) },
+                    h(Icon, { name: 'menu', size: 20 }), h('span', null, 'Menu')),
                 h('button', { className: 'edition-brand', type: 'button', onClick: () => this.go('overview'), 'aria-label': 'Admin console home' },
                     h('span', { className: 'edition-brand-badge' }, h(BrandLogo, { size: 30 })),
                     h('span', { className: 'edition-brand-text' }, 'CareBridge'),
@@ -1192,34 +1198,73 @@ class AdminConsole extends React.Component {
                             'aria-current': view === 'privacy' ? 'page' : undefined, onClick: () => this.openPrivacy() },
                             h('span', { className: 'edition-avatar', 'aria-hidden': 'true' }, name.charAt(0).toUpperCase()),
                             h('span', { className: 'edition-user-name' }, name)),
-                        h('button', { type: 'button', className: 'edition-account-action edition-logout-btn', title: 'Sign out', 'aria-label': 'Sign out', onClick: () => app.logout() },
+                        h('button', { type: 'button', className: 'edition-account-action edition-logout-btn', title: 'Sign out', 'aria-label': 'Sign out', onClick: () => app.requestSignOut() },
                             h(Icon, { name: 'logout', size: 16 }))))));
     }
 
-    renderSidebar(section) {
-        const { view } = this.app.state;
+    // The pages, for the sidebar and the side panel: [key, icon, label, count, what the count is].
+    navGroups() {
         const toReview = this.questionCounts().review || 0;
         const toVerify = this.state.services.filter(s => !s.demo && !s.verified).length;
-        const isCurrent = (key) => key === 'privacy' ? view === 'privacy'
-            : ['guides', 'services'].includes(key) ? section === key || (section || '').startsWith(key + '/') : section === key;
-        const item = ([key, icon, label, count, countLabel]) => h('li', { key },
-            h('button', { type: 'button', className: 'admin-nav-item', 'aria-current': isCurrent(key) ? 'page' : undefined,
-                onClick: () => key === 'privacy' ? this.openPrivacy() : this.go(key) },
-                h(Icon, { name: icon, size: 18 }), h('span', null, label),
-                count ? h('span', { className: 'admin-nav-count', 'aria-label': ', ' + count + ' ' + (countLabel || 'to review') }, count) : null));
-        return h('nav', { id: 'admin-sidebar', className: 'admin-sidebar', 'aria-label': 'Admin navigation' },
-            h('p', { className: 'admin-nav-label' }, 'Manage'),
-            h('ul', null, [
+        return {
+            manage: [
                 ['overview', 'grid', 'Overview'],
                 ['questions', 'chat', 'Questions', toReview],
                 ['guides', 'book', 'Care guides'],
                 ['services', 'building', 'Services', toVerify, 'waiting for verification'],
                 ['security', 'shield', 'Security'],
-            ].map(item)),
+            ],
+            settings: [['admins', 'users', 'Administrators'], ['privacy', 'settings', 'Sign-in security']],
+        };
+    }
+
+    navItem(section, className, iconSize) {
+        const { view } = this.app.state;
+        const isCurrent = (key) => key === 'privacy' ? view === 'privacy'
+            : ['guides', 'services'].includes(key) ? section === key || (section || '').startsWith(key + '/') : section === key;
+        return ([key, icon, label, count, countLabel]) => h('li', { key },
+            h('button', { type: 'button', className, 'aria-current': isCurrent(key) ? 'page' : undefined,
+                onClick: () => key === 'privacy' ? this.openPrivacy() : this.go(key) },
+                h(Icon, { name: icon, size: iconSize }), h('span', null, label),
+                count ? h('span', { className: 'admin-nav-count', 'aria-label': ', ' + count + ' ' + (countLabel || 'to review') }, count) : null));
+    }
+
+    renderSidebar(section) {
+        const groups = this.navGroups();
+        const item = this.navItem(section, 'admin-nav-item', 18);
+        return h('nav', { id: 'admin-sidebar', className: 'admin-sidebar', 'aria-label': 'Admin navigation' },
+            h('p', { className: 'admin-nav-label' }, 'Manage'),
+            h('ul', null, groups.manage.map(item)),
             h('p', { className: 'admin-nav-label' }, 'Settings'),
-            h('ul', null, [['admins', 'users', 'Administrators'], ['privacy', 'settings', 'Sign-in security']].map(item)),
+            h('ul', null, groups.settings.map(item)),
             h('button', { type: 'button', className: 'admin-nav-item admin-nav-preview', onClick: () => this.startPreview() },
                 h(Icon, { name: 'eye', size: 18 }), h('span', null, 'Preview caregiver site')),
+            h('p', { className: 'admin-boundary' }, h(Icon, { name: 'shield', size: 14 }),
+                h('span', null, 'Administrators cannot view, join or change families\u2019 care circles, care logs or chats.')));
+    }
+
+    // The sidebar as a side panel, where the sidebar does not fit (tablets and phones). It has the
+    // same pages, plus who is signed in, language and dark mode, and signing out, which the top
+    // bar has no room for there.
+    renderNavPanel(section) {
+        const app = this.app;
+        const groups = this.navGroups();
+        const item = this.navItem(section, 'mnav-item', 20);
+        const name = cleanDisplayLabel(app.state.user.name);
+        const close = () => this.setState({ navOpen: false });
+        return h(SidePanel, { open: this.state.navOpen, onClose: close, id: 'admin-nav-panel', toggleId: 'admin-nav-toggle', query: ADMIN_NAV_QUERY,
+            className: 'admin-mnav', label: 'Admin menu', brand: h(PanelBrand, { tag: 'Admin' }),
+            foot: h('button', { type: 'button', className: 'mnav-item mnav-exit', onClick: () => app.requestSignOut() },
+                h(Icon, { name: 'logout', size: 20 }), h('span', null, 'Sign out')) },
+            h(PanelAccount, { name, detail: 'Administrator', current: app.state.view === 'privacy', onClick: () => this.openPrivacy() }),
+            h('nav', { 'aria-label': 'Admin navigation' },
+                h('h2', { className: 'mnav-label', id: 'admin-mnav-manage' }, 'Manage'),
+                h('ul', { className: 'mnav-list', 'aria-labelledby': 'admin-mnav-manage' }, groups.manage.map(item)),
+                h('h2', { className: 'mnav-label', id: 'admin-mnav-settings' }, 'Settings'),
+                h('ul', { className: 'mnav-list', 'aria-labelledby': 'admin-mnav-settings' }, groups.settings.map(item))),
+            h(PanelSettings, { app }),
+            h('button', { type: 'button', className: 'mnav-item mnav-preview', onClick: () => this.startPreview() },
+                h(Icon, { name: 'eye', size: 20 }), h('span', null, 'Preview caregiver site')),
             h('p', { className: 'admin-boundary' }, h(Icon, { name: 'shield', size: 14 }),
                 h('span', null, 'Administrators cannot view, join or change families\u2019 care circles, care logs or chats.')));
     }
@@ -1296,18 +1341,20 @@ class AdminConsole extends React.Component {
         else if (view === 'privacy') {
             content = typeof PrivacySecurityCenter !== 'undefined' && h(PrivacySecurityCenter, { app });
         }
-        return h('div', { className: 'admin-shell' + (this.state.navOpen ? ' nav-open' : ''),
-            onKeyDown: (event) => { if (event.key === 'Escape' && this.state.navOpen) this.setState({ navOpen: false }); } },
+        // While the side panel is open, the page behind it cannot be reached.
+        const covered = this.state.navOpen;
+        return h('div', { className: 'admin-shell' },
             h('input', { type: 'file', accept: '.md,.markdown,.txt,text/markdown,text/plain', hidden: true, ref: (el) => { this.fileInput = el; },
                 onChange: (e) => { const file = e.target.files[0]; e.target.value = ''; this.readFile(file); } }),
-            h('a', { className: 'skip-link admin-skip', href: '#main' }, 'Skip to content'),
-            this.renderTopbar(),
-            h('div', { className: 'admin-body' },
-                this.renderSidebar(section),
-                this.state.navOpen && h('button', { type: 'button', className: 'admin-scrim', 'aria-label': 'Close menu', tabIndex: -1, onClick: () => this.setState({ navOpen: false }) }),
-                h('div', { className: 'admin-main' },
-                    h('main', { className: 'edition-main', id: 'main' }, h('div', { className: 'edition-view' }, content)),
-                    typeof EditorialFooter !== 'undefined' && h(EditorialFooter, { app }))));
+            h('div', { className: 'admin-frame', inert: covered ? '' : undefined, 'aria-hidden': covered ? true : undefined },
+                h('a', { className: 'skip-link admin-skip', href: '#main' }, 'Skip to content'),
+                this.renderTopbar(),
+                h('div', { className: 'admin-body' },
+                    this.renderSidebar(section),
+                    h('div', { className: 'admin-main' },
+                        h('main', { className: 'edition-main', id: 'main' }, h('div', { className: 'edition-view' }, content)),
+                        typeof EditorialFooter !== 'undefined' && h(EditorialFooter, { app })))),
+            this.renderNavPanel(section));
     }
 }
 

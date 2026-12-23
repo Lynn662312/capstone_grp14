@@ -74,6 +74,9 @@ const ICON_PATHS = {
     close: ['M18 6 6 18', 'm6 6 12 12'],
     edit: ['M12 20h9', 'M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z'],
     trash: ['M3 6h18', 'M8 6V4h8v2', 'M19 6l-1 14H6L5 6', 'M10 11v6', 'M14 11v6'],
+    home: ['M3 10.5 12 3l9 7.5', 'M5 9v11a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9'],
+    user: ['M20 21a8 8 0 0 0-16 0', 'M12 13a5 5 0 1 0 0-10 5 5 0 0 0 0 10'],
+    globe: ['M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20', 'M2 12h20', 'M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z'],
     building: ['M4 22V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v18', 'M17 9h3a2 2 0 0 1 2 2v11', 'M2 22h20', 'M8 6h5', 'M8 10h5', 'M8 14h5', 'M8 18h5'],
 };
 function Icon(p) {
@@ -645,10 +648,11 @@ class App extends React.Component {
             search: '', city: '', resourceType: '', stageFilter: '', resourceDetail: null,
             knowledgeArticleId: null, knowledgePage: 1, knowledgeTopic: '', knowledgeQuery: '', careMethods: [], researchPapers: {}, researchStatus: 'idle', adminSection: 'overview', adminPreview: typeof readAdminPreview === 'function' ? readAdminPreview() : null,
             navStage: 'Mild', navNeed: 'General support', navResult: null,
-            chatOpen: false, chatQuestion: '', chatMessages: [{ who: 'assistant', text: 'Hello! I can help you find relevant information from the caregiving knowledge base. Ask about daily routines, home safety, communication or caregiver support.' }], chatLoading: false, clearChatConfirm: false,
+            chatOpen: false, chatQuestion: '', chatMessages: [{ who: 'assistant', text: 'Hello! I can help you find relevant information from the caregiving knowledge base. Ask about daily routines, home safety, communication or caregiver support.' }], chatLoading: false, clearChatConfirm: false, signOutConfirm: null,
             newCircleName: '', recipientName: '', circleStage: 'Mild', inviteEmail: '',
             taskName: '', taskDate: '', logDate: TODAY, logMood: 'Calm', logMeals: '', logVitals: '', logBehaviors: '', logActivities: '', logNotes: '',
-            adminOverview: null, toast: null, language: localStorage.getItem('carebridge_language') || 'en'
+            adminOverview: null, toast: null, language: localStorage.getItem('carebridge_language') || 'en',
+            mobileNavOpen: false
         };
         this.chatSessions = {};
         this.authFocusReturn = null;
@@ -969,7 +973,7 @@ class App extends React.Component {
         document.querySelectorAll('details.edition-menu[open]').forEach(menu => { menu.open = false; });
         const changed = view !== this.state.view || this.state.loginOpen;
         if (this.state.loginOpen) this.closeAuth();
-        this.setState({ view, resourceDetail: null, knowledgeArticleId: null }, () => {
+        this.setState({ view, resourceDetail: null, knowledgeArticleId: null, mobileNavOpen: false }, () => {
             if (!changed) return;
             const heading = document.querySelector('.edition-main h1');
             if (heading) {
@@ -1060,6 +1064,51 @@ class App extends React.Component {
         }
     }
     logout() { if (this.state.adminPreview && typeof endAdminPreview === 'function') return endAdminPreview(this); api('/auth/logout', 'POST', {}).catch(() => { }); localStorage.removeItem('carebridge_token'); this.setState({ user: null, circles: [], activeCircleId: null, tutorialCircleId: null, profileId: '', chatQuestion: '', chatMessages: this.loadHistory(null, null, ''), chatLoading: false, clearChatConfirm: false, view: 'overview', adminPreview: null }); this.showToast('Signed out.'); }
+    // Signing out asks first, so a stray tap on the button does not end the session. "Stay signed
+    // in" has focus, so pressing Enter by habit keeps you signed in. In the admin preview the
+    // button only leaves the preview (the admin stays signed in), so it does not ask.
+    requestSignOut(scope, action) {
+        if (this.state.adminPreview && scope !== 'all') { this.setState({ mobileNavOpen: false }); return this.logout(); }
+        this.signOutOpener = document.activeElement;
+        this.signOutAction = action || (() => this.logout());
+        this.setState({ signOutConfirm: scope || 'device' }, () => { if (this.signOutStay) this.signOutStay.focus(); });
+    }
+    cancelSignOut() {
+        this.setState({ signOutConfirm: null }, () => {
+            const opener = this.signOutOpener;
+            if (opener && opener.isConnected && opener.getClientRects().length && getComputedStyle(opener).visibility === 'visible') opener.focus();
+        });
+    }
+    confirmSignOut() {
+        const action = this.signOutAction;
+        this.setState({ signOutConfirm: null, mobileNavOpen: false }, () => action());
+    }
+    renderSignOutConfirm() {
+        const scope = this.state.signOutConfirm;
+        if (!scope) return null;
+        const all = scope === 'all';
+        const cancel = () => this.cancelSignOut();
+        const onKeyDown = (event) => {
+            if (event.key === 'Escape') { event.preventDefault(); cancel(); return; }
+            if (event.key !== 'Tab') return;
+            const buttons = Array.from(event.currentTarget.querySelectorAll('button'));
+            const first = buttons[0], last = buttons[buttons.length - 1];
+            if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+            else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+        };
+        return h('div', { className: 'modal-backdrop signout-backdrop', onClick: cancel },
+            h('div', { className: 'detail-modal signout-modal', role: 'alertdialog', 'aria-modal': 'true', 'aria-labelledby': 'signout-title', 'aria-describedby': 'signout-text',
+                onClick: (event) => event.stopPropagation(), onKeyDown },
+                h('span', { className: 'signout-icon', 'aria-hidden': 'true' }, h(Icon, { name: 'logout', size: 22 })),
+                h('h2', { id: 'signout-title' }, all ? 'Sign out of all devices?' : 'Sign out of CareBridge?'),
+                h('p', { id: 'signout-text' }, all
+                    ? 'Every phone and computer signed in to your account will need your email and password again.'
+                    : 'You will need your email and password to sign in again.'),
+                h('div', { className: 'signout-actions' },
+                    h('button', { type: 'button', className: 'btn btn-outline', ref: (el) => { this.signOutStay = el; }, onClick: cancel }, 'Stay signed in'),
+                    h('button', { type: 'button', className: 'btn btn-primary', onClick: () => this.confirmSignOut() },
+                        h(Icon, { name: 'logout', size: 16 }), all ? 'Sign out everywhere' : 'Sign out'))));
+    }
     async runNavigation() {
         this.setState({ busy: true });
         try {
@@ -2087,7 +2136,7 @@ class App extends React.Component {
                             h(Icon, { name: 'chat', size: 15 }), ' My chats'),
                         user.role === 'admin' && h('button', { type: 'button', className: 'btn btn-outline small', onClick: () => this.changeView('admin') },
                             h(Icon, { name: 'settings', size: 15 }), ' Admin console'),
-                        h('button', { type: 'button', className: 'btn btn-outline small', onClick: () => this.logout() },
+                        h('button', { type: 'button', className: 'btn btn-outline small', onClick: () => this.requestSignOut() },
                             h(Icon, { name: 'logout', size: 15 }), ' Sign out'))),
                 h('section', { className: 'panel profile-card', 'aria-label': 'My care circles' },
                     h(SectionTitle, { title: 'My care circles', label: 'Teams you can see and contribute to.' }),
@@ -2369,14 +2418,18 @@ class App extends React.Component {
     render() {
         const { view, user, loginOpen, resourceDetail } = this.state;
         const modal = Boolean(resourceDetail);
+        const adminCovered = modal || Boolean(this.state.signOutConfirm);
         if (user && user.role === 'admin' && !loginOpen && typeof AdminConsole !== 'undefined') {
             return h("div", { className: "editorial-app admin-app" },
-                h("div", { inert: modal ? '' : undefined, "aria-hidden": modal ? true : undefined }, h(AdminConsole, { app: this })),
+                h("div", { inert: adminCovered ? '' : undefined, "aria-hidden": adminCovered ? true : undefined }, h(AdminConsole, { app: this })),
                 this.renderDetail(),
+                this.renderSignOutConfirm(),
                 this.renderToast());
         }
+        // While the phone menu is open, the page behind it cannot be reached.
+        const covered = modal || this.state.mobileNavOpen || Boolean(this.state.signOutConfirm);
         return h("div", { className: "editorial-app" + (this.state.chatOpen ? " chat-is-open" : "") + (this.state.view === 'chat' && !this.state.loginOpen ? " chat-view" : "") },
-        h("div", { className: "edition-frame", inert: modal ? '' : undefined, "aria-hidden": modal ? true : undefined },
+        h("div", { className: "edition-frame", inert: covered ? '' : undefined, "aria-hidden": covered ? true : undefined },
             this.state.adminPreview && typeof AdminPreviewBar !== 'undefined' && h(AdminPreviewBar, { app: this }),
             h(EditorialHeader, { app: this }),
             h("main", { className: "edition-main" },
@@ -2395,7 +2448,9 @@ class App extends React.Component {
                 view === 'profile' && this.renderProfile())),
             h(EditorialFooter, { app: this }),
             this.renderChat()),
+        h(MobileNav, { app: this }),
         this.renderDetail(),
+        this.renderSignOutConfirm(),
         this.state.authRestoring && !this.state.toast && h("div", { className: "toast", role: "status" }, h("span", null, "Signing you in\u2026")),
         this.state.toast && h("div", { className: 'toast ' + this.state.toast.type, role: "alert" },
             this.state.toast.type === 'error' ? h(Icon, { name: "info", size: 18 }) : h(Icon, { name: "check", size: 18 }),

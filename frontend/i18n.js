@@ -557,3 +557,24 @@ const adminConsoleTranslationsV5 = [
     ['Guide', 'Panduan', '指南'],
 ];
 for (const [en, ms, zh] of adminConsoleTranslationsV5) dictionary[en] = {ms, zh};
+
+const mobileNavTranslations = [
+    ['Menu', 'Menu', '菜单'],
+    ['Close menu', 'Tutup menu', '关闭菜单'],
+    ['Explore', 'Terokai', '浏览'],
+    ['Chat', 'Sembang', '聊天'],
+    ['My profile', 'Profil saya', '我的资料'],
+    ['View your profile', 'Lihat profil anda', '查看我的资料'],
+    ['Demo caregiver account', 'Akaun penjaga demo', '演示照护者账号'],
+    ['Sign in to keep your care circles, tasks and chats in one place.', 'Log masuk untuk menyimpan kumpulan penjagaan, tugas dan perbualan anda di satu tempat.', '登录后，照护圈、任务和聊天都集中在一处。'],
+    ['Leave preview: back to the admin console', 'Tinggalkan pratonton: kembali ke konsol pentadbir', '退出预览：返回管理员控制台'],
+    ['Admin menu', 'Menu pentadbir', '管理菜单'],
+    ['Admin navigation', 'Navigasi pentadbir', '管理导航'],
+    ['Sign out of CareBridge?', 'Log keluar daripada CareBridge?', '要退出 CareBridge 吗？'],
+    ['You will need your email and password to sign in again.', 'Anda perlu e-mel dan kata laluan untuk log masuk semula.', '再次登录时需要输入电子邮件和密码。'],
+    ['Sign out of all devices?', 'Log keluar daripada semua peranti?', '要在所有设备上退出吗？'],
+    ['Every phone and computer signed in to your account will need your email and password again.', 'Setiap telefon dan komputer yang log masuk ke akaun anda perlu e-mel dan kata laluan semula.', '所有登录您账号的手机和电脑都需要重新输入电子邮件和密码。'],
+    ['Stay signed in', 'Kekal log masuk', '保持登录'],
+    ['Sign out everywhere', 'Log keluar di semua tempat', '全部退出'],
+];
+for (const [en, ms, zh] of mobileNavTranslations) dictionary[en] = {ms, zh};

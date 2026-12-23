@@ -25,19 +25,19 @@
 }
 
 :root[data-theme="dark"] {
-    --edition-paper: #0e1a2c;
-    --edition-sheet: #15253b;
-    --edition-ink: #ecf3fc;
-    --edition-copy: #b9c8dc;
-    --edition-line: #304b70;
-    --edition-keyline: #9db3cf;
-    --edition-oxide: #86bdff;
-    --edition-action-text: #07162a;
-    --edition-wash: #1c2f4a;
-    --edition-tag: #203a5c;
+    --edition-paper: #171717;
+    --edition-sheet: #212121;
+    --edition-ink: #ececec;
+    --edition-copy: #b8b8b8;
+    --edition-line: #424242;
+    --edition-keyline: #a3a3a3;
+    --edition-oxide: #efb59d;
+    --edition-action-text: #1f1410;
+    --edition-wash: #2a2a2a;
+    --edition-tag: #353535;
     --edition-verified: #1d3b3a;
-    --edition-focus: #ffd479;
-    --edition-shadow: #03080f;
+    --edition-focus: #8ab4f8;
+    --edition-shadow: #000000;
     --edition-elev: 0 10px 30px rgba(0, 0, 0, 0.4);
     --edition-elev-hover: 0 16px 38px rgba(0, 0, 0, 0.5);
     --cb-logo-heart-start: #9fe8cf;
@@ -493,8 +493,8 @@
     box-shadow: 0 14px 32px rgba(24, 96, 82, 0.2);
 }
 :root[data-theme="dark"] .editorial-app .hero {
-    background: linear-gradient(115deg, #1d3d6b, #24508a);
-    border-color: #5b80b0;
+    background: linear-gradient(115deg, #2b2b2b, #363636);
+    border-color: #5c5c5c;
     box-shadow: 0 16px 36px rgba(0, 0, 0, 0.4);
 }
 .editorial-app .hero-text { padding: 34px 40px; max-width: 65%; }
@@ -557,33 +557,7 @@
 
 @media (max-width: 650px) {
     .edition-wrap, .editorial-app .edition-view > .page { width: calc(100% - 32px); }
-    .edition-brand-text { font-size: 22px; }
-    .edition-brand-badge { width: 34px; height: 34px; }
-    /* Phone header: the logo and the account controls share the top row, and the tabs sit in one
-       row below that scrolls sideways, fading at the right edge to show there is more. The fade is
-       drawn over the row rather than masked into it, because a mask would also hide the menu. */
-    .edition-mast { position: relative; }
-    .edition-mast .edition-brand-text { display: none; }
-    .edition-mast .edition-account, .edition-mast .edition-brand,
-    .edition-mast.is-stacked .edition-account, .edition-mast.is-stacked .edition-brand { min-height: 58px; }
-    .edition-mast .edition-nav, .edition-mast.is-stacked .edition-nav {
-        position: static; flex-wrap: nowrap; gap: 6px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none;
-        margin-inline: -16px; padding: 10px 16px; scroll-padding-inline: 16px;
-    }
-    .edition-mast::after {
-        content: ""; position: absolute; z-index: 1; inset: auto -16px 0 auto; inline-size: 28px; block-size: 60px;
-        background: linear-gradient(to right, transparent, var(--edition-paper) 80%); pointer-events: none;
-    }
-    .edition-mast .edition-nav::-webkit-scrollbar { display: none; }
-    .edition-mast .edition-nav > .editorial-nav-item, .edition-mast .edition-menu > summary { flex: none; min-height: 40px; padding-inline: 14px; }
-    /* The menu hangs from the header, not from the scrolling row, so the row cannot clip it. */
-    .edition-mast .edition-menu-links { inset: calc(100% - 6px) 0 auto auto; z-index: 15; }
-    .edition-account { gap: 6px; }
-    .edition-language select { max-width: 107px; font-size: 13px; padding-inline: 6px 18px; }
-    .edition-nav > .editorial-nav-item, .edition-menu > summary { font-size: 13.5px; }
-    .edition-menu { position: static; }
-    .edition-menu-links { inset-inline: auto 0; }
-    .edition-user-name { display: none; }
+    /* The phone header (menu button and side panel) is in mobile.css. */
     .editorial-home { padding-block: 19px 32px; grid-template-columns: minmax(0, 1fr); grid-template-areas: "lead" "photo" "search" "daily"; gap: 16px; }
     .editorial-lead { padding-top: 0; }
     .editorial-audience { margin-bottom: 9px; }
@@ -604,4 +578,19 @@
     .editorial-result-actions { flex-wrap: wrap; justify-content: space-between; gap: 8px; }
     .editorial-app .hero-text { max-width: 100%; padding: 24px 20px; }
     .editorial-app .hero-art { opacity: 0.18; right: 0; }
+}
+
+/* Sign-out confirmation: above everything, including the phone side panel. */
+.editorial-app .signout-backdrop { z-index: 30; }
+.editorial-app .signout-modal { width: min(400px, 100%); padding: 28px 24px 22px; text-align: center; }
+.signout-icon {
+    display: inline-grid; place-items: center; width: 52px; height: 52px; margin-bottom: 14px;
+    border-radius: 16px; background: var(--edition-wash); color: var(--edition-oxide);
+}
+.editorial-app .signout-modal h2 { margin: 0 0 8px; font-size: 23px; line-height: 1.25; color: var(--edition-ink); }
+.editorial-app .signout-modal p { margin: 0 0 22px; color: var(--edition-copy); font-size: 15px; line-height: 1.5; }
+.signout-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.editorial-app .signout-actions .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; margin: 0; font-size: 15px; }
+@media (max-width: 380px) {
+    .signout-actions { grid-template-columns: minmax(0, 1fr); }
 }

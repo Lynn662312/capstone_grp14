@@ -65,7 +65,7 @@
 
 [data-theme="dark"] .security-member-row,
 [data-theme="dark"] .security-audit-row {
-  background: rgba(14, 26, 44, 0.55);
+  background: rgba(23, 23, 23, 0.55);
 }
 
 .hash-pill {
@@ -155,7 +155,7 @@
 }
 
 [data-theme="dark"] .backup-code {
-  background: rgba(14, 26, 44, 0.72);
+  background: rgba(23, 23, 23, 0.72);
 }
 
 .alert-card-wide {

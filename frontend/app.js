@@ -140,7 +140,8 @@ function ResourceTile(p) {
                 h(Icon, { name: "arrow", size: 15 }))));
 }
 async function api(path, method = 'GET', body) {
-    const token = localStorage.getItem('carebridge_token');
+    // An administrator's preview tab uses the demo caregiver's session.
+    const token = sessionStorage.getItem('carebridge_preview_token') || localStorage.getItem('carebridge_token');
     const res = await fetch('/api' + path, { method, credentials: 'same-origin', headers: { 'Content-Type': 'application/json', ...(token ? { 'Authorization': 'Bearer ' + token } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
     const payload = await res.json().catch(() => ({}));
     if (!res.ok)
@@ -565,6 +566,11 @@ function routeFromPath(pathname) {
     if (parts[0] === 'circles' && parts.length === 3 && parts[2] === 'logs' && numeric(parts[1])) return { view: 'logs', circleId: numeric(parts[1]) };
     if (parts[0] === 'chat' && parts.length === 2 && /^[a-f0-9]{32}$/.test(parts[1])) return { view: 'chat', chatId: parts[1] };
     if (parts[0] === 'knowledge' && parts.length === 2 && (numeric(parts[1]) || /^METHOD-\d{3}$/.test(parts[1]))) return { view: 'knowledge', articleId: numeric(parts[1]) || parts[1] };
+    if (parts[0] === 'admin' && parts.length === 2 && ['questions', 'guides', 'services', 'security', 'admins'].includes(parts[1])) return { view: 'admin', adminSection: parts[1] };
+    // The guide editor: /admin/guides/new and /admin/guides/{id}.
+    if (parts[0] === 'admin' && parts.length === 3 && parts[1] === 'guides' && (parts[2] === 'new' || numeric(parts[2]))) return { view: 'admin', adminSection: 'guides/' + parts[2] };
+    // The listing editor: /admin/services/new and /admin/services/{id}.
+    if (parts[0] === 'admin' && parts.length === 3 && parts[1] === 'services' && (parts[2] === 'new' || numeric(parts[2]))) return { view: 'admin', adminSection: 'services/' + parts[2] };
     const view = parts.length === 1 && Object.keys(VIEW_PATHS).find(key => VIEW_PATHS[key] === '/' + parts[0]);
     return view ? { view } : { view: 'overview', unknown: true };
 }
@@ -574,6 +580,7 @@ function pathForState(state) {
     if (state.view === 'logs' && state.activeCircleId) return '/circles/' + state.activeCircleId + '/logs';
     if (state.view === 'chat' && state.user && state.activeChatId) return '/chat/' + state.activeChatId;
     if (state.view === 'knowledge' && state.knowledgeArticleId) return '/knowledge/' + state.knowledgeArticleId;
+    if (state.view === 'admin' && state.adminSection && state.adminSection !== 'overview') return '/admin/' + state.adminSection;
     return VIEW_PATHS[state.view] || '/';
 }
 // The care-guide list keeps its page, topic and search in the query string,
@@ -636,7 +643,7 @@ class App extends React.Component {
             profileSecurity: null,
             publicStatus: 'loading',
             search: '', city: '', resourceType: '', stageFilter: '', resourceDetail: null,
-            knowledgeArticleId: null, knowledgePage: 1, knowledgeTopic: '', knowledgeQuery: '', careMethods: [], researchPapers: {}, researchStatus: 'idle',
+            knowledgeArticleId: null, knowledgePage: 1, knowledgeTopic: '', knowledgeQuery: '', careMethods: [], researchPapers: {}, researchStatus: 'idle', adminSection: 'overview', adminPreview: typeof readAdminPreview === 'function' ? readAdminPreview() : null,
             navStage: 'Mild', navNeed: 'General support', navResult: null,
             chatOpen: false, chatQuestion: '', chatMessages: [{ who: 'assistant', text: 'Hello! I can help you find relevant information from the caregiving knowledge base. Ask about daily routines, home safety, communication or caregiver support.' }], chatLoading: false, clearChatConfirm: false,
             newCircleName: '', recipientName: '', circleStage: 'Mild', inviteEmail: '',
@@ -660,6 +667,7 @@ class App extends React.Component {
         this.applyRoute = () => {
             const route = routeFromPath(window.location.pathname);
             const patch = { view: route.view, resourceDetail: null };
+            if (route.view === 'admin') patch.adminSection = route.adminSection || 'overview';
             if (route.view === 'knowledge') {
                 const query = new URLSearchParams(window.location.search);
                 patch.knowledgeArticleId = route.articleId || null;
@@ -684,7 +692,11 @@ class App extends React.Component {
         };
         this.updateTitle = () => {
             const article = this.state.view === 'knowledge' && this.state.knowledgeArticleId && this.findGuide(this.state.knowledgeArticleId);
-            document.title = (this.state.resourceDetail ? cleanDisplayLabel(this.state.resourceDetail.name) : article ? article.title : VIEW_TITLES[this.state.view] || 'Home') + ' \u00B7 CareBridge';
+            const adminTitles = { questions: 'Unanswered questions', guides: 'Manage care guides', 'guides/new': 'New care guide', services: 'Service listings', 'services/new': 'New service listing', security: 'Security and audit', admins: 'Administrators' };
+            const adminSection = this.state.adminSection || '';
+            const adminTitle = adminTitles[adminSection] || (adminSection.startsWith('guides/') ? 'Edit care guide' : adminSection.startsWith('services/') ? 'Edit service listing' : '');
+            const pageTitle = this.state.view === 'admin' && adminTitle ? adminTitle : VIEW_TITLES[this.state.view] || 'Home';
+            document.title = (this.state.resourceDetail ? cleanDisplayLabel(this.state.resourceDetail.name) : article ? article.title : pageTitle) + ' \u00B7 CareBridge';
         };
         this.syncUrl = (replace) => {
             const path = pathForState(this.state) + queryForState(this.state);
@@ -807,7 +819,8 @@ class App extends React.Component {
         const guideMoved = previous.knowledgeArticleId !== this.state.knowledgeArticleId || previous.knowledgePage !== this.state.knowledgePage || previous.knowledgeTopic !== this.state.knowledgeTopic;
         if (this.routeReady && !this.applyingRoute && (previous.knowledge !== this.state.knowledge || previous.careMethods !== this.state.careMethods) && this.state.knowledgeArticleId) this.updateTitle();
         if (this.routeReady && !this.applyingRoute && previous.knowledgeQuery !== this.state.knowledgeQuery && !guideMoved && previous.view === this.state.view) this.syncUrl(true);
-        if (this.routeReady && (guideMoved || previous.view !== this.state.view || previous.activeCircleId !== this.state.activeCircleId || previous.resourceDetail !== resourceDetail || previous.activeChatId !== this.state.activeChatId)) {
+        this.enforceAdminView();
+        if (this.routeReady && (guideMoved || previous.adminSection !== this.state.adminSection || previous.view !== this.state.view || previous.activeCircleId !== this.state.activeCircleId || previous.resourceDetail !== resourceDetail || previous.activeChatId !== this.state.activeChatId)) {
             // Choosing a page or opening details adds a history entry; the
             // automatic choice of a circle only corrects the current one.
             // Back/Forward already set the URL, so only the title follows.
@@ -815,7 +828,7 @@ class App extends React.Component {
             // the first reply naming a new chat only corrects the current entry.
             const chatSwitch = previous.activeChatId !== this.state.activeChatId && !!previous.activeChatId && previous.user?.id === user?.id;
             if (this.applyingRoute) this.updateTitle();
-            else this.syncUrl(previous.view === this.state.view && previous.resourceDetail === resourceDetail && !chatSwitch && !guideMoved);
+            else this.syncUrl(previous.view === this.state.view && previous.adminSection === this.state.adminSection && previous.resourceDetail === resourceDetail && !chatSwitch && !guideMoved);
         }
         if (chatOpen && (!previous.chatOpen || previous.chatMessages !== chatMessages || previous.chatLoading !== chatLoading)) {
             const history = document.querySelector('#care-chat-panel .chat-history');
@@ -877,11 +890,31 @@ class App extends React.Component {
         }
         this.setState({ authRestoring: false });
         this.routeReady = true;
+        this.enforceAdminView();
         if (this.pendingChatId && this.state.user) { const pending = this.pendingChatId; this.pendingChatId = null; this.openChatSession(pending); }
         this.syncUrl(true);
         await publicLoad;
     }
     showToast(message, type = 'success') { this.setState({ toast: { message, type } }); }
+    // Administrators have no care circles, logs or chats: caregiver pages open the
+    // admin console instead, replacing the URL so Back does not loop.
+    enforceAdminView() {
+        const { user, view, loginOpen } = this.state;
+        if (!this.routeReady || this.applyingRoute || loginOpen || user?.role !== 'admin' || !CAREGIVER_ONLY_VIEWS.includes(view)) return;
+        this.applyingRoute = true;
+        this.setState({ view: 'admin', adminSection: 'overview', chatOpen: false }, () => {
+            this.applyingRoute = false;
+            window.history.replaceState(null, '', '/admin');
+            this.updateTitle();
+        });
+    }
+    renderToast() {
+        return this.state.toast && h("div", { className: 'toast ' + this.state.toast.type, role: "alert" },
+            this.state.toast.type === 'error' ? h(Icon, { name: "info", size: 18 }) : h(Icon, { name: "check", size: 18 }),
+            h("span", null, this.state.toast.message),
+            h("button", { 'aria-label': 'Dismiss notification', onClick: () => this.setState({ toast: null }) },
+                h(Icon, { name: "close", size: 15 })));
+    }
     // Gives immediate feedback for a save: the button shows progress at once,
     // the result is reported as soon as the server confirms it, and the page
     // data refreshes afterwards instead of delaying the message.
@@ -932,6 +965,8 @@ class App extends React.Component {
         }
     }
     changeView(view) {
+        // A dropdown menu left open closes when another page opens.
+        document.querySelectorAll('details.edition-menu[open]').forEach(menu => { menu.open = false; });
         const changed = view !== this.state.view || this.state.loginOpen;
         if (this.state.loginOpen) this.closeAuth();
         this.setState({ view, resourceDetail: null, knowledgeArticleId: null }, () => {
@@ -1024,7 +1059,7 @@ class App extends React.Component {
             this.setState({ busy: false, authError: err.message });
         }
     }
-    logout() { api('/auth/logout', 'POST', {}).catch(() => { }); localStorage.removeItem('carebridge_token'); this.setState({ user: null, circles: [], activeCircleId: null, tutorialCircleId: null, profileId: '', chatQuestion: '', chatMessages: this.loadHistory(null, null, ''), chatLoading: false, clearChatConfirm: false, view: 'overview' }); this.showToast('Signed out.'); }
+    logout() { if (this.state.adminPreview && typeof endAdminPreview === 'function') return endAdminPreview(this); api('/auth/logout', 'POST', {}).catch(() => { }); localStorage.removeItem('carebridge_token'); this.setState({ user: null, circles: [], activeCircleId: null, tutorialCircleId: null, profileId: '', chatQuestion: '', chatMessages: this.loadHistory(null, null, ''), chatLoading: false, clearChatConfirm: false, view: 'overview', adminPreview: null }); this.showToast('Signed out.'); }
     async runNavigation() {
         this.setState({ busy: true });
         try {
@@ -1722,15 +1757,20 @@ class App extends React.Component {
     // A knowledge-database guide, with its body exactly as written.
     renderKnowledgeBody(k) {
         const host = sourceHost(k.source);
+        const citations = (k.citations || []).filter(c => c && c.title);
         return [
             h("div", { key: "body", className: "article-body" }, k.body),
             h("section", { key: "source", id: "guide-sources", className: "article-source", "aria-labelledby": "guide-sources-title" },
-                h("h2", { id: "guide-sources-title", tabIndex: -1 }, "Source"),
+                h("h2", { id: "guide-sources-title", tabIndex: -1 }, citations.length ? "Sources" : "Source"),
                 host
                     ? h("ul", { className: "article-source-list" },
                         this.renderSourceLink(k.source, host === 'pmc.ncbi.nlm.nih.gov' ? 'Read the original paper' : 'Read the original source',
                             host === 'pmc.ncbi.nlm.nih.gov' ? 'Published paper \u00B7 PubMed Central' : 'Source'))
-                    : h("p", null, k.source || 'Published by a CareBridge administrator')),
+                    : h("p", null, k.source || 'Published by a CareBridge administrator'),
+                citations.length > 0 && h("ul", { className: "article-source-list article-citations", "aria-label": "Further reading" },
+                    citations.map((c, i) => sourceHost(c.url)
+                        ? this.renderSourceLink(c.url, c.title, 'Further reading', 'citation-' + i)
+                        : h("li", { key: 'citation-' + i, className: "article-citation-text" }, h("small", null, 'Further reading'), h("span", null, c.title))))),
         ];
     }
     jumpToSection(id) {
@@ -2274,7 +2314,7 @@ class App extends React.Component {
                 recovery && h("button", { type: "button", className: "auth-back-link", disabled: busy, onClick: () => this.setState({ authMode: authMode === 'reset' ? 'forgot' : 'login', authPassword: '', confirmPassword: '', authError: '', authInfo: '', resetToken: '' }) }, authMode === 'reset' ? 'Request a new link' : 'Back to sign in'),
                 !recovery && h("details", { className: "demo-login" },
                     h("summary", null, "Just exploring? Try a demo account"),
-                    h("div", { className: "demo-account-list" }, [['Caregiver demo', 'caregiver@demo.local'], ['Admin demo', 'admin@demo.local'], ['Sleep care family demo', 'family.sleep@demo.local'], ['Bathing care family demo', 'family.bathing@demo.local'], ['Repetition care family demo', 'family.repetition@demo.local']].map(([label, email]) => h("button", { key: email, disabled: busy, onClick: () => this.auth(email, 'Demo12345!') },
+                    h("div", { className: "demo-account-list" }, [['Caregiver demo', 'caregiver@demo.local'], ['Sleep care family demo', 'family.sleep@demo.local'], ['Bathing care family demo', 'family.bathing@demo.local'], ['Repetition care family demo', 'family.repetition@demo.local']].map(([label, email]) => h("button", { key: email, disabled: busy, onClick: () => this.auth(email, 'Demo12345!') },
                         label,
                         h(Icon, { name: "arrow", size: 14 }))))),
                 h("div", { className: "modal-fineprint" },
@@ -2288,16 +2328,31 @@ class App extends React.Component {
                 h(Icon, { name: "close" })),
             h("div", { className: "resource-icon large" },
                 h(Icon, { name: "building", size: 28 })),
-            h(Badge, { variant: r.verified ? 'verified' : 'neutral' }, r.verified ? 'Verified partner' : 'Directory listing'),
+            h(Badge, { variant: r.verified ? 'verified' : 'neutral' }, r.verified ? 'Verified' : r.demo ? 'Sample listing' : 'Directory listing'),
             h("h2", { id: "resource-detail-title" }, cleanDisplayLabel(r.name)),
             h("p", null, r.description),
             h("div", { className: "detail-lines" },
                 h("div", null,
                     h(Icon, { name: "pin", size: 17 }),
                     h("span", null,
-                        r.city,
+                        r.city + (r.state && r.state !== r.city ? ', ' + r.state : ''),
                         " \u00B7 ",
                         r.address || 'Address not provided')),
+                Number.isFinite(r.latitude) && Number.isFinite(r.longitude) && h("div", null,
+                    h(Icon, { name: "map", size: 17 }),
+                    h("span", null, h("a", { href: 'https://www.openstreetmap.org/?mlat=' + r.latitude + '&mlon=' + r.longitude + '#map=17/' + r.latitude + '/' + r.longitude,
+                        target: "_blank", rel: "noopener noreferrer" }, 'View on OpenStreetMap', h("span", { className: "visually-hidden" }, " (opens in a new tab)"), " \u2197"))),
+                r.phone && h("div", null,
+                    h(Icon, { name: "chat", size: 17 }),
+                    h("span", null, h("a", { href: 'tel:' + r.phone.replace(/[^0-9+]/g, '') }, r.phone))),
+                /^https?:\/\//i.test(r.website || '') && h("div", null,
+                    h(Icon, { name: "compass", size: 17 }),
+                    h("span", null, h("a", { href: r.website, target: "_blank", rel: "noopener noreferrer" },
+                        r.website.replace(/^https?:\/\/(www\.)?/i, '').replace(/\/$/, ''), h("span", { className: "visually-hidden" }, " (opens in a new tab)"), " \u2197"))),
+                r.verified && r.verified_on && h("div", null,
+                    h(Icon, { name: "check", size: 17 }),
+                    h("span", null, 'Checked by CareBridge on', ' ', new Intl.DateTimeFormat({ en: 'en-MY', ms: 'ms-MY', zh: 'zh-MY' }[this.state.language] || 'en-MY',
+                        { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(r.verified_on + 'T00:00:00')))),
                 h("div", null,
                     h(Icon, { name: "heart", size: 17 }),
                     h("span", null,
@@ -2306,14 +2361,23 @@ class App extends React.Component {
                         r.stage)),
                 h("div", null,
                     h(Icon, { name: "file", size: 17 }),
-                    h("span", null, r.source || 'Source not supplied'))),
+                    h("span", null, sourceHost(r.source)
+                        ? h("a", { href: r.source, target: "_blank", rel: "noopener noreferrer" }, 'Source:', ' ', sourceHost(r.source), h("span", { className: "visually-hidden" }, " (opens in a new tab)"), " \u2197")
+                        : r.source || 'Source not supplied'))),
             h(Notice, null, "Please confirm current operating hours, availability, and care suitability directly with the service provider."),
             h("button", { className: "btn btn-primary wide", onClick: () => this.setState({ resourceDetail: null }) }, "Close details"))); }
     render() {
         const { view, user, loginOpen, resourceDetail } = this.state;
         const modal = Boolean(resourceDetail);
+        if (user && user.role === 'admin' && !loginOpen && typeof AdminConsole !== 'undefined') {
+            return h("div", { className: "editorial-app admin-app" },
+                h("div", { inert: modal ? '' : undefined, "aria-hidden": modal ? true : undefined }, h(AdminConsole, { app: this })),
+                this.renderDetail(),
+                this.renderToast());
+        }
         return h("div", { className: "editorial-app" + (this.state.chatOpen ? " chat-is-open" : "") + (this.state.view === 'chat' && !this.state.loginOpen ? " chat-view" : "") },
         h("div", { className: "edition-frame", inert: modal ? '' : undefined, "aria-hidden": modal ? true : undefined },
+            this.state.adminPreview && typeof AdminPreviewBar !== 'undefined' && h(AdminPreviewBar, { app: this }),
             h(EditorialHeader, { app: this }),
             h("main", { className: "edition-main" },
                 loginOpen ? this.renderLogin() : h('div', { className: 'edition-view' },

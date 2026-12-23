@@ -109,12 +109,71 @@ function editorialNavButton(app, [route, label]) {
     }, label);
 }
 
+// The header row. When the logo, the tabs and the account controls do not fit on one line
+// (a narrow window, a long name, or a language with longer words), the wordmark is dropped
+// first and the logo stays; if that is still not enough, the tabs move to a row of their own.
+class EditorialMast extends React.Component {
+    constructor(props) {
+        super(props);
+        this.state = { layout: 'full' };
+        this.fit = this.fit.bind(this);
+    }
+    componentDidMount() {
+        if (typeof ResizeObserver !== 'undefined') {
+            this.observer = new ResizeObserver(this.fit);
+            this.observer.observe(this.node);
+        } else window.addEventListener('resize', this.fit);
+        this.fit();
+        this.revealCurrent();
+    }
+    componentDidUpdate() { this.fit(); this.revealCurrent(); }
+    // On a phone the tabs scroll sideways; when the page changes, bring its tab into view.
+    revealCurrent() {
+        const nav = this.node && this.node.querySelector('.edition-nav');
+        const current = nav && nav.querySelector(':scope > [aria-current="page"], :scope > .edition-menu[data-current="true"]');
+        const key = current ? current.textContent : '';
+        if (!nav || key === this.revealed) return;
+        this.revealed = key;
+        if (!current || nav.scrollWidth <= nav.clientWidth) return;
+        const row = nav.getBoundingClientRect(), tab = current.getBoundingClientRect();
+        nav.scrollLeft += tab.left - row.left - (row.width - tab.width) / 2;
+    }
+    componentWillUnmount() {
+        if (this.observer) this.observer.disconnect();
+        else window.removeEventListener('resize', this.fit);
+    }
+    fit() {
+        const mast = this.node;
+        const brand = mast && mast.querySelector('.edition-brand');
+        const nav = mast && mast.querySelector('.edition-nav');
+        const account = mast && mast.querySelector('.edition-account');
+        if (!brand || !nav || !account) return;
+        // Each part is measured at its natural width, which is the same in every layout, so the
+        // header cannot flip back and forth. The wordmark is hidden in the compact layout, so its
+        // width (with the gap before it) is remembered from when it last showed.
+        const word = brand.querySelector('.edition-brand-text');
+        if (word && word.offsetWidth) this.wordWidth = word.offsetWidth + (parseFloat(getComputedStyle(brand).columnGap) || 0);
+        const logo = brand.getBoundingClientRect().width - (word && word.offsetWidth ? this.wordWidth : 0);
+        const navGap = parseFloat(getComputedStyle(nav).columnGap) || 0;
+        const tabs = Array.from(nav.children).reduce((sum, tab) => sum + tab.getBoundingClientRect().width, 0) + navGap * (nav.children.length - 1);
+        const rest = tabs + account.scrollWidth + (parseFloat(getComputedStyle(mast).columnGap) || 0) * 2;
+        const room = mast.clientWidth;
+        const layout = logo + (this.wordWidth || 0) + rest <= room ? 'full' : logo + rest <= room ? 'compact' : 'stacked';
+        if (layout !== this.state.layout) this.setState({ layout });
+    }
+    render() {
+        const { layout } = this.state;
+        return h('div', { ref: node => { this.node = node; },
+            className: 'edition-wrap edition-mast' + (layout === 'compact' ? ' is-compact' : layout === 'stacked' ? ' is-stacked' : '') }, this.props.children);
+    }
+}
+
 function EditorialHeader({ app }) {
     const { user, view, language } = app.state;
     const careRoutes = user?.role === 'admin' ? [...editorialCareNav, ['admin', 'Admin Console']] : editorialCareNav;
     const displayName = user ? cleanDisplayLabel(user.name) : '';
     return h('header', { className: 'editorial-header' },
-        h('div', { className: 'edition-wrap edition-mast' },
+        h(EditorialMast, null,
             h('button', { className: 'edition-brand', type: 'button', onClick: () => app.changeView('overview'), 'aria-label': 'CareBridge home' },
                 h('span', { className: 'edition-brand-badge' }, h(BrandLogo, { size: 30 })),
                 h('span', { className: 'edition-brand-text' }, 'CareBridge')),
@@ -256,11 +315,11 @@ function EditorialDirectory({ app }) {
                     h('p', null, resource.description)),
                 h('div', { className: 'editorial-result-actions' },
                     h('span', { className: 'neo-label', 'data-status': resource.verified ? 'verified' : 'community' },
-                        resource.verified ? 'Verified' : 'Community listing'),
+                        resource.verified ? 'Verified' : resource.demo ? 'Sample listing' : 'Community listing'),
                     h('button', { type: 'button', className: 'neo-action', onClick: () => app.setState({ resourceDetail: resource }) },
                         'View details', h(Icon, { name: 'arrow', size: 15 })))))),
         h('p', { className: 'editorial-disclaimer' }, 'Confirm current operating hours, fees, and care suitability directly with each service provider.')),
-        h(DirectoryMap, { resources: candidates, city, onSelect: value => app.setState({ city: value }) })));
+        h(DirectoryMap, { resources: candidates, city, onSelect: value => app.setState({ city: value }), onOpen: resource => app.setState({ resourceDetail: resource }) })));
 }
 
 function EditorialFooter({ app }) {
@@ -272,7 +331,5 @@ function EditorialFooter({ app }) {
                 ' · ',
                 'Dementia Care & Family Coordination'),
             h('div', { className: 'edition-footer-actions' },
-                h('button', { type: 'button', className: 'edition-footer-action', onClick: () => app.changeView('knowledge') }, 'Help'),
-                h('button', { type: 'button', className: 'edition-footer-action theme-toggle', 'aria-pressed': document.documentElement.dataset.theme === 'dark',
-                    onClick: () => window.carebridgeTheme.toggle() }, h('span', { className: 'neo-theme-indicator', 'aria-hidden': true }), 'Dark mode'))));
+                h('button', { type: 'button', className: 'edition-footer-action', onClick: () => app.changeView('knowledge') }, 'Help'))));
 }

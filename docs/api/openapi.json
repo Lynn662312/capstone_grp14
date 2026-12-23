@@ -15,6 +15,35 @@
         "title": "AccountDeleteIn",
         "type": "object"
       },
+      "AdminAccountIn": {
+        "properties": {
+          "email": {
+            "maxLength": 200,
+            "minLength": 3,
+            "title": "Email",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 2,
+            "title": "Name",
+            "type": "string"
+          },
+          "password": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Password",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "email",
+          "password"
+        ],
+        "title": "AdminAccountIn",
+        "type": "object"
+      },
       "AgentItem": {
         "properties": {
           "item_id": {
@@ -735,6 +764,24 @@
         "title": "CircleIn",
         "type": "object"
       },
+      "CitationIn": {
+        "properties": {
+          "title": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Title",
+            "type": "string"
+          },
+          "url": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "title": "CitationIn",
+        "type": "object"
+      },
       "ConsentIn": {
         "properties": {
           "ai_external_transfer": {
@@ -944,6 +991,13 @@
             "minLength": 20,
             "title": "Body",
             "type": "string"
+          },
+          "citations": {
+            "items": {
+              "$ref": "#/components/schemas/CitationIn"
+            },
+            "title": "Citations",
+            "type": "array"
           },
           "source": {
             "default": "",
@@ -1486,6 +1540,28 @@
             "title": "Description",
             "type": "string"
           },
+          "latitude": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latitude"
+          },
+          "longitude": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Longitude"
+          },
           "name": {
             "maxLength": 150,
             "minLength": 2,
@@ -1510,10 +1586,22 @@
             "title": "Stage",
             "type": "string"
           },
+          "state": {
+            "default": "",
+            "maxLength": 40,
+            "title": "State",
+            "type": "string"
+          },
           "type": {
             "maxLength": 50,
             "minLength": 2,
             "title": "Type",
+            "type": "string"
+          },
+          "website": {
+            "default": "",
+            "maxLength": 255,
+            "title": "Website",
             "type": "string"
           }
         },
@@ -1548,6 +1636,19 @@
           "comment"
         ],
         "title": "Review",
+        "type": "object"
+      },
+      "ReviewedIn": {
+        "properties": {
+          "reviewed": {
+            "title": "Reviewed",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "reviewed"
+        ],
+        "title": "ReviewedIn",
         "type": "object"
       },
       "ScheduleOptions": {
@@ -1724,10 +1825,55 @@
       },
       "UnansweredResolveIn": {
         "properties": {
+          "knowledge_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Knowledge Id"
+          },
+          "remark": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remark"
+          },
           "resolved": {
-            "default": true,
-            "title": "Resolved",
-            "type": "boolean"
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolved"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "review",
+                  "done",
+                  "removed"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
           }
         },
         "title": "UnansweredResolveIn",
@@ -1814,6 +1960,67 @@
           }
         },
         "summary": "Homepage"
+      }
+    },
+    "/api/admin/administrators": {
+      "get": {
+        "operationId": "admin_list_administrators_api_admin_administrators_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Admin List Administrators"
+      },
+      "post": {
+        "description": "Create another administrator account. It manages public content only, like every admin.",
+        "operationId": "admin_create_administrator_api_admin_administrators_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminAccountIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Admin Create Administrator"
       }
     },
     "/api/admin/knowledge": {
@@ -1944,6 +2151,59 @@
         "summary": "Admin Update Knowledge"
       }
     },
+    "/api/admin/knowledge/{knowledge_id}/reviewed": {
+      "patch": {
+        "description": "Record that a clinician has (or has not) checked this guide. Editing a guide clears it again.",
+        "operationId": "admin_review_knowledge_api_admin_knowledge__knowledge_id__reviewed_patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "knowledge_id",
+            "required": true,
+            "schema": {
+              "title": "Knowledge Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewedIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Admin Review Knowledge"
+      }
+    },
     "/api/admin/overview": {
       "get": {
         "operationId": "admin_overview_api_admin_overview_get",
@@ -1965,7 +2225,49 @@
         "summary": "Admin Overview"
       }
     },
+    "/api/admin/preview-session": {
+      "post": {
+        "description": "Signs an administrator in to the demo caregiver account for a preview.",
+        "operationId": "admin_preview_session_api_admin_preview_session_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Admin Preview Session"
+      }
+    },
     "/api/admin/resources": {
+      "get": {
+        "description": "Every listing, including those waiting for verification that caregivers cannot see yet.",
+        "operationId": "admin_list_resources_api_admin_resources_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Admin List Resources"
+      },
       "post": {
         "operationId": "admin_create_resource_api_admin_resources_post",
         "requestBody": {
@@ -2244,6 +2546,20 @@
       "get": {
         "description": "System-level security telemetry and audit chain verification (excludes private circle contents).",
         "operationId": "admin_security_audit_api_admin_security_audit_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 200,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -2252,6 +2568,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "security": [
@@ -2263,7 +2589,49 @@
       }
     },
     "/api/admin/unanswered-questions": {
+      "delete": {
+        "description": "Delete every question marked removed. Other statuses are deleted one at a time.",
+        "operationId": "admin_delete_removed_questions_api_admin_unanswered_questions_delete",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "required": true,
+            "schema": {
+              "title": "Status",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Admin Delete Removed Questions"
+      },
       "get": {
+        "description": "Anonymous questions the guides could not answer, most asked first.",
         "operationId": "admin_list_unanswered_questions_api_admin_unanswered_questions_get",
         "parameters": [
           {
@@ -2274,6 +2642,16 @@
               "default": false,
               "title": "Include Resolved",
               "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Status",
+              "type": "string"
             }
           }
         ],
@@ -2305,8 +2683,67 @@
         "summary": "Admin List Unanswered Questions"
       }
     },
+    "/api/admin/unanswered-questions/counts": {
+      "get": {
+        "description": "How many questions are in each status, for the filter tabs.",
+        "operationId": "admin_count_unanswered_questions_api_admin_unanswered_questions_counts_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Admin Count Unanswered Questions"
+      }
+    },
     "/api/admin/unanswered-questions/{question_id}": {
+      "delete": {
+        "description": "Delete one question from the database for good.",
+        "operationId": "admin_delete_unanswered_question_api_admin_unanswered_questions__question_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "question_id",
+            "required": true,
+            "schema": {
+              "title": "Question Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Admin Delete Unanswered Question"
+      },
       "patch": {
+        "description": "Set a question's status (review, done or removed), its remark, or the guide that answers it.",
         "operationId": "admin_resolve_unanswered_question_api_admin_unanswered_questions__question_id__patch",
         "parameters": [
           {

@@ -32,7 +32,7 @@ from fastapi.responses import Response
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, create_engine, delete, false, func, select, or_, update
+from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint, and_, create_engine, delete, false, func, select, or_, update
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, sessionmaker, Session
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
@@ -42,7 +42,8 @@ from backend.facility_directory import (
 from backend import patient_status
 from backend.transactions import locked_row, write_transaction
 from backend.care_memory import register_memory
-from backend.care_schedule import register_schedule
+# Dates are Malaysian dates (UTC+8), whatever time zone the server runs in.
+from backend.care_schedule import register_schedule, today_local
 from backend.care_service_agent import register_care_service_agent
 from backend.assistant import register_assistant
 from backend.chat_history import register_chat_history
@@ -155,6 +156,14 @@ class Resource(Base):
     demo: Mapped[bool] = mapped_column(Boolean, default=False)
     source: Mapped[str] = mapped_column(String(255), default='')
     deleted: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    state: Mapped[str] = mapped_column(String(40), default='', server_default='')
+    website: Mapped[str] = mapped_column(String(255), default='', server_default='')
+    # Where the service is, for the directory map. Empty until an administrator adds it.
+    latitude: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    longitude: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    # Who verified the listing against its source, and when. Cleared when it is edited.
+    verified_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    verified_by: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
 
 class Knowledge(Base):
     __tablename__ = 'knowledge'
@@ -168,6 +177,8 @@ class Knowledge(Base):
     demo: Mapped[bool] = mapped_column(Boolean, default=False)
     deleted: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     seed_title: Mapped[Optional[str]] = mapped_column(String(170))
+    # Further sources besides `source`, as a JSON list of {"title", "url"}.
+    citations: Mapped[str] = mapped_column(Text, default='[]', server_default='[]')
 
 class Circle(Base):
     __tablename__ = 'circles'
@@ -347,11 +358,26 @@ class ResourceIn(BaseModel):
     phone: str = Field(default='', max_length=60)
     stage: str = Field(default='All stages', max_length=35)
     source: str = Field(default='', max_length=255)
+    state: str = Field(default='', max_length=40)
+    website: str = Field(default='', max_length=255)
+    latitude: float | None = None
+    longitude: float | None = None
 
-    @field_validator('name', 'type', 'city', 'address', 'description', 'phone', 'stage', 'source', mode='before')
+    @field_validator('name', 'type', 'city', 'address', 'description', 'phone', 'stage', 'source', 'state', 'website', mode='before')
     @classmethod
     def trim_text(cls, value):
         return value.strip() if isinstance(value, str) else value
+
+
+class CitationIn(BaseModel):
+    title: str = Field(default='', max_length=200)
+    url: str = Field(default='', max_length=500)
+
+    @field_validator('title', 'url', mode='before')
+    @classmethod
+    def trim_text(cls, value):
+        return value.strip() if isinstance(value, str) else value
+
 
 class KnowledgeIn(BaseModel):
     title: str = Field(min_length=3, max_length=170)
@@ -359,6 +385,7 @@ class KnowledgeIn(BaseModel):
     stage: str = Field(default='All stages', min_length=1, max_length=35)
     body: str = Field(min_length=20)
     source: str = Field(default='', max_length=255)
+    citations: list[CitationIn] = Field(default_factory=list)
 
     @field_validator('title', 'topic', 'stage', 'body', 'source', mode='before')
     @classmethod
@@ -424,7 +451,20 @@ class AccountDeleteIn(BaseModel):
 
 
 class UnansweredResolveIn(BaseModel):
-    resolved: bool = True
+    resolved: Optional[bool] = None
+    status: Optional[Literal['review', 'done', 'removed']] = None
+    remark: Optional[str] = Field(default=None, max_length=500)
+    knowledge_id: Optional[int] = None
+
+
+class AdminAccountIn(BaseModel):
+    name: str = Field(min_length=2, max_length=100)
+    email: str = Field(min_length=3, max_length=200)
+    password: str = Field(min_length=1, max_length=200)
+
+
+class ReviewedIn(BaseModel):
+    reviewed: bool
 
 class TaskIn(BaseModel):
     title: str = Field(min_length=2, max_length=160)
@@ -669,12 +709,41 @@ def user_out(u: User):
     return {'id': u.id, 'name': u.name, 'email': u.email, 'role': u.role}
 
 
+RESOURCE_FIELDS = ('id', 'name', 'type', 'city', 'state', 'address', 'description', 'phone', 'website',
+                   'latitude', 'longitude', 'stage', 'verified', 'demo', 'source')
+
+
+# Listings are Malaysian, so the day a listing was checked is the day in Malaysia (UTC+8, no daylight saving).
+MALAYSIA_TIME = timezone(timedelta(hours=8))
+
+
 def res_out(r: Resource):
-    return {x: getattr(r, x) for x in ('id', 'name', 'type', 'city', 'address', 'description', 'phone', 'stage', 'verified', 'demo', 'source')}
+    out = {x: getattr(r, x) for x in RESOURCE_FIELDS}
+    # Readers see the day it was checked, not who checked it.
+    out['verified_on'] = (r.verified_at.replace(tzinfo=timezone.utc).astimezone(MALAYSIA_TIME).date().isoformat()
+                          if r.verified and r.verified_at else None)
+    return out
+
+
+def public_listing():
+    """The listings caregivers see: verified ones, plus the sample listings shipped
+    for demonstrations (labelled as samples). A listing an administrator adds or
+    edits stays hidden until an administrator verifies it."""
+    return and_(Resource.deleted.is_(False), or_(Resource.verified.is_(True), Resource.demo.is_(True)))
+
+
+def guide_citations(doc: Knowledge) -> list[dict]:
+    try:
+        items = json.loads(doc.citations or '[]')
+    except ValueError:
+        return []
+    return items if isinstance(items, list) else []
 
 
 def doc_out(r: Knowledge):
-    return {x: getattr(r, x) for x in ('id', 'title', 'topic', 'stage', 'body', 'source', 'reviewed', 'demo')}
+    out = {x: getattr(r, x) for x in ('id', 'title', 'topic', 'stage', 'body', 'source', 'reviewed', 'demo')}
+    out['citations'] = guide_citations(r)
+    return out
 
 
 def active_membership_condition():
@@ -683,6 +752,11 @@ def active_membership_condition():
 
 
 def get_active_membership(db: Session, circle_id: int, user_id: int) -> Membership | None:
+    # Platform administrators manage public content only and never hold a circle
+    # membership, even one created before this rule (role boundary in docs/API_CONTRACT.md).
+    account = db.get(User, user_id)
+    if account is not None and account.role == 'admin':
+        return None
     return db.scalar(
         select(Membership).where(
             Membership.circle_id == circle_id,
@@ -1271,7 +1345,7 @@ def reset_password(data: ResetPasswordInput, db: Session = Depends(db_session)):
 
 @app.get('/api/resources')
 def resources(search: str = '', city: str = '', type: str = '', stage: str = '', db: Session = Depends(db_session)):
-    stmt = select(Resource).where(Resource.deleted.is_(False))
+    stmt = select(Resource).where(public_listing())
     if search.strip():
         term = f'%{search.strip()}%'
         stmt = stmt.where(or_(Resource.name.ilike(term), Resource.description.ilike(term), Resource.type.ilike(term), Resource.city.ilike(term)))
@@ -1283,8 +1357,8 @@ def resources(search: str = '', city: str = '', type: str = '', stage: str = '',
 
 @app.get('/api/resources/options')
 def resource_options(db: Session = Depends(db_session)):
-    return {'cities': db.scalars(select(Resource.city).where(Resource.deleted.is_(False)).distinct().order_by(Resource.city)).all(),
-            'types': db.scalars(select(Resource.type).where(Resource.deleted.is_(False)).distinct().order_by(Resource.type)).all()}
+    return {'cities': db.scalars(select(Resource.city).where(public_listing()).distinct().order_by(Resource.city)).all(),
+            'types': db.scalars(select(Resource.type).where(public_listing()).distinct().order_by(Resource.type)).all()}
 
 
 @app.get('/api/knowledge')
@@ -1657,18 +1731,75 @@ def mock_profiles():
 
 
 
-def record_unanswered_question(db: Session, question: str, language: str | None, source_mode: str) -> None:
-    """Persist a zero-identity, Malaysian-PII-scrubbed retrieval miss for admin curation."""
+# Honorifics stay readable ("Madam [NAME]"); only the names themselves are removed.
+NAME_TITLES = {'madam', 'mdm', 'mrs', 'miss', 'encik', 'puan', 'cik', 'tuan', 'datuk', 'dato', 'datin',
+               'auntie', 'aunty', 'uncle', 'grandma', 'grandpa', 'nenek', 'atuk', 'family', 'care', 'circle'}
+
+
+def known_names(db: Session, user: User | None) -> set[str]:
+    """Names the asker could mention: their own, and the people in their care circles."""
+    if user is None:
+        return set()
+    names = {user.name, user.email.split('@')[0]}
+    circle_ids = db.scalars(select(Membership.circle_id).where(Membership.user_id == user.id, active_membership_condition())).all()
+    if circle_ids:
+        names.update(db.scalars(select(Circle.recipient_name).where(Circle.id.in_(circle_ids))).all())
+        member_ids = db.scalars(select(Membership.user_id).where(Membership.circle_id.in_(circle_ids))).all()
+        names.update(db.scalars(select(User.name).where(User.id.in_(member_ids))).all())
+    parts = set()
+    for name in names:
+        for part in re.split(r'[\s._-]+', name or ''):
+            if len(part) >= 3 and not part.isdigit() and part.lower() not in NAME_TITLES:
+                parts.add(part)
+    return parts
+
+
+def anonymise_question(db: Session, question: str, user: User | None) -> tuple[str, bool]:
+    """Scrub identifiers (MyKad, phone, email, address) and the names the asker is known by."""
     scrubbed, cats = redact_malaysian_pii((question or '').strip())
+    for part in sorted(known_names(db, user), key=len, reverse=True):
+        scrubbed, count = re.subn(r'(?<!\w)' + re.escape(part) + r'(?!\w)', '[NAME]', scrubbed, flags=re.IGNORECASE)
+        if count:
+            cats.append('name')
+    return scrubbed, bool(cats)
+
+
+def question_fingerprint(text_value: str) -> str:
+    return hashlib.sha256(' '.join(re.findall(r'[\w\[\]]+', text_value.lower())).encode()).hexdigest()
+
+
+def record_unanswered_question(db: Session, question: str, language: str | None, source_mode: str, user: User | None = None) -> None:
+    """Persist a zero-identity, PII-scrubbed retrieval miss for admin curation.
+
+    No account, circle, IP or session is stored. Dates are kept to the day, and
+    a repeat of an open question adds to its count instead of a new row.
+    """
+    if is_preview_account(user):
+        return  # administrators testing the site, not real caregivers
+    scrubbed, redacted = anonymise_question(db, question, user)
     if not scrubbed:
         return
-    db.add(UnansweredQuestion(
-        redacted_question=scrubbed[:1000],
-        language=(language or 'en')[:8],
-        source_mode=source_mode[:32],
-        pii_redacted=bool(cats),
-        resolved=False,
-    ))
+    scrubbed = scrubbed[:1000]
+    today = datetime.combine(today_local(), datetime.min.time())
+    fingerprint = question_fingerprint(scrubbed)
+    existing = db.scalar(select(UnansweredQuestion).where(
+        UnansweredQuestion.question_hash == fingerprint, UnansweredQuestion.status == 'review').limit(1))
+    if existing:
+        existing.times_asked = (existing.times_asked or 1) + 1
+        existing.last_asked_at = today
+    else:
+        db.add(UnansweredQuestion(
+            redacted_question=scrubbed,
+            language=(language or 'en')[:8],
+            source_mode=source_mode[:32],
+            pii_redacted=redacted,
+            resolved=False,
+            created_at=today,
+            question_hash=fingerprint,
+            times_asked=1,
+            last_asked_at=today,
+            status='review',
+        ))
     db.flush()
 
 
@@ -1683,7 +1814,7 @@ def prepare_care_log_draft(db: Session, user: User, circle_id: int, text_value: 
     db.add(draft)
     db.flush()
     return {'id':draft.id, 'circle_id':circle.id, 'recipient_name':circle.recipient_name,
-            'date':date.today().isoformat(), 'notes':text_value}
+            'date':today_local().isoformat(), 'notes':text_value}
 
 
 
@@ -1743,7 +1874,7 @@ async def build_patient_status(db: Session, circle: Circle, data: PatientStatusI
     language = language_override or patient_status.pick_language(data.question, previous, data.response_language)
     intent, query = patient_status.resolve_lookup(data.question, previous)
     try:
-        start, end = patient_status.lookup_range(query, date.today())
+        start, end = patient_status.lookup_range(query, today_local())
     except ValueError:
         raise HTTPException(422, 'Use valid YYYY-MM-DD dates in ascending order, within 90 days') from None
     sources = []
@@ -2193,7 +2324,7 @@ async def answer_knowledge(
         with operation('knowledge.search'):
             found=[selected_guide] if selected_guide else search_knowledge_database(db,rewritten_query or data.question)
         if not found:
-            record_unanswered_question(db, data.question, response_language or data.response_language, 'knowledge_search_empty')
+            record_unanswered_question(db, data.question, response_language or data.response_language, 'knowledge_search_empty', user)
             answer={'zh':'知识库中没有找到匹配的文档。请换个标题、编号或关键词再试。','ms':'Tiada dokumen sepadan ditemui. Cuba tajuk, nombor atau kata kunci lain.','en':'No matching document was found. Try another title, number or keyword.'}.get(response_language or 'en')
             return {'answer':answer,'citations':[],'documents':[],'mode':'knowledge_search_empty'}
         citations=[{'id':doc.id,'title':doc.title,'source':doc.source,'reviewed':doc.reviewed,'demo':doc.demo} for doc in found]
@@ -2253,7 +2384,7 @@ async def answer_knowledge(
         except Exception:
             raise HTTPException(503, 'Vector search unavailable. Check the embedding setup and database.')
         if not hits:
-            record_unanswered_question(db, data.question, response_language or data.response_language, 'embedding_retrieval')
+            record_unanswered_question(db, data.question, response_language or data.response_language, 'embedding_retrieval', user)
             return {'answer':'No tutorials are available. Consult a qualified professional.', 'citations':[], 'mode':'embedding_retrieval', 'disclaimer':'Educational information only.'}
         answer = 'Potentially relevant care methods (check the source and suitability with a professional):\n\n' + '\n\n'.join(
             f"[{item['method_id']}] {item['title']}: {' '.join(item['care_steps'])}\nWhen to seek help: {item['seek_help']}" for _, item in hits)
@@ -2292,7 +2423,7 @@ async def answer_knowledge(
     ranked = sorted(docs, key=score, reverse=True)
     picked = [d for d in ranked if score(d) > 0][:3]
     if not picked:
-        record_unanswered_question(db, data.question, response_language or data.response_language, 'retrieval_only')
+        record_unanswered_question(db, data.question, response_language or data.response_language, 'retrieval_only', user)
         return {'answer': 'I could not find a sufficiently relevant document in the caregiving knowledge base. Please try a more specific caregiving question or consult a qualified professional.', 'citations': [], 'mode': 'retrieval_only', 'disclaimer': 'Educational information only; not a medical diagnosis.'}
     if data.use_llm and not os.getenv('LLM_API_KEY', '').strip():
         raise HTTPException(503, 'LLM is not configured. Set LLM_API_KEY on the server.')
@@ -2348,7 +2479,7 @@ def agent_member(db: Session, circle_id: int, user: User, *, allow_temporary: bo
 
 
 def find_resource(db: Session, resource_id: int):
-    return db.scalar(select(Resource).where(Resource.id == resource_id, Resource.deleted.is_(False)))
+    return db.scalar(select(Resource).where(Resource.id == resource_id, public_listing()))
 
 
 def validate_agent_item(db: Session, kind: str, item_id: str):
@@ -2414,7 +2545,7 @@ async def execute_agent_tool(data: AgentRequest, db: Session, user: User):
         elif action == 'extract':
             result['notice'] = 'Keyword matches from your question and selected records; not a diagnosis.'
         elif action == 'compare':
-            today = date.today(); current_start=(today-timedelta(days=6)).isoformat(); previous_start=(today-timedelta(days=13)).isoformat(); today_text=today.isoformat()
+            today = today_local(); current_start=(today-timedelta(days=6)).isoformat(); previous_start=(today-timedelta(days=13)).isoformat(); today_text=today.isoformat()
             previous=[x for x in logs if previous_start <= x.date < current_start]
             current=[x for x in logs if current_start <= x.date <= today_text]
             result['comparison']={'current_start':current_start,'current_end':today_text,'previous_start':previous_start,
@@ -2434,7 +2565,7 @@ async def execute_agent_tool(data: AgentRequest, db: Session, user: User):
                 'source':item['source_url'],'seek_help':item['seek_help'],'reason':'Matched the question and, when selected, recent care records.',
                 'reviewed':False,'score':round(score,3)} for score,item in hits]
         elif action == 'facilities':
-            cities = db.scalars(select(Resource.city).where(Resource.deleted.is_(False)).distinct().order_by(Resource.city)).all()
+            cities = db.scalars(select(Resource.city).where(public_listing()).distinct().order_by(Resource.city)).all()
             city = data.city.strip() or next((x for x in cities if x.casefold() in question.casefold()), '')
             city_aliases={'吉隆坡':'Kuala Lumpur','八打灵再也':'Petaling Jaya','八打靈再也':'Petaling Jaya','莎阿南':'Shah Alam'}
             if city in city_aliases: city=city_aliases[city]
@@ -2445,7 +2576,7 @@ async def execute_agent_tool(data: AgentRequest, db: Session, user: User):
                 mapping = {'sleep':'Clinic','agitation':'Clinic','wandering':'Community Support','support':'Respite Care','bathing':'Home Care'}
                 service = next((mapping[need] for need in symptoms if need in mapping), '')
                 inferred = bool(service)
-            stmt = select(Resource).where(Resource.deleted.is_(False))
+            stmt = select(Resource).where(public_listing())
             if city: stmt=stmt.where(func.lower(Resource.city)==city.casefold())
             if service: stmt=stmt.where(Resource.type==service)
             if circle and circle.stage in ('Mild','Moderate','Severe'):
@@ -2545,7 +2676,7 @@ def navigation(stage: str = 'Mild', need: str = 'General support', db: Session =
         'General support': ['Community Support', 'Clinic', 'Day Care']
     }
     types = categories.get(need, categories['General support'])
-    resources = db.scalars(select(Resource).where(Resource.deleted.is_(False), Resource.type.in_(types), or_(Resource.stage == stage, Resource.stage == 'All stages'))).all()
+    resources = db.scalars(select(Resource).where(public_listing(), Resource.type.in_(types), or_(Resource.stage == stage, Resource.stage == 'All stages'))).all()
     docs = db.scalars(select(Knowledge).where(Knowledge.deleted.is_(False), or_(Knowledge.stage == stage, Knowledge.stage == 'All stages'))).all()
     selected = [d for d in docs if need.lower().split(' ')[0] in (d.topic + ' ' + d.title).lower()]
     return {'stage': stage, 'need': need, 'resources': [res_out(r) for r in resources][:5],
@@ -2607,6 +2738,8 @@ def erase_circle_records(db: Session, circle_id: int) -> None:
 
 @app.get('/api/circles')
 def list_circles(db: Session = Depends(db_session), user: User = Depends(current_user)):
+    if user.role == 'admin':
+        return []
     ids = db.scalars(
         select(Membership.circle_id).where(Membership.user_id == user.id, active_membership_condition())
     ).all()
@@ -2615,6 +2748,8 @@ def list_circles(db: Session = Depends(db_session), user: User = Depends(current
 
 @app.post('/api/circles')
 def create_circle(data: CircleIn, db: Session = Depends(db_session), user: User = Depends(current_user)):
+    if user.role == 'admin':
+        raise HTTPException(403, 'Administrator accounts cannot create or join care circles')
     with write_transaction(db):
         circle = Circle(name=data.name.strip(), recipient_name=data.recipient_name.strip(), stage=data.stage, created_by=user.id)
         db.add(circle)
@@ -2639,6 +2774,8 @@ def add_member(circle_id: int, data: MemberIn, db: Session = Depends(db_session)
         target = db.scalar(select(User).where(User.email == data.email.lower().strip()))
         if not target:
             raise HTTPException(404, 'Account not found. Ask them to register first.')
+        if target.role == 'admin':
+            raise HTTPException(403, 'Administrator accounts cannot be added to care circles')
         expires_at = None
         if data.expires_in_hours is not None:
             expires_at = datetime.now(timezone.utc).replace(tzinfo=None, microsecond=0) + timedelta(hours=data.expires_in_hours)
@@ -3153,9 +3290,11 @@ def admin_overview(db: Session = Depends(db_session), user: User = Depends(admin
     return {'users': db.scalar(select(func.count(User.id))),
             'resources': db.scalar(select(func.count(Resource.id)).where(Resource.deleted.is_(False))),
             'verified_resources': db.scalar(select(func.count(Resource.id)).where(Resource.deleted.is_(False), Resource.verified.is_(True))),
+            'pending_resources': db.scalar(select(func.count(Resource.id)).where(Resource.deleted.is_(False), Resource.demo.is_(False), Resource.verified.is_(False))),
+            'verified_selangor': db.scalar(select(func.count(Resource.id)).where(Resource.deleted.is_(False), Resource.verified.is_(True), Resource.state == 'Selangor')),
             'knowledge_documents': db.scalar(select(func.count(Knowledge.id)).where(Knowledge.deleted.is_(False))),
             'care_circles': db.scalar(select(func.count(Circle.id))),
-            'unanswered_questions': db.scalar(select(func.count(UnansweredQuestion.id)).where(UnansweredQuestion.resolved.is_(False))),
+            'unanswered_questions': db.scalar(select(func.count(UnansweredQuestion.id)).where(UnansweredQuestion.status == 'review')),
             'security_events': db.scalar(select(func.count(SecurityAuditLog.id))),
             'open_security_alerts': db.scalar(select(func.count(SecurityAlert.id)).where(SecurityAlert.status == 'open')) or 0}
 
@@ -3234,28 +3373,69 @@ def circle_security_alerts(circle_id: int, db: Session = Depends(db_session), us
     ]
 
 
+UNANSWERED_SOURCES = {
+    'retrieval_only': 'No matching care guide',
+    'knowledge_search_empty': 'Guide search found nothing',
+    'embedding_retrieval': 'No matching care method',
+    'user_flagged': 'Asker said the answer did not help',
+}
+
+
+# Statuses written before the review / done / removed scheme.
+LEGACY_QUESTION_STATUS = {'new': 'review', 'planned': 'review', 'answered': 'done', 'dismissed': 'removed'}
+QUESTION_STATUSES = ('review', 'done', 'removed')
+
+
+def question_status(row) -> str:
+    status = LEGACY_QUESTION_STATUS.get(row.status or '', row.status or '')
+    return status if status in QUESTION_STATUSES else ('removed' if row.resolved else 'review')
+
+
+def unanswered_out(row) -> dict:
+    status = question_status(row)
+    last = row.last_asked_at or row.created_at
+    return {
+        'id': row.id,
+        'redacted_question': row.redacted_question,
+        'language': row.language,
+        'source_mode': row.source_mode,
+        'reason': UNANSWERED_SOURCES.get(row.source_mode, 'Not answered from a guide'),
+        'pii_redacted': row.pii_redacted,
+        'times_asked': row.times_asked or 1,
+        'status': status,
+        'remark': row.remark or '',
+        'knowledge_id': row.knowledge_id,
+        'resolved': status != 'review',
+        # Day only: exact times could be matched against other records.
+        'created_at': row.created_at.date().isoformat(),
+        'last_asked': last.date().isoformat(),
+    }
+
+
 @app.get('/api/admin/unanswered-questions')
 def admin_list_unanswered_questions(
     include_resolved: bool = False,
+    status_filter: str = Query(default='', alias='status'),
     db: Session = Depends(db_session),
     user: User = Depends(admin_user),
 ):
+    """Anonymous questions the guides could not answer, most asked first."""
     stmt = select(UnansweredQuestion)
-    if not include_resolved:
-        stmt = stmt.where(UnansweredQuestion.resolved.is_(False))
-    rows = db.scalars(stmt.order_by(UnansweredQuestion.id.desc()).limit(100)).all()
-    return [
-        {
-            'id': r.id,
-            'redacted_question': r.redacted_question,
-            'language': r.language,
-            'source_mode': r.source_mode,
-            'pii_redacted': r.pii_redacted,
-            'resolved': r.resolved,
-            'created_at': r.created_at.isoformat(),
-        }
-        for r in rows
-    ]
+    if status_filter in QUESTION_STATUSES:
+        stmt = stmt.where(UnansweredQuestion.status == status_filter)
+    elif status_filter != 'all' and not include_resolved:
+        stmt = stmt.where(UnansweredQuestion.status == 'review')
+    rows = db.scalars(stmt.order_by(UnansweredQuestion.times_asked.desc(), UnansweredQuestion.id.desc()).limit(300)).all()
+    return [unanswered_out(r) for r in rows]
+
+
+@app.get('/api/admin/unanswered-questions/counts')
+def admin_count_unanswered_questions(db: Session = Depends(db_session), user: User = Depends(admin_user)):
+    """How many questions are in each status, for the filter tabs."""
+    rows = dict(db.execute(select(UnansweredQuestion.status, func.count(UnansweredQuestion.id)).group_by(UnansweredQuestion.status)).all())
+    counts = {status: int(rows.get(status, 0)) for status in QUESTION_STATUSES}
+    counts['all'] = sum(int(n) for n in rows.values())
+    return counts
 
 
 @app.patch('/api/admin/unanswered-questions/{question_id}')
@@ -3265,16 +3445,180 @@ def admin_resolve_unanswered_question(
     db: Session = Depends(db_session),
     user: User = Depends(admin_user),
 ):
+    """Set a question's status (review, done or removed), its remark, or the guide that answers it."""
     row = db.get(UnansweredQuestion, question_id)
     if not row:
         raise HTTPException(404, 'Unanswered question entry not found')
-    row.resolved = data.resolved
+    if data.knowledge_id is not None:
+        guide = db.get(Knowledge, data.knowledge_id)
+        if not guide or guide.deleted:
+            raise HTTPException(404, 'Care guide not found')
+        row.knowledge_id = guide.id
+    if data.status:
+        status = data.status
+    elif data.resolved is not None:
+        status = ('done' if row.knowledge_id else 'removed') if data.resolved else 'review'
+    elif data.remark is not None or data.knowledge_id is not None:
+        status = question_status(row)
+    else:
+        status = 'removed'
+    if status != 'done' and data.knowledge_id is None:
+        row.knowledge_id = None
+    changes = {}
+    if status != question_status(row):
+        changes['status'] = status
+    if data.remark is not None and data.remark.strip() != (row.remark or ''):
+        row.remark = data.remark.strip()
+        changes['remark_changed'] = True
+    row.status = status
+    row.resolved = status != 'review'
+    if changes or data.knowledge_id is not None:
+        record_audit_event(db, SecurityAuditLog, event_type='question.updated', actor_user_id=user.id,
+                           target_type='unanswered_question', target_id=row.id,
+                           details={**changes, **({'knowledge_id': row.knowledge_id} if data.knowledge_id is not None else {})})
     db.commit()
-    return {'id': row.id, 'resolved': row.resolved}
+    return unanswered_out(row)
+
+
+# The demo caregiver account administrators sign in to when they preview the
+# site. It holds only made-up data, so previewing never shows a real family's
+# records. Nobody knows its password: a session comes only from the endpoint
+# below.
+PREVIEW_EMAIL = 'preview.caregiver@demo.local'
+
+
+def is_preview_account(user: User | None) -> bool:
+    return bool(user) and user.email == PREVIEW_EMAIL
+
+
+def ensure_preview_account(db: Session) -> User:
+    account = db.scalar(select(User).where(User.email == PREVIEW_EMAIL))
+    if account is None:
+        account = User(name='Aminah Yusof', email=PREVIEW_EMAIL, password_hash=pass_hash(secrets.token_urlsafe(32)), role='caregiver')
+        db.add(account)
+        db.flush()
+        db.add(ConsentRecord(user_id=account.id, policy_version=POLICY_VERSION_DEFAULT, data_processing=True, ai_external_transfer=False))
+    if account.role != 'caregiver':
+        raise HTTPException(409, 'The preview account is not a caregiver account.')
+    if db.scalar(select(Membership).where(Membership.user_id == account.id).limit(1)) is None:
+        today = today_local()
+        circle = Circle(name='Demo Family Care Circle', recipient_name='Mak Siti', stage='Moderate', created_by=account.id)
+        db.add(circle)
+        db.flush()
+        db.add(Membership(circle_id=circle.id, user_id=account.id, role='owner'))
+        db.add(PatientProfile(circle_id=circle.id, age=78, synthetic=True,
+                              background='Made-up person for previewing the site. Retired teacher who enjoys old P. Ramlee songs.',
+                              needs='Reminders for afternoon medicines; gets restless in the early evening.'))
+        db.add_all([
+            Task(circle_id=circle.id, title='Book the memory clinic follow-up', due_date=(today + timedelta(days=2)).isoformat(), assigned_to=account.id),
+            Task(circle_id=circle.id, title='Check the bathroom grab rails', due_date=(today + timedelta(days=5)).isoformat()),
+            Task(circle_id=circle.id, title='Refill the weekly pill box', due_date=(today - timedelta(days=1)).isoformat(), assigned_to=account.id),
+        ])
+        for days_ago, entry in ((2, {'mood': 'Calm', 'meals': 'Nasi lemak for breakfast, soup at lunch', 'activities': 'Short walk and old songs',
+                                     'behaviors': 'Settled most of the day', 'notes': 'Slept well.'}),
+                                (1, {'mood': 'Restless', 'meals': 'Ate half of dinner', 'activities': 'Folded laundry together',
+                                     'behaviors': 'Asked for her late husband in the evening', 'notes': 'Calmer after a warm drink.'})):
+            append_chained_care_log(db, circle.id, account.id, {
+                'date': (today - timedelta(days=days_ago)).isoformat(), 'vitals': '', 'medications': '', 'incidents': '', **entry})
+    return account
+
+
+@app.post('/api/admin/preview-session')
+def admin_preview_session(request: Request, db: Session = Depends(db_session), user: User = Depends(admin_user)):
+    """Signs an administrator in to the demo caregiver account for a preview."""
+    account = ensure_preview_account(db)
+    record_audit_event(db, SecurityAuditLog, event_type='admin.preview_started', actor_user_id=user.id,
+                       target_type='user', target_id=account.id, ip_hash=hash_client_ip(request, SESSION_SECRET))
+    db.commit()
+    return {'user': user_out(account), 'token': token_for(account, db)}
+
+
+@app.delete('/api/admin/unanswered-questions/{question_id}', status_code=204)
+def admin_delete_unanswered_question(question_id: int, db: Session = Depends(db_session), user: User = Depends(admin_user)):
+    """Delete one question from the database for good."""
+    row = db.get(UnansweredQuestion, question_id)
+    if not row:
+        raise HTTPException(404, 'Unanswered question entry not found')
+    status = question_status(row)
+    db.delete(row)
+    record_audit_event(db, SecurityAuditLog, event_type='question.deleted', actor_user_id=user.id,
+                       target_type='unanswered_question', target_id=question_id, details={'status': status})
+    db.commit()
+
+
+@app.delete('/api/admin/unanswered-questions')
+def admin_delete_removed_questions(
+    status_filter: str = Query(alias='status'),
+    db: Session = Depends(db_session),
+    user: User = Depends(admin_user),
+):
+    """Delete every question marked removed. Other statuses are deleted one at a time."""
+    if status_filter != 'removed':
+        raise HTTPException(422, 'Only removed questions can be deleted together. Delete other questions one at a time.')
+    count = db.scalar(select(func.count(UnansweredQuestion.id)).where(UnansweredQuestion.status == 'removed')) or 0
+    db.execute(delete(UnansweredQuestion).where(UnansweredQuestion.status == 'removed'))
+    record_audit_event(db, SecurityAuditLog, event_type='question.bulk_deleted', actor_user_id=user.id,
+                       target_type='unanswered_question', target_id='removed', details={'count': count})
+    db.commit()
+    return {'deleted': count}
+
+
+# Who did something, for the audit log. Administrators are named; other accounts
+# show only their number and a masked email, because the log is about account
+# security, not about the people using the site.
+def mask_email(email_value: str) -> str:
+    local, _, domain = (email_value or '').partition('@')
+    return (local[:1] + '\u2022\u2022\u2022@' + domain) if domain else '\u2022\u2022\u2022'
+
+
+def audit_actor(db: Session, actor_id: int | None, event_type: str, cache: dict) -> dict:
+    if actor_id is None:
+        if event_type.startswith('auth.'):
+            return {'kind': 'unknown', 'name': 'Unknown account', 'detail': 'No matching account'}
+        return {'kind': 'system', 'name': 'System', 'detail': 'Automatic check'}
+    if actor_id not in cache:
+        account = db.get(User, actor_id)
+        if account is None:
+            cache[actor_id] = {'kind': 'deleted', 'name': 'Deleted account', 'detail': 'Account #' + str(actor_id)}
+        elif account.role == 'admin':
+            cache[actor_id] = {'kind': 'admin', 'name': account.name, 'detail': account.email}
+        elif is_preview_account(account):
+            cache[actor_id] = {'kind': 'preview', 'name': 'Preview demo account', 'detail': 'Used by administrators to preview the site'}
+        else:
+            cache[actor_id] = {'kind': 'member', 'name': 'Caregiver account #' + str(account.id), 'detail': mask_email(account.email)}
+    return cache[actor_id]
+
+
+# Details are shown only for changes to public content and administration.
+AUDIT_DETAIL_PREFIXES = ('knowledge.', 'resource.', 'question.', 'admin.', 'security_alert.')
+
+
+def audit_event_out(db: Session, row, cache: dict) -> dict:
+    details = {}
+    if row.event_type.startswith(AUDIT_DETAIL_PREFIXES):
+        try:
+            details = json.loads(row.detail_json or '{}')
+        except json.JSONDecodeError:
+            details = {}
+    return {
+        'id': row.id,
+        'event_type': row.event_type,
+        'outcome': row.outcome,
+        'target_type': row.target_type,
+        'target_id': row.target_id,
+        'details': details,
+        'actor': audit_actor(db, row.actor_user_id, row.event_type, cache),
+        'entry_hash': row.entry_hash[:16],
+        'created_at': row.created_at.isoformat(),
+    }
 
 
 @app.get('/api/admin/security-audit')
-def admin_security_audit(db: Session = Depends(db_session), user: User = Depends(admin_user)):
+def admin_security_audit(
+    limit: int = Query(default=200, ge=1, le=500),
+    db: Session = Depends(db_session),
+    user: User = Depends(admin_user),
+):
     """System-level security telemetry and audit chain verification (excludes private circle contents)."""
     chain_status = verify_audit_chain(db, SecurityAuditLog)
     if not chain_status['valid']:
@@ -3288,8 +3632,9 @@ def admin_security_audit(db: Session = Depends(db_session), user: User = Depends
         select(SecurityAuditLog)
         .where(SecurityAuditLog.circle_id.is_(None))
         .order_by(SecurityAuditLog.id.desc())
-        .limit(40)
+        .limit(limit)
     ).all()
+    actors: dict = {}
     failed_logins = db.scalar(
         select(func.count(SecurityAuditLog.id)).where(SecurityAuditLog.event_type == 'auth.login.failed')
     ) or 0
@@ -3322,17 +3667,7 @@ def admin_security_audit(db: Session = Depends(db_session), user: User = Depends
             'separation_of_duties': 'Administrators strictly blocked from private family care circles',
             'postgres_rls_ready': True,
         },
-        'system_events': [
-            {
-                'id': r.id,
-                'event_type': r.event_type,
-                'outcome': r.outcome,
-                'target_type': r.target_type,
-                'entry_hash': r.entry_hash[:16],
-                'created_at': r.created_at.isoformat(),
-            }
-            for r in recent
-        ],
+        'system_events': [audit_event_out(db, r, actors) for r in recent],
     }
 
 
@@ -3343,10 +3678,72 @@ def lock_catalog_entry(db: Session, model, entry_id: int, missing: str):
     return entry
 
 
+MALAYSIA_STATES = ('Johor', 'Kedah', 'Kelantan', 'Kuala Lumpur', 'Labuan', 'Melaka', 'Negeri Sembilan', 'Pahang', 'Perak',
+                   'Perlis', 'Pulau Pinang', 'Putrajaya', 'Sabah', 'Sarawak', 'Selangor', 'Terengganu')
+# Malaysia, generously rounded: catches swapped or mistyped coordinates.
+MALAYSIA_BOUNDS = {'south': 0.8, 'north': 7.5, 'west': 99.5, 'east': 119.5}
+MAX_CITATIONS = 10
+
+
+def listing_values(data: ResourceIn) -> dict:
+    """A listing's fields, checked, with messages an administrator can act on."""
+    values = data.model_dump()
+    if values['state'] and values['state'] not in MALAYSIA_STATES:
+        raise HTTPException(422, 'Choose a Malaysian state or federal territory.')
+    if values['website'] and not re.fullmatch(r'https?://[^\s/]+\.[^\s]+', values['website'], re.I):
+        raise HTTPException(422, 'Enter the website as a full link that starts with https://.')
+    lat, lng = values['latitude'], values['longitude']
+    if (lat is None) != (lng is None):
+        raise HTTPException(422, 'Enter both latitude and longitude, or leave both empty.')
+    if lat is not None:
+        b = MALAYSIA_BOUNDS
+        if not (b['south'] <= lat <= b['north'] and b['west'] <= lng <= b['east']):
+            raise HTTPException(422, 'That location is outside Malaysia. Check that latitude and longitude are not swapped.')
+        values['latitude'], values['longitude'] = round(lat, 6), round(lng, 6)
+    return values
+
+
+def guide_values(data: KnowledgeIn) -> dict:
+    """A guide's fields, with its citations checked and stored as JSON."""
+    values = data.model_dump()
+    citations = []
+    for item in values.pop('citations'):
+        if not item['title'] and not item['url']:
+            continue
+        if not item['title']:
+            raise HTTPException(422, 'Give each citation a title, such as the name of the paper or page.')
+        if item['url'] and not re.fullmatch(r'https://[^\s/]+\.[^\s]+', item['url'], re.I):
+            raise HTTPException(422, 'Citation links must be full links that start with https://.')
+        citations.append({'title': item['title'], 'url': item['url']})
+    if len(citations) > MAX_CITATIONS:
+        raise HTTPException(422, f'A guide can have at most {MAX_CITATIONS} citations.')
+    values['citations'] = json.dumps(citations, ensure_ascii=False)
+    return values
+
+
+def admin_res_out(r: Resource, names: dict[int, str]) -> dict:
+    out = res_out(r)
+    out['verified_at'] = r.verified_at.isoformat() if r.verified and r.verified_at else None
+    out['verified_by'] = (names.get(r.verified_by) or 'A former administrator') if r.verified and r.verified_by else None
+    return out
+
+
+@app.get('/api/admin/resources')
+def admin_list_resources(db: Session = Depends(db_session), user: User = Depends(admin_user)):
+    """Every listing, including those waiting for verification that caregivers cannot see yet."""
+    rows = db.scalars(select(Resource).where(Resource.deleted.is_(False)).order_by(Resource.name, Resource.id)).all()
+    ids = {r.verified_by for r in rows if r.verified_by}
+    names = {u.id: u.name for u in db.scalars(select(User).where(User.id.in_(ids))).all()} if ids else {}
+    return [admin_res_out(r, names) for r in rows]
+
+
 @app.post('/api/admin/resources')
 def admin_create_resource(data: ResourceIn, db: Session = Depends(db_session), user: User = Depends(admin_user)):
-    r = Resource(**data.model_dump(), verified=False, demo=False)
-    db.add(r); db.commit(); db.refresh(r)
+    r = Resource(**listing_values(data), verified=False, demo=False)
+    db.add(r); db.flush()
+    record_audit_event(db, SecurityAuditLog, event_type='resource.created', actor_user_id=user.id,
+                       target_type='resource', target_id=r.id, details={'name': r.name})
+    db.commit(); db.refresh(r)
     return res_out(r)
 
 
@@ -3356,7 +3753,13 @@ def admin_verify_resource(resource_id: int, data: VerifiedIn, db: Session = Depe
         resource = lock_catalog_entry(db, Resource, resource_id, 'Resource not found')
         if resource.demo and data.verified:
             raise HTTPException(422, 'Demo facilities cannot be clinically verified; replace with independently checked real data.')
+        if data.verified and not resource.source.strip():
+            raise HTTPException(422, 'Add the source you checked (a link or the organisation’s name) before verifying this listing.')
         resource.verified = data.verified
+        resource.verified_at = datetime.now(timezone.utc).replace(tzinfo=None) if data.verified else None
+        resource.verified_by = user.id if data.verified else None
+        record_audit_event(db, SecurityAuditLog, event_type='resource.verified_changed', actor_user_id=user.id,
+                           target_type='resource', target_id=resource.id, details={'name': resource.name, 'verified': data.verified})
         return res_out(resource)
 
 
@@ -3364,11 +3767,16 @@ def admin_verify_resource(resource_id: int, data: VerifiedIn, db: Session = Depe
 def admin_update_resource(resource_id: int, data: ResourceIn, db: Session = Depends(db_session), user: User = Depends(admin_user)):
     with write_transaction(db):
         resource = lock_catalog_entry(db, Resource, resource_id, 'Resource not found')
-        updates = data.model_dump()
+        updates = listing_values(data)
         if any(getattr(resource, field) != value for field, value in updates.items()):
+            # A changed listing is hidden from caregivers until it is verified again.
             resource.verified = False
+            resource.verified_at = None
+            resource.verified_by = None
         for field, value in updates.items():
             setattr(resource, field, value)
+        record_audit_event(db, SecurityAuditLog, event_type='resource.updated', actor_user_id=user.id,
+                           target_type='resource', target_id=resource.id, details={'name': resource.name})
         return res_out(resource)
 
 
@@ -3377,12 +3785,17 @@ def admin_delete_resource(resource_id: int, db: Session = Depends(db_session), u
     with write_transaction(db):
         resource = lock_catalog_entry(db, Resource, resource_id, 'Resource not found')
         resource.deleted = True
+        record_audit_event(db, SecurityAuditLog, event_type='resource.removed', actor_user_id=user.id,
+                           target_type='resource', target_id=resource.id, details={'name': resource.name})
 
 
 @app.post('/api/admin/knowledge')
 def admin_create_knowledge(data: KnowledgeIn, db: Session = Depends(db_session), user: User = Depends(admin_user)):
-    doc = Knowledge(**data.model_dump(), reviewed=False, demo=False)
-    db.add(doc); db.commit(); db.refresh(doc)
+    doc = Knowledge(**guide_values(data), reviewed=False, demo=False)
+    db.add(doc); db.flush()
+    record_audit_event(db, SecurityAuditLog, event_type='knowledge.created', actor_user_id=user.id,
+                       target_type='knowledge', target_id=doc.id, details={'title': doc.title})
+    db.commit(); db.refresh(doc)
     return doc_out(doc)
 
 
@@ -3390,11 +3803,13 @@ def admin_create_knowledge(data: KnowledgeIn, db: Session = Depends(db_session),
 def admin_update_knowledge(knowledge_id: int, data: KnowledgeIn, db: Session = Depends(db_session), user: User = Depends(admin_user)):
     with write_transaction(db):
         doc = lock_catalog_entry(db, Knowledge, knowledge_id, 'Care guide not found')
-        updates = data.model_dump()
+        updates = guide_values(data)
         if any(getattr(doc, field) != value for field, value in updates.items()):
             doc.reviewed = False
         for field, value in updates.items():
             setattr(doc, field, value)
+        record_audit_event(db, SecurityAuditLog, event_type='knowledge.updated', actor_user_id=user.id,
+                           target_type='knowledge', target_id=doc.id, details={'title': doc.title})
         return doc_out(doc)
 
 
@@ -3403,6 +3818,59 @@ def admin_delete_knowledge(knowledge_id: int, db: Session = Depends(db_session),
     with write_transaction(db):
         doc = lock_catalog_entry(db, Knowledge, knowledge_id, 'Care guide not found')
         doc.deleted = True
+        # Questions this guide answered are open again.
+        db.execute(update(UnansweredQuestion).where(UnansweredQuestion.knowledge_id == doc.id)
+                   .values(status='review', resolved=False, knowledge_id=None))
+        record_audit_event(db, SecurityAuditLog, event_type='knowledge.removed', actor_user_id=user.id,
+                           target_type='knowledge', target_id=doc.id, details={'title': doc.title})
+
+
+@app.patch('/api/admin/knowledge/{knowledge_id}/reviewed')
+def admin_review_knowledge(knowledge_id: int, data: ReviewedIn, db: Session = Depends(db_session), user: User = Depends(admin_user)):
+    """Record that a clinician has (or has not) checked this guide. Editing a guide clears it again."""
+    with write_transaction(db):
+        doc = lock_catalog_entry(db, Knowledge, knowledge_id, 'Care guide not found')
+        doc.reviewed = data.reviewed
+        record_audit_event(db, SecurityAuditLog, event_type='knowledge.review_changed', actor_user_id=user.id,
+                           target_type='knowledge', target_id=doc.id, details={'title': doc.title, 'reviewed': data.reviewed})
+        return doc_out(doc)
+
+
+def admin_account_out(account: User, current: User) -> dict:
+    return {'id': account.id, 'name': account.name, 'email': account.email, 'is_you': account.id == current.id}
+
+
+@app.get('/api/admin/administrators')
+def admin_list_administrators(db: Session = Depends(db_session), user: User = Depends(admin_user)):
+    rows = db.scalars(select(User).where(User.role == 'admin').order_by(User.id)).all()
+    return [admin_account_out(a, user) for a in rows]
+
+
+@app.post('/api/admin/administrators', status_code=201)
+def admin_create_administrator(data: AdminAccountIn, request: Request, db: Session = Depends(db_session), user: User = Depends(admin_user)):
+    """Create another administrator account. It manages public content only, like every admin."""
+    email = data.email.lower().strip()
+    if not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+', email):
+        raise HTTPException(422, 'Invalid email address')
+    if len(data.password) < 10:
+        raise HTTPException(422, 'Administrator passwords need at least 10 characters.')
+    weak_reason = validate_password_strength(data.password, email=email, name=data.name)
+    if weak_reason:
+        raise HTTPException(422, weak_reason)
+    if db.scalar(select(User).where(User.email == email)):
+        # A caregiver account cannot be turned into an admin: admins are kept
+        # out of care circles, so the person would lose their family's records.
+        raise HTTPException(409, 'This email already has an account. Use a separate email for the administrator account.')
+    account = User(name=data.name.strip(), email=email, password_hash=pass_hash(data.password), role='admin')
+    db.add(account)
+    db.flush()
+    db.add(ConsentRecord(user_id=account.id, policy_version=POLICY_VERSION_DEFAULT, data_processing=True,
+                         ai_external_transfer=False, ip_hash=hash_client_ip(request, SESSION_SECRET)))
+    record_audit_event(db, SecurityAuditLog, event_type='admin.account_created', actor_user_id=user.id,
+                       target_type='user', target_id=account.id, ip_hash=hash_client_ip(request, SESSION_SECRET),
+                       details={'name': account.name})
+    db.commit()
+    return admin_account_out(account, user)
 
 
 def initialize_schema():
@@ -3415,8 +3883,24 @@ def initialize_schema():
             'entry_hash': "VARCHAR(64) NOT NULL DEFAULT ''",
         },
         'memberships': {'expires_at': 'TIMESTAMP'},
-        'resources': {'deleted': 'BOOLEAN NOT NULL DEFAULT FALSE'},
-        'knowledge': {'deleted': 'BOOLEAN NOT NULL DEFAULT FALSE', 'seed_title': 'VARCHAR(170)'},
+        'resources': {
+            'deleted': 'BOOLEAN NOT NULL DEFAULT FALSE',
+            'state': "VARCHAR(40) NOT NULL DEFAULT ''",
+            'website': "VARCHAR(255) NOT NULL DEFAULT ''",
+            'latitude': 'DOUBLE PRECISION',
+            'longitude': 'DOUBLE PRECISION',
+            'verified_at': 'TIMESTAMP',
+            'verified_by': 'INTEGER',
+        },
+        'knowledge': {'deleted': 'BOOLEAN NOT NULL DEFAULT FALSE', 'seed_title': 'VARCHAR(170)', 'citations': "TEXT NOT NULL DEFAULT '[]'"},
+        'unanswered_questions': {
+            'question_hash': "VARCHAR(64) NOT NULL DEFAULT ''",
+            'times_asked': 'INTEGER NOT NULL DEFAULT 1',
+            'last_asked_at': 'TIMESTAMP',
+            'status': "VARCHAR(16) NOT NULL DEFAULT 'review'",
+            'knowledge_id': 'INTEGER',
+            'remark': "VARCHAR(500) NOT NULL DEFAULT ''",
+        },
     }
     with engine.begin() as connection:
         if engine.dialect.name == 'postgresql':
@@ -3434,8 +3918,33 @@ def initialize_schema():
                         connection.exec_driver_sql(f'ALTER TABLE {table} ADD COLUMN {name} {definition}')
 
 
+def group_unanswered_questions():
+    """Move older statuses to review / done / removed, fingerprint questions
+    recorded before grouping existed, and merge open repeats."""
+    with SessionLocal() as db, db.begin():
+        for old, new in LEGACY_QUESTION_STATUS.items():
+            db.execute(update(UnansweredQuestion).where(UnansweredQuestion.status == old).values(status=new))
+        rows = db.scalars(select(UnansweredQuestion).where(UnansweredQuestion.question_hash == '').order_by(UnansweredQuestion.id)).all()
+        if not rows:
+            return
+        open_by_hash = {r.question_hash: r for r in db.scalars(select(UnansweredQuestion).where(
+            UnansweredQuestion.question_hash != '', UnansweredQuestion.status == 'review')).all()}
+        for row in rows:
+            row.question_hash = question_fingerprint(row.redacted_question)
+            row.status = question_status(row)
+            row.last_asked_at = row.last_asked_at or row.created_at
+            keeper = open_by_hash.get(row.question_hash)
+            if row.status == 'review' and keeper is not None:
+                keeper.times_asked = (keeper.times_asked or 1) + (row.times_asked or 1)
+                keeper.last_asked_at = max(keeper.last_asked_at or row.created_at, row.last_asked_at)
+                db.delete(row)
+            elif row.status == 'review':
+                open_by_hash[row.question_hash] = row
+
+
 def seed_demo():
     initialize_schema()
+    group_unanswered_questions()
     if not DEMO_SEED:
         return
     with SessionLocal() as db, db.begin():
@@ -3459,12 +3968,12 @@ def seed_demo():
         admin = User(name='CareBridge Admin', email='admin@demo.local', password_hash=pass_hash('Demo12345!'), role='admin')
         db.add_all([caregiver, admin]); db.flush()
         db.add_all([
-            Resource(name='Kuala Lumpur Memory Support Clinic', type='Clinic', city='Kuala Lumpur', address='Jalan Pahang, Kuala Lumpur', description='Outpatient memory assessment coordination, post-diagnostic guidance, and family caregiver education.', phone='', stage='All stages', verified=False, demo=True, source='CareBridge Malaysia Directory'),
-            Resource(name='Petaling Jaya Day Support Centre', type='Day Care', city='Petaling Jaya', address='Section 14, Petaling Jaya', description='Structured daytime cognitive engagement, social activities, and supervised care for older adults.', stage='Mild', demo=True, source='CareBridge Malaysia Directory'),
-            Resource(name='Subang Family Respite Network', type='Respite Care', city='Subang Jaya', address='SS15, Subang Jaya', description='Short-break respite care and flexible daytime relief options for family caregivers.', stage='All stages', demo=True, source='CareBridge Malaysia Directory'),
-            Resource(name='Bangsar Neighbourhood Care Community', type='Community Support', city='Kuala Lumpur', address='Bangsar, Kuala Lumpur', description='Peer caregiver support groups, dementia-friendly community workshops, and family counselling.', stage='All stages', demo=True, source='CareBridge Malaysia Directory'),
-            Resource(name='Shah Alam Home Care Support', type='Home Care', city='Shah Alam', address='Seksyen 9, Shah Alam', description='Home safety assessments, daily routine assistance, and visiting carer coordination.', stage='Moderate', demo=True, source='CareBridge Malaysia Directory'),
-            Resource(name='Damansara Caregiver Learning Centre', type='Community Support', city='Petaling Jaya', address='Damansara Utama, Petaling Jaya', description='Practical caregiving skills workshops, communication coaching, and family care planning sessions.', stage='All stages', demo=True, source='CareBridge Malaysia Directory'),
+            Resource(name='Kuala Lumpur Memory Support Clinic', type='Clinic', city='Kuala Lumpur', state='Kuala Lumpur', address='Jalan Pahang, Kuala Lumpur', description='Outpatient memory assessment coordination, post-diagnostic guidance, and family caregiver education.', phone='', stage='All stages', verified=False, demo=True, source='CareBridge Malaysia Directory'),
+            Resource(name='Petaling Jaya Day Support Centre', type='Day Care', city='Petaling Jaya', state='Selangor', address='Section 14, Petaling Jaya', description='Structured daytime cognitive engagement, social activities, and supervised care for older adults.', stage='Mild', demo=True, source='CareBridge Malaysia Directory'),
+            Resource(name='Subang Family Respite Network', type='Respite Care', city='Subang Jaya', state='Selangor', address='SS15, Subang Jaya', description='Short-break respite care and flexible daytime relief options for family caregivers.', stage='All stages', demo=True, source='CareBridge Malaysia Directory'),
+            Resource(name='Bangsar Neighbourhood Care Community', type='Community Support', city='Kuala Lumpur', state='Kuala Lumpur', address='Bangsar, Kuala Lumpur', description='Peer caregiver support groups, dementia-friendly community workshops, and family counselling.', stage='All stages', demo=True, source='CareBridge Malaysia Directory'),
+            Resource(name='Shah Alam Home Care Support', type='Home Care', city='Shah Alam', state='Selangor', address='Seksyen 9, Shah Alam', description='Home safety assessments, daily routine assistance, and visiting carer coordination.', stage='Moderate', demo=True, source='CareBridge Malaysia Directory'),
+            Resource(name='Damansara Caregiver Learning Centre', type='Community Support', city='Petaling Jaya', state='Selangor', address='Damansara Utama, Petaling Jaya', description='Practical caregiving skills workshops, communication coaching, and family care planning sessions.', stage='All stages', demo=True, source='CareBridge Malaysia Directory'),
         ])
         db.add_all([
             Knowledge(title='Calm communication and repeated questions', topic='Communication', stage='All stages', body='Use a calm tone and short, simple sentences. Avoid arguing about memory errors. Listen and respond to the emotion behind repeated questions. If behaviour changes suddenly or safety is at risk, seek professional advice.', source='CareBridge Caregiving Practice Guide', demo=True),
@@ -3529,7 +4038,7 @@ def homepage():
 UI_PAGE_PATHS = ('/agent', '/resources', '/resources/{resource_id}', '/navigation', '/knowledge',
                  '/knowledge/{knowledge_id}',
                  '/schedule', '/circles', '/circles/{circle_id}', '/circles/{circle_id}/logs',
-                 '/care-logs', '/privacy', '/admin', '/profile', '/chat', '/chat/{session_id}')
+                 '/care-logs', '/privacy', '/admin', '/admin/{section}', '/admin/guides/{guide}', '/admin/services/{service}', '/profile', '/chat', '/chat/{session_id}')
 for _ui_path in UI_PAGE_PATHS:
     app.add_api_route(_ui_path, homepage, methods=['GET'], include_in_schema=False)
 

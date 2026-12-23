@@ -25,21 +25,21 @@
 }
 
 :root[data-theme="dark"] {
-    --edition-paper: #26231e;
-    --edition-sheet: #302d26;
-    --edition-ink: #fff4e2;
-    --edition-copy: #ded0bb;
-    --edition-line: #736756;
-    --edition-keyline: #bdb098;
-    --edition-oxide: #dfab97;
-    --edition-action-text: #31231d;
-    --edition-wash: #3a3228;
-    --edition-tag: #4d4230;
-    --edition-verified: #354739;
-    --edition-focus: #9dc9ef;
-    --edition-shadow: #100e0b;
-    --edition-elev: 0 10px 30px rgba(16, 14, 11, 0.28);
-    --edition-elev-hover: 0 16px 38px rgba(16, 14, 11, 0.38);
+    --edition-paper: #0e1a2c;
+    --edition-sheet: #15253b;
+    --edition-ink: #ecf3fc;
+    --edition-copy: #b9c8dc;
+    --edition-line: #304b70;
+    --edition-keyline: #9db3cf;
+    --edition-oxide: #86bdff;
+    --edition-action-text: #07162a;
+    --edition-wash: #1c2f4a;
+    --edition-tag: #203a5c;
+    --edition-verified: #1d3b3a;
+    --edition-focus: #ffd479;
+    --edition-shadow: #03080f;
+    --edition-elev: 0 10px 30px rgba(0, 0, 0, 0.4);
+    --edition-elev-hover: 0 16px 38px rgba(0, 0, 0, 0.5);
     --cb-logo-heart-start: #9fe8cf;
     --cb-logo-heart-mid: #5fc0a1;
     --cb-logo-heart-end: #3d987e;
@@ -101,8 +101,8 @@
 }
 .edition-brand:hover { transform: translateY(-1px); }
 .edition-brand-badge {
-    width: 38px;
-    height: 38px;
+    width: 36px;
+    height: 36px;
     border-radius: 11px;
     display: grid;
     place-items: center;
@@ -110,40 +110,58 @@
     border: 1px solid var(--edition-line);
 }
 .edition-brand-text {
-    font: 700 28px/1 var(--edition-serif);
+    font: 700 24px/1 var(--edition-serif);
     letter-spacing: -0.04em;
     color: var(--edition-ink);
 }
 .cb-logo { display: block; flex-shrink: 0; }
 
-.edition-nav { display: flex; align-items: stretch; gap: 14px; min-width: 0; }
+/* Header tabs look like buttons, so it is clear they can be clicked: an outlined pill,
+   tinted on hover and filled for the page you are on. */
+.edition-nav { display: flex; align-items: center; gap: 5px; min-width: 0; }
 .edition-nav > .editorial-nav-item, .edition-menu > summary {
     display: flex;
     align-items: center;
-    min-height: 74px;
-    padding-inline: 4px;
+    min-height: 40px;
+    padding-inline: 11px;
+    border: 1px solid var(--edition-line);
+    border-radius: 999px;
+    background: var(--edition-sheet);
     font-size: 14px;
-    font-weight: 550;
+    font-weight: 600;
     white-space: nowrap;
     position: relative;
-    transition: color 0.15s ease;
+    transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
 }
 .editorial-nav-item[aria-current="page"], .edition-menu[data-current="true"] > summary {
     color: var(--edition-oxide);
     font-weight: 700;
 }
-.edition-nav > .editorial-nav-item[aria-current="page"]::after,
-.edition-menu[data-current="true"] > summary::after {
-    content: "";
-    position: absolute;
-    inset: auto 0 0;
-    height: 2.5px;
-    border-radius: 2px 2px 0 0;
+.edition-nav > .editorial-nav-item[aria-current="page"], .edition-menu[data-current="true"] > summary {
     background: var(--edition-oxide);
+    border-color: var(--edition-oxide);
+    color: var(--edition-action-text);
 }
 .editorial-nav-item:hover, .edition-menu > summary:hover, .edition-account-action:hover, .edition-footer-action:hover, .edition-theme-btn:hover {
     color: var(--edition-oxide);
 }
+.edition-nav > .editorial-nav-item:not([aria-current="page"]):hover, .edition-menu:not([data-current="true"]) > summary:hover {
+    background: var(--edition-wash);
+    border-color: var(--edition-oxide);
+}
+.edition-nav > .editorial-nav-item[aria-current="page"]:hover, .edition-menu[data-current="true"] > summary:hover {
+    color: var(--edition-action-text);
+    opacity: 0.92;
+}
+/* Set by EditorialMast: when the tabs do not fit beside the logo and the account controls, the
+   wordmark goes first (the logo stays), and only then do the tabs move to a row of their own. */
+.edition-mast.is-compact .edition-brand-text { display: none; }
+.edition-mast.is-stacked { flex-wrap: wrap; row-gap: 0; }
+.edition-mast.is-stacked .edition-nav { flex: 1 0 100%; order: 3; flex-wrap: wrap; padding-block: 10px; border-top: 1px solid var(--edition-line); }
+.edition-mast.is-stacked .edition-account, .edition-mast.is-stacked .edition-brand { min-height: 60px; }
+/* On a desktop the account controls keep their size, so a crowded header overflows (and stacks)
+   instead of squeezing the language menu. */
+@media (min-width: 1071px) { .edition-mast > .edition-account > * { flex-shrink: 0; } }
 .edition-menu { position: relative; }
 .edition-menu > summary { gap: 5px; cursor: pointer; list-style: none; }
 .edition-menu > summary::-webkit-details-marker { display: none; }
@@ -475,9 +493,9 @@
     box-shadow: 0 14px 32px rgba(24, 96, 82, 0.2);
 }
 :root[data-theme="dark"] .editorial-app .hero {
-    background: linear-gradient(115deg, #204f43, #285d4d);
-    border-color: #638e7c;
-    box-shadow: 0 16px 36px rgba(10, 12, 10, 0.34);
+    background: linear-gradient(115deg, #1d3d6b, #24508a);
+    border-color: #5b80b0;
+    box-shadow: 0 16px 36px rgba(0, 0, 0, 0.4);
 }
 .editorial-app .hero-text { padding: 34px 40px; max-width: 65%; }
 .editorial-app .hero h2 { font-family: var(--edition-serif); font-size: clamp(28px, 3vw, 36px); line-height: 1.18; }
@@ -524,7 +542,7 @@
     .edition-wrap, .editorial-app .edition-view > .page { width: calc(100% - 56px); }
     .edition-mast { gap: 0 18px; flex-wrap: wrap; }
     .edition-account, .edition-brand { min-height: 60px; }
-    .edition-nav { flex: 1 0 100%; order: 3; border-top: 1px solid var(--edition-line); }
+    .edition-nav { flex: 1 0 100%; order: 3; flex-wrap: wrap; padding-block: 10px; border-top: 1px solid var(--edition-line); }
     .edition-nav > .editorial-nav-item, .edition-menu > summary { min-height: 44px; }
     .editorial-home { grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); grid-template-areas: "lead photo" "search search" "daily daily"; }
     .editorial-daily ul { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
@@ -540,11 +558,29 @@
 @media (max-width: 650px) {
     .edition-wrap, .editorial-app .edition-view > .page { width: calc(100% - 32px); }
     .edition-brand-text { font-size: 22px; }
-    .edition-brand-badge { width: 32px; height: 32px; }
+    .edition-brand-badge { width: 34px; height: 34px; }
+    /* Phone header: the logo and the account controls share the top row, and the tabs sit in one
+       row below that scrolls sideways, fading at the right edge to show there is more. The fade is
+       drawn over the row rather than masked into it, because a mask would also hide the menu. */
+    .edition-mast { position: relative; }
+    .edition-mast .edition-brand-text { display: none; }
+    .edition-mast .edition-account, .edition-mast .edition-brand,
+    .edition-mast.is-stacked .edition-account, .edition-mast.is-stacked .edition-brand { min-height: 58px; }
+    .edition-mast .edition-nav, .edition-mast.is-stacked .edition-nav {
+        position: static; flex-wrap: nowrap; gap: 6px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none;
+        margin-inline: -16px; padding: 10px 16px; scroll-padding-inline: 16px;
+    }
+    .edition-mast::after {
+        content: ""; position: absolute; z-index: 1; inset: auto -16px 0 auto; inline-size: 28px; block-size: 60px;
+        background: linear-gradient(to right, transparent, var(--edition-paper) 80%); pointer-events: none;
+    }
+    .edition-mast .edition-nav::-webkit-scrollbar { display: none; }
+    .edition-mast .edition-nav > .editorial-nav-item, .edition-mast .edition-menu > summary { flex: none; min-height: 40px; padding-inline: 14px; }
+    /* The menu hangs from the header, not from the scrolling row, so the row cannot clip it. */
+    .edition-mast .edition-menu-links { inset: calc(100% - 6px) 0 auto auto; z-index: 15; }
     .edition-account { gap: 6px; }
     .edition-language select { max-width: 107px; font-size: 13px; padding-inline: 6px 18px; }
-    .edition-nav { gap: 0 10px; flex-wrap: wrap; position: relative; }
-    .edition-nav > .editorial-nav-item, .edition-menu > summary { font-size: 13px; }
+    .edition-nav > .editorial-nav-item, .edition-menu > summary { font-size: 13.5px; }
     .edition-menu { position: static; }
     .edition-menu-links { inset-inline: auto 0; }
     .edition-user-name { display: none; }

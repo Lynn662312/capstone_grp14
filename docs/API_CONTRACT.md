@@ -57,10 +57,15 @@ Refresh it with `python scripts/export_openapi.py` when API routes/models change
 
 | Method | Path |
 | --- | --- |
+| GET | `/api/admin/administrators` |
+| POST | `/api/admin/administrators` |
+| POST | `/api/admin/preview-session` |
 | POST | `/api/admin/knowledge` |
 | DELETE | `/api/admin/knowledge/{knowledge_id}` |
 | PUT | `/api/admin/knowledge/{knowledge_id}` |
+| PATCH | `/api/admin/knowledge/{knowledge_id}/reviewed` |
 | GET | `/api/admin/overview` |
+| GET | `/api/admin/resources` |
 | POST | `/api/admin/resources` |
 | DELETE | `/api/admin/resources/{resource_id}` |
 | PUT | `/api/admin/resources/{resource_id}` |
@@ -69,7 +74,10 @@ Refresh it with `python scripts/export_openapi.py` when API routes/models change
 | PATCH | `/api/admin/security-alerts/{alert_id}` |
 | GET | `/api/admin/security-audit` |
 | GET | `/api/admin/unanswered-questions` |
+| DELETE | `/api/admin/unanswered-questions` |
+| GET | `/api/admin/unanswered-questions/counts` |
 | PATCH | `/api/admin/unanswered-questions/{question_id}` |
+| DELETE | `/api/admin/unanswered-questions/{question_id}` |
 | POST | `/api/agent/care-log-drafts` |
 | POST | `/api/agent/care-log-drafts/{draft_id}/confirm` |
 | POST | `/api/agent/drafts/{draft_id}/confirm` |
@@ -184,6 +192,101 @@ Europe PMC by `scripts/build_research_articles.py` into
 checks that the chatbot's data in `data/mock/` and `backend/mock_data.py` is
 unchanged.
 
+## Platform administrators
+
+An account with role `admin` manages public content, anonymous feedback and
+other administrator accounts only. It signs in to its own console (`/admin`),
+which uses the caregiver site's colours and type with a sidebar menu;
+caregiver pages such as `/`, `/circles` or `/chat` open the console instead.
+The console's Preview switch signs that browser tab in to a demo caregiver
+account until it is switched off; public addresses such as `/knowledge` open
+the preview too.
+
+- **No private family data.** An administrator cannot create a care circle
+  (`POST /api/circles` returns 403), cannot be added to one (`POST
+  /api/circles/{id}/members` returns 403), and `GET /api/circles` returns an
+  empty list. A membership row for an administrator, however it was created,
+  grants no access: every circle check treats it as absent.
+- **Care guides.** `POST`, `PUT` and `DELETE /api/admin/knowledge/...` publish,
+  edit and remove guides; the console can fill the form from a `.md` or `.txt`
+  file (`# Title`, optional `Topic:`, `Stage:` and `Source:` lines and a
+  `Citation: title | link` line for each further source, then the text).
+  Besides its main `source`, a guide takes `citations`: up to 10
+  `{title, url}` pairs, shown to readers as "Further reading". Each needs a
+  title (200 characters at most); `url` may be empty, and otherwise must start
+  with `https://`. Empty rows are dropped, and guides return `citations: []`
+  when there are none. `PATCH /api/admin/knowledge/{id}/reviewed` with
+  `{"reviewed": true}` records that a clinician checked a guide; any edit
+  clears it. The care methods from `data/mock/tutorials.jsonl` are read only.
+- **Service listings.** Caregivers, the directory map, the care navigator and
+  the assistant's facility search see only listings that are verified or
+  marked `demo` (the sample listings); a listing an administrator adds stays
+  hidden until it is verified. `GET /api/admin/resources` lists every listing
+  that is not removed, pending ones included, with `verified_at` (UTC) and
+  `verified_by` (the administrator's name, or "A former administrator").
+  `POST` and `PUT /api/admin/resources/...` take `state` (one of the 13 states
+  or 3 federal territories), `website` (`https://` or `http://`), and
+  `latitude` and `longitude` together or not at all, inside Malaysia
+  (latitude 0.8 to 7.5, longitude 99.5 to 119.5), rounded to 6 decimals.
+  Changing any field of a verified listing clears its verification.
+  `PATCH /api/admin/resources/{id}/verified` with `{"verified": true}` needs a
+  `source` (422 without one), refuses sample listings, and records who
+  verified it and when; `false` clears both. `GET /api/admin/overview` also
+  returns `pending_resources` and `verified_selangor`. Locations are plain
+  coordinates, not PostGIS; the new columns are added on startup.
+- **Unanswered questions.** When the assistant finds no matching guide, the
+  question is stored for review without the account, circle, IP address or
+  session. Before storing, MyKad numbers, phone numbers, emails and addresses
+  are replaced with `[REDACTED_…]`, and the asker's own name and the names of
+  the people in their care circles with `[NAME]`. Repeats of a question still
+  under review (matched by a SHA-256 of the scrubbed text) raise `times_asked`
+  instead of adding a row, and dates are kept to the day.
+  Each question is `review` (still to do), `done` or `removed`, with an
+  administrator's `remark` of up to 500 characters.
+  `GET /api/admin/unanswered-questions?status=review|done|removed|all` lists
+  them, most asked first, as `{id, redacted_question, language, source_mode,
+  reason, pii_redacted, times_asked, status, remark, knowledge_id, resolved,
+  created_at, last_asked}` (dates as `YYYY-MM-DD`); without `status` it lists
+  `review`. `GET /api/admin/unanswered-questions/counts` returns
+  `{review, done, removed, all}`.
+  `PATCH /api/admin/unanswered-questions/{id}` takes any of `{"status",
+  "remark", "knowledge_id"}` (the guide that answers it). Removing that guide
+  sends the question back to `review`. `{"resolved": true}` still closes a
+  question. Statuses saved before this scheme (`new`, `planned`, `answered`,
+  `dismissed`) are renamed at startup.
+  `DELETE /api/admin/unanswered-questions/{id}` deletes one question from the
+  database for good (204). `DELETE /api/admin/unanswered-questions?status=removed`
+  deletes every question marked `removed` and returns `{deleted}`; any other
+  status is refused with 422, so questions still to review are only deleted
+  one at a time. Both are recorded in the activity log.
+- **Activity log.** `GET /api/admin/security-audit?limit=1..500` (default 200)
+  returns the newest entries that are not about a care circle, each as
+  `{id, event_type, outcome, target_type, target_id, details, actor,
+  entry_hash, created_at}`. `created_at` is UTC. `actor` is `{kind, name,
+  detail}`: administrators are named with their email; other accounts appear
+  as "Caregiver account #id" with a masked email (`s•••@example.com`);
+  `system` and `unknown` cover automatic checks and sign-ins to an unknown
+  email. `details` is filled only for changes to guides, listings, questions,
+  alerts and administrator accounts. Publishing, editing and removing guides
+  and listings, verifying listings, and question updates are all logged.
+- **Preview account.** `POST /api/admin/preview-session` returns `{user,
+  token}` for the demo caregiver account `preview.caregiver@demo.local`,
+  creating it the first time with one made-up care circle ("Demo Family Care
+  Circle"), a care recipient profile, tasks and two care logs. It has a random
+  password nobody knows, so a session only comes from this endpoint. The
+  console keeps that token in the tab's `sessionStorage` (the admin's own
+  session stays put) and signs it out with `POST /api/auth/logout` when the
+  preview ends. Questions it asks are not queued for review, and the activity
+  log names it "Preview demo account". Every administrator shares the same
+  account, so changes made in a preview stay for the next one. Real families'
+  circles remain closed to administrators.
+- **Administrator accounts.** `GET /api/admin/administrators` lists
+  `{id, name, email, is_you}`. `POST /api/admin/administrators` with
+  `{name, email, password}` creates another administrator (201). The password
+  needs at least 10 characters and passes the same checks as sign-up; an email
+  that already has an account is refused with 409, because turning a caregiver
+  into an administrator would cut them off from their family's care circle.
+
 ## Page URLs
 
 Browser page URLs mirror these resources without `/api`, and the server returns
@@ -192,12 +295,17 @@ the app for them so a refresh or bookmark reopens the same page: `/`,
 `?q=` and `?page=` keep its filter and page), `/knowledge/{id}` (a care method
 such as `METHOD-006`, or the number of an administrator-published guide), `/chat`,
 `/chat/{session_id}`, `/schedule`, `/circles`, `/circles/{id}`,
-`/circles/{id}/logs`, `/care-logs`, `/agent`, `/profile`, `/privacy`, `/admin`.
+`/circles/{id}/logs`, `/care-logs`, `/agent`, `/profile`, `/privacy`, `/admin`,
+`/admin/questions`, `/admin/guides`, `/admin/guides/new`, `/admin/guides/{id}`
+(the guide editor), `/admin/services`, `/admin/services/new`,
+`/admin/services/{id}` (the listing editor), `/admin/security`, `/admin/admins`.
 
 ## Existing domain shapes
 
-Resources expose fields such as `name`, `city`, `type`, `stage`, `verified`,
-`demo`, and `source`; filters use `search`, `city`, `type`, `stage`.
+Resources expose fields such as `name`, `city`, `state`, `type`, `stage`,
+`website`, `latitude`, `longitude`, `verified`, `verified_on` (the day it was
+verified, in Malaysian time, or `null`), `demo`, and `source`; filters use
+`search`, `city`, `type`, `stage`.
 `/api/knowledge` and `/api/knowledge/ask` serve current tutorials/retrieval, not
 the draft’s `/articles` and `/ai/chat` schemas. Circles include authorized
 members, tasks and logs. Tasks currently use `done` and `due_date`.

@@ -1,6 +1,6 @@
 "use strict";
 
-// City centres from GeoNames. Directory records do not carry facility coordinates.
+// City centres from GeoNames. A listing an administrator placed on the map also gets a dot of its own.
 const directoryCentres = [
     ['Kuala Lumpur', 3.1412, 101.68653],
     ['Petaling Jaya', 3.10726, 101.60671],
@@ -8,6 +8,10 @@ const directoryCentres = [
     ['Subang Jaya', 3.04384, 101.58062],
 ];
 const directoryBounds = { south: 3.01, west: 101.48, north: 3.18, east: 101.74 };
+// Dots are drawn for listings in the Klang Valley and the rest of Selangor; the map widens to fit them.
+const directoryRegion = { south: 2.55, west: 100.75, north: 3.9, east: 102.0 };
+const listingOnMap = (r) => Number.isFinite(r.latitude) && Number.isFinite(r.longitude)
+    && r.latitude >= directoryRegion.south && r.latitude <= directoryRegion.north && r.longitude >= directoryRegion.west && r.longitude <= directoryRegion.east;
 
 class DirectoryMap extends React.Component {
     constructor(props) {
@@ -16,9 +20,16 @@ class DirectoryMap extends React.Component {
     }
 
     render() {
-        const { resources, city, onSelect } = this.props;
+        const { resources, city, onSelect, onOpen } = this.props;
         const { streetMap } = this.state;
-        const { south, west, north, east } = directoryBounds;
+        const located = resources.filter(listingOnMap);
+        const pad = 0.015;
+        const { south, west, north, east } = located.reduce((b, r) => ({
+            south: Math.min(b.south, r.latitude - pad), north: Math.max(b.north, r.latitude + pad),
+            west: Math.min(b.west, r.longitude - pad), east: Math.max(b.east, r.longitude + pad),
+        }), directoryBounds);
+        const place = (latitude, longitude) => ({ left: (longitude - west) / (east - west) * 100 + '%', top: (north - latitude) / (north - south) * 100 + '%' });
+        // Other cities show only their listings' dots; the Location filter still lists them.
         const active = directoryCentres.find(([name]) => name === city);
         const markers = directoryCentres.map(([name, latitude, longitude]) => ({
             name, latitude, longitude, count: resources.filter(resource => resource.city === name).length,
@@ -37,14 +48,20 @@ class DirectoryMap extends React.Component {
                     ? h('iframe', { title: 'OpenStreetMap street map of Klang Valley', src: mapURL.href, loading: 'lazy', referrerPolicy: 'no-referrer' })
                     : h('div', { className: 'map-overview' },
                         h('span', { className: 'map-north', 'aria-hidden': true }, 'N ↑'),
+                        located.map(r => h('button', {
+                            key: 'listing-' + r.id, type: 'button', className: 'map-dot' + (city && r.city !== city ? ' is-other-city' : ''),
+                            style: place(r.latitude, r.longitude), title: cleanDisplayLabel(r.name),
+                            'aria-label': cleanDisplayLabel(r.name) + ', ' + r.city + '. ' + window.carebridgeTranslate('View details'),
+                            onClick: () => onOpen && onOpen(r),
+                        }, h('span', { 'aria-hidden': true }))),
                         markers.map(({ name, latitude, longitude, count }) => h('button', {
                             key: name, type: 'button', className: 'map-pin',
-                            style: { left: (longitude - west) / (east - west) * 100 + '%', top: (north - latitude) / (north - south) * 100 + '%' },
+                            style: place(latitude, longitude),
                             'aria-pressed': city === name, onClick: () => onSelect(city === name ? '' : name),
                         }, h('span', { className: 'map-count' }, count), h('span', { className: 'map-pin-label' }, name))))),
             streetMap && h('div', { className: 'map-city-list' }, markers.map(({ name, count }) =>
                 h('button', { key: name, type: 'button', 'aria-pressed': city === name, onClick: () => onSelect(city === name ? '' : name) }, name, ' · ', count))),
-            h('p', { className: 'map-caption' }, 'Markers indicate city centres.',
+            h('p', { className: 'map-caption' }, located.length ? 'Numbered markers show city centres. Dots show where each service is.' : 'Markers indicate city centres.',
                 ' ', h('a', { href: 'https://www.geonames.org/', rel: 'noopener noreferrer', target: '_blank' }, 'GeoNames')));
     }
 

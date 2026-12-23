@@ -557,7 +557,7 @@ class App extends React.Component {
             profiles: [], profileId: '', tutorialCircleId: null, useLlm: false, view: 'overview', user: null, resources: [], knowledge: [], circles: [], activeCircleId: null,
             options: { cities: [], types: [] }, busy: false, loginOpen: false, authMode: 'login', authName: '', authEmail: '', authPassword: '',
             authProviders: { google: { enabled: false } }, authError: '', authInfo: '', showPassword: false, resetToken: '', confirmPassword: '',
-            mfaRequired: false, mfaToken: '', mfaCode: '',
+            mfaRequired: false, mfaToken: '', mfaCode: '', authRestoring: false,
             publicStatus: 'loading',
             search: '', city: '', resourceType: '', stageFilter: '', resourceDetail: null,
             navStage: 'Mild', navNeed: 'General support', navResult: null,
@@ -687,12 +687,6 @@ class App extends React.Component {
         window.addEventListener('keydown', this.keyboardNavigation);
         window.addEventListener('pageshow', this.restoreFromProvider);
         window.addEventListener('hashchange', this.consumeResetFragment);
-        await this.refreshPublic();
-        try {
-            const authProviders = await api('/auth/providers');
-            this.setState({ authProviders });
-        }
-        catch (_e) { }
         const params = new URLSearchParams(window.location.search);
         const authResult = params.get('auth'), authError = params.get('auth_error');
         if (authResult || authError) {
@@ -701,9 +695,20 @@ class App extends React.Component {
             const query = params.toString();
             window.history.replaceState({}, '', window.location.pathname + (query ? '?' + query : '') + window.location.hash);
         }
+        if (authResult === 'success' || localStorage.getItem('carebridge_token'))
+            this.setState({ authRestoring: true });
+        // Load public content alongside sign-in: on a slow server, waiting for it
+        // first left a signed-in user looking signed out for several seconds.
+        const publicLoad = Promise.all([
+            this.refreshPublic(),
+            api('/auth/providers').then(authProviders => this.setState({ authProviders })).catch(() => { }),
+            api('/mock-profiles').then(profiles => this.setState({ profiles })).catch(() => { }),
+        ]);
+        let signedIn = false;
         if (authResult === 'success') {
             try {
                 await this.acceptSession(await api('/auth/social/session', 'POST', {}));
+                signedIn = true;
             }
             catch (_e) {
                 this.setState({ loginOpen: true, authError: 'Sign-in has expired. Please try again.' });
@@ -713,12 +718,7 @@ class App extends React.Component {
             const messages = { unavailable: 'Social sign-in is currently unavailable. Please use email.', account_exists: 'This email already has an account. Please sign in with your existing method.', unverified_email: 'Please verify your email with your sign-in provider first.', provider_failed: 'Sign-in was cancelled or could not be completed. Please try again.' };
             this.setState({ loginOpen: true, authError: messages[authError] || messages.provider_failed });
         }
-        try {
-            const profiles = await api('/mock-profiles');
-            this.setState({ profiles });
-        }
-        catch (_e) { }
-        if (localStorage.getItem('carebridge_token')) {
+        if (!signedIn && localStorage.getItem('carebridge_token')) {
             try {
                 const user = await api('/auth/me');
                 this.setState({ user, chatMessages: this.loadHistory(user, null, '') });
@@ -729,9 +729,11 @@ class App extends React.Component {
                 this.setState({ chatMessages: this.loadHistory(null, null, '') });
             }
         }
-        else {
+        else if (!signedIn) {
             this.setState({ chatMessages: this.loadHistory(null, null, '') });
         }
+        this.setState({ authRestoring: false });
+        await publicLoad;
     }
     showToast(message, type = 'success') { this.setState({ toast: { message, type } }); }
     async refreshPublic() {
@@ -1611,6 +1613,7 @@ class App extends React.Component {
             h(EditorialFooter, { app: this }),
             this.renderChat()),
         this.renderDetail(),
+        this.state.authRestoring && !this.state.toast && h("div", { className: "toast", role: "status" }, h("span", null, "Signing you in\u2026")),
         this.state.toast && h("div", { className: 'toast ' + this.state.toast.type, role: "alert" },
             this.state.toast.type === 'error' ? h(Icon, { name: "info", size: 18 }) : h(Icon, { name: "check", size: 18 }),
             h("span", null, this.state.toast.message),

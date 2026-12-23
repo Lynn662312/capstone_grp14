@@ -43,6 +43,7 @@ from backend.care_memory import register_memory
 from backend.care_schedule import register_schedule
 from backend.care_service_agent import register_care_service_agent
 from backend.assistant import register_assistant
+from backend.chat_history import register_chat_history
 from backend.observability import tracer, operation, requests, request_duration, metrics_payload, log
 from opentelemetry import trace
 from backend.social_auth import AccountExistsError, UnverifiedEmailError, install_social_auth
@@ -2912,6 +2913,14 @@ def export_personal_data(request: Request, db: Session = Depends(db_session), us
         })
     memories = db.scalars(select(AgentMemory).where(AgentMemory.user_id == user.id)).all()
     favorites = db.scalars(select(AgentFavorite).where(AgentFavorite.user_id == user.id)).all()
+    chat_rows = db.execute(select(chat_sessions_table).where(chat_sessions_table.c.user_id == user.id)
+                           .order_by(chat_sessions_table.c.created_at.asc())).all()
+    chat_history = []
+    for chat in chat_rows:
+        turns = db.execute(select(chat_messages_table.c.role, chat_messages_table.c.content, chat_messages_table.c.created_at)
+                           .where(chat_messages_table.c.session_id == chat.id).order_by(chat_messages_table.c.id.asc())).all()
+        chat_history.append({'id': chat.id, 'title': chat.title, 'created_at': chat.created_at.isoformat(),
+                             'messages': [{'role': t.role, 'content': t.content, 'created_at': t.created_at.isoformat()} for t in turns]})
     bundle = {
         'schema': 'carebridge.pdpa.portability.v1',
         'exported_at': datetime.now(timezone.utc).isoformat(),
@@ -2928,6 +2937,7 @@ def export_personal_data(request: Request, db: Session = Depends(db_session), us
         ],
         'saved_summaries': [{'scope': m.scope, 'summary': m.summary, 'updated_at': m.updated_at.isoformat()} for m in memories],
         'favorites': [{'kind': f.kind, 'item_id': f.item_id, 'created_at': f.created_at.isoformat()} for f in favorites],
+        'chat_history': chat_history,
         'circles': exported_circles,
     }
     digest = hashlib.sha256(json.dumps(bundle, sort_keys=True, ensure_ascii=False).encode('utf-8')).hexdigest()
@@ -2985,6 +2995,8 @@ def delete_own_account(
         db.execute(delete(AccountSecurity).where(AccountSecurity.user_id == uid))
         db.execute(delete(DemoFamilySeed).where(DemoFamilySeed.user_id == uid))
         for extra_table in (
+            'chat_messages',
+            'chat_sessions',
             'assistant_availability_workflows',
             'circle_schedule_availability',
             'care_assistant_turns',
@@ -3418,7 +3430,7 @@ def homepage():
 # same page; the browser app then reads the path.
 UI_PAGE_PATHS = ('/agent', '/resources', '/resources/{resource_id}', '/navigation', '/knowledge',
                  '/schedule', '/circles', '/circles/{circle_id}', '/circles/{circle_id}/logs',
-                 '/care-logs', '/privacy', '/admin')
+                 '/care-logs', '/privacy', '/admin', '/profile', '/chat', '/chat/{session_id}')
 for _ui_path in UI_PAGE_PATHS:
     app.add_api_route(_ui_path, homepage, methods=['GET'], include_in_schema=False)
 
@@ -3428,6 +3440,7 @@ register_memory(app, Base, db_session, current_user, agent_member)
 schedule_service = register_schedule(app, sys.modules[__name__])
 register_care_service_agent(app, sys.modules[__name__])
 register_assistant(app, sys.modules[__name__], schedule_service)
+chat_sessions_table, chat_messages_table = register_chat_history(app, Base, db_session, current_user, ClarificationState)
 app.mount('/static', StaticFiles(directory=str(FRONTEND)), name='static')
 
 

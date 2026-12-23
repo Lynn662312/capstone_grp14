@@ -92,6 +92,11 @@ Refresh it with `python scripts/export_openapi.py` when API routes/models change
 | POST | `/api/auth/register` |
 | POST | `/api/auth/reset-password` |
 | POST | `/api/auth/social/session` |
+| GET | `/api/chat/sessions` |
+| DELETE | `/api/chat/sessions/{session_id}` |
+| GET | `/api/chat/sessions/{session_id}` |
+| PATCH | `/api/chat/sessions/{session_id}` |
+| POST | `/api/chat/sessions/{session_id}/messages` |
 | GET | `/api/auth/{provider}/callback` |
 | GET | `/api/auth/{provider}/start` |
 | PATCH | `/api/care-logs/{log_id}` |
@@ -124,6 +129,32 @@ Refresh it with `python scripts/export_openapi.py` when API routes/models change
 `GET /api/admin/metrics` is also available to admins but intentionally omitted
 from OpenAPI. The UI is served at `/`, with assets under `/static` and API
 documentation at `/docs`.
+
+## Chat history
+
+Signed-in users' chats are saved per session. `{session_id}` is the same
+32-character lowercase hex `conversation_id` sent to `/api/knowledge/ask`.
+Titles and messages are AES-256-GCM encrypted at rest and included in the
+PDPA export (`chat_history`) and account erasure.
+
+| Route | Behavior |
+| --- | --- |
+| `GET /api/chat/sessions` | The user's chats, newest first: `id`, `title`, `created_at`, `updated_at`, `message_count`. |
+| `GET /api/chat/sessions/{session_id}` | One chat with `messages` (`role`, `content`, `data`, `created_at`). |
+| `POST /api/chat/sessions/{session_id}/messages` | `{messages: [{role, content, data?}]}` (1–4). The first save creates the chat and titles it from the first user message. 201. |
+| `PATCH /api/chat/sessions/{session_id}` | `{title}` (1–80 characters). |
+| `DELETE /api/chat/sessions/{session_id}` | Deletes the chat and its follow-up state. 204. |
+
+Another user's chat returns 404. Limits: 200 chats per user, 400 messages per
+chat, 8,000 characters per message, about 60 KB of `data` per message.
+
+## Page URLs
+
+Browser page URLs mirror these resources without `/api`, and the server returns
+the app for them so a refresh or bookmark reopens the same page: `/`,
+`/resources`, `/resources/{id}`, `/navigation`, `/knowledge`, `/chat`,
+`/chat/{session_id}`, `/schedule`, `/circles`, `/circles/{id}`,
+`/circles/{id}/logs`, `/care-logs`, `/agent`, `/profile`, `/privacy`, `/admin`.
 
 ## Existing domain shapes
 

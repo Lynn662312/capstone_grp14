@@ -72,6 +72,8 @@ const ICON_PATHS = {
     calendar: ['M8 2v4', 'M16 2v4', 'M3 10h18', 'M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z'],
     info: ['M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20', 'M12 11v5', 'M12 7h.01'],
     close: ['M18 6 6 18', 'm6 6 12 12'],
+    edit: ['M12 20h9', 'M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z'],
+    trash: ['M3 6h18', 'M8 6V4h8v2', 'M19 6l-1 14H6L5 6', 'M10 11v6', 'M14 11v6'],
     building: ['M4 22V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v18', 'M17 9h3a2 2 0 0 1 2 2v11', 'M2 22h20', 'M8 6h5', 'M8 10h5', 'M8 14h5', 'M8 18h5'],
 };
 function Icon(p) {
@@ -552,8 +554,8 @@ class AgentPanel extends React.Component {
 }
 // Page URLs mirror the REST resources in docs/API_CONTRACT.md, without the
 // /api prefix, so each page can be refreshed, bookmarked and shared.
-const VIEW_PATHS = { overview: '/', agent: '/agent', resources: '/resources', navigator: '/navigation', knowledge: '/knowledge', schedule: '/schedule', circles: '/circles', logs: '/care-logs', privacy: '/privacy', admin: '/admin' };
-const VIEW_TITLES = { overview: 'Home', agent: 'Care Agent', resources: 'Find support', navigator: 'Care navigator', knowledge: 'Care guides', schedule: 'Care schedule', circles: 'Care circles', logs: 'Daily care logs', privacy: 'Privacy & security', admin: 'Admin console' };
+const VIEW_PATHS = { overview: '/', agent: '/agent', resources: '/resources', navigator: '/navigation', knowledge: '/knowledge', schedule: '/schedule', circles: '/circles', logs: '/care-logs', privacy: '/privacy', admin: '/admin', chat: '/chat', profile: '/profile' };
+const VIEW_TITLES = { overview: 'Home', agent: 'Care Agent', resources: 'Find support', navigator: 'Care navigator', knowledge: 'Care guides', schedule: 'Care schedule', circles: 'Care circles', logs: 'Daily care logs', privacy: 'Privacy & security', admin: 'Admin console', chat: 'Chat', profile: 'My profile' };
 function routeFromPath(pathname) {
     const parts = pathname.split('/').filter(Boolean).map(decodeURIComponent);
     const numeric = (value) => /^[0-9]+$/.test(value || '') ? Number(value) : null;
@@ -561,6 +563,7 @@ function routeFromPath(pathname) {
     if (parts[0] === 'resources' && parts.length === 2) return { view: 'resources', resourceId: parts[1] };
     if (parts[0] === 'circles' && parts.length === 2 && numeric(parts[1])) return { view: 'circles', circleId: numeric(parts[1]) };
     if (parts[0] === 'circles' && parts.length === 3 && parts[2] === 'logs' && numeric(parts[1])) return { view: 'logs', circleId: numeric(parts[1]) };
+    if (parts[0] === 'chat' && parts.length === 2 && /^[a-f0-9]{32}$/.test(parts[1])) return { view: 'chat', chatId: parts[1] };
     const view = parts.length === 1 && Object.keys(VIEW_PATHS).find(key => VIEW_PATHS[key] === '/' + parts[0]);
     return view ? { view } : { view: 'overview', unknown: true };
 }
@@ -568,6 +571,7 @@ function pathForState(state) {
     if (state.resourceDetail) return '/resources/' + encodeURIComponent(state.resourceDetail.id);
     if (state.view === 'circles' && state.activeCircleId) return '/circles/' + state.activeCircleId;
     if (state.view === 'logs' && state.activeCircleId) return '/circles/' + state.activeCircleId + '/logs';
+    if (state.view === 'chat' && state.user && state.activeChatId) return '/chat/' + state.activeChatId;
     return VIEW_PATHS[state.view] || '/';
 }
 class App extends React.Component {
@@ -578,6 +582,8 @@ class App extends React.Component {
             options: { cities: [], types: [] }, busy: false, loginOpen: false, authMode: 'login', authName: '', authEmail: '', authPassword: '',
             authProviders: { google: { enabled: false } }, authError: '', authInfo: '', showPassword: false, resetToken: '', confirmPassword: '',
             mfaRequired: false, mfaToken: '', mfaCode: '', authRestoring: false, pendingAction: '',
+            chatSessions: [], chatSessionsStatus: 'idle', activeChatId: '', chatSessionLoading: '', renamingChatId: '', renameTitle: '', chatHistoryOpen: false,
+            profileSecurity: null,
             publicStatus: 'loading',
             search: '', city: '', resourceType: '', stageFilter: '', resourceDetail: null,
             navStage: 'Mild', navNeed: 'General support', navResult: null,
@@ -610,6 +616,11 @@ class App extends React.Component {
                 if (resource) patch.resourceDetail = resource;
                 else this.pendingResourceId = route.resourceId;
             }
+            if (route.chatId && route.chatId !== this.state.activeChatId) {
+                if (this.routeReady && this.state.user) this.openChatSession(route.chatId);
+                else this.pendingChatId = route.chatId;
+            }
+            else if (route.view === 'chat' && !route.chatId && this.routeReady && this.state.user && this.state.activeChatId) this.newChat();
             if (route.unknown) window.history.replaceState(null, '', '/' + window.location.search + window.location.hash);
             this.applyingRoute = true;
             this.setState(patch, () => { this.applyingRoute = false; });
@@ -677,6 +688,10 @@ class App extends React.Component {
         this.setState({ chatLoading: true });
         try {
             await api('/knowledge/conversations/' + encodeURIComponent(id), 'DELETE');
+            if (this.state.user) {
+                await api('/chat/sessions/' + id, 'DELETE').catch(() => { });
+                this.setState(state => ({ chatSessions: state.chatSessions.filter(c => c.id !== id), activeChatId: '' }));
+            }
             delete this.chatSessions[key];
             try {
                 sessionStorage.removeItem(historyKey);
@@ -720,12 +735,26 @@ class App extends React.Component {
         }
         if (previous.resourceDetail && !resourceDetail) this.detailFocusReturn?.focus();
         document.body.style.overflow = resourceDetail ? 'hidden' : '';
-        if (this.routeReady && (previous.view !== this.state.view || previous.activeCircleId !== this.state.activeCircleId || previous.resourceDetail !== resourceDetail)) {
+        if (previous.user?.id !== user?.id) {
+            // Never show one account's chat list to the next person on this device.
+            this.setState({ chatSessions: [], chatSessionsStatus: 'idle', activeChatId: user ? this.storedChatId() : '', renamingChatId: '', profileSecurity: null });
+            if (user && this.pendingChatId) { const pending = this.pendingChatId; this.pendingChatId = null; this.openChatSession(pending); }
+        }
+        if (user && this.state.chatSessionsStatus === 'idle' && (this.state.view === 'chat' || this.state.view === 'profile')) this.refreshChatSessions();
+        if (user && this.state.view === 'profile' && !this.state.profileSecurity) this.loadProfileSecurity();
+        if (this.state.view === 'chat' && (previous.chatMessages !== chatMessages || previous.chatLoading !== chatLoading || previous.view !== 'chat')) {
+            const pageHistory = document.querySelector('.chat-page .chat-history');
+            if (pageHistory) pageHistory.scrollTop = pageHistory.scrollHeight;
+        }
+        if (this.routeReady && (previous.view !== this.state.view || previous.activeCircleId !== this.state.activeCircleId || previous.resourceDetail !== resourceDetail || previous.activeChatId !== this.state.activeChatId)) {
             // Choosing a page or opening details adds a history entry; the
             // automatic choice of a circle only corrects the current one.
             // Back/Forward already set the URL, so only the title follows.
+            // Switching from one chat to another, or to a new chat, is navigation;
+            // the first reply naming a new chat only corrects the current entry.
+            const chatSwitch = previous.activeChatId !== this.state.activeChatId && !!previous.activeChatId && previous.user?.id === user?.id;
             if (this.applyingRoute) this.updateTitle();
-            else this.syncUrl(previous.view === this.state.view && previous.resourceDetail === resourceDetail);
+            else this.syncUrl(previous.view === this.state.view && previous.resourceDetail === resourceDetail && !chatSwitch);
         }
         if (chatOpen && (!previous.chatOpen || previous.chatMessages !== chatMessages || previous.chatLoading !== chatLoading)) {
             const history = document.querySelector('#care-chat-panel .chat-history');
@@ -787,6 +816,7 @@ class App extends React.Component {
         }
         this.setState({ authRestoring: false });
         this.routeReady = true;
+        if (this.pendingChatId && this.state.user) { const pending = this.pendingChatId; this.pendingChatId = null; this.openChatSession(pending); }
         this.syncUrl(true);
         await publicLoad;
     }
@@ -948,6 +978,116 @@ class App extends React.Component {
             this.setState({ busy: false });
         }
     }
+    storedChatId() {
+        const key = this.historyKey(this.state.user, this.state.tutorialCircleId, this.state.profileId) + ':conversation';
+        if (this.chatSessions[key]) return this.chatSessions[key];
+        try {
+            const stored = sessionStorage.getItem(key);
+            return stored && /^[a-f0-9]{32}$/.test(stored) ? stored : '';
+        }
+        catch (_e) {
+            return '';
+        }
+    }
+    setStoredChatId(id) {
+        const key = this.historyKey(this.state.user, this.state.tutorialCircleId, this.state.profileId) + ':conversation';
+        if (id) this.chatSessions[key] = id;
+        else delete this.chatSessions[key];
+        try {
+            if (id) sessionStorage.setItem(key, id);
+            else sessionStorage.removeItem(key);
+        }
+        catch (_e) { }
+    }
+    async refreshChatSessions() {
+        if (!this.state.user) return;
+        this.setState({ chatSessionsStatus: 'loading' });
+        try {
+            const chatSessions = await api('/chat/sessions');
+            this.setState({ chatSessions, chatSessionsStatus: 'ready' });
+        }
+        catch (err) {
+            this.setState({ chatSessionsStatus: 'error' });
+        }
+    }
+    async openChatSession(id) {
+        if (this.state.chatLoading || !this.state.user) return;
+        this.setState({ chatSessionLoading: id, chatHistoryOpen: false });
+        try {
+            const session = await api('/chat/sessions/' + id);
+            const chatMessages = session.messages.map(m => m.role === 'user'
+                ? { who: 'user', text: m.content }
+                : { ...(m.data || {}), who: 'assistant', text: m.content });
+            this.setStoredChatId(id);
+            this.setState({ chatMessages, activeChatId: id, chatQuestion: '', chatSessionLoading: '', clearChatConfirm: false });
+        }
+        catch (err) {
+            this.setState({ chatSessionLoading: '', activeChatId: this.storedChatId() });
+            this.showToast(err.message, 'error');
+        }
+    }
+    newChat() {
+        if (this.state.chatLoading) return;
+        const historyKey = this.historyKey(this.state.user, this.state.tutorialCircleId, this.state.profileId);
+        this.setStoredChatId('');
+        try {
+            sessionStorage.removeItem(historyKey);
+        }
+        catch (_e) { }
+        this.setState({ chatMessages: [], chatQuestion: '', activeChatId: '', clearChatConfirm: false, chatHistoryOpen: false },
+            () => document.querySelector('.chat-page .chat-compose input, #care-chat-panel .chat-compose input')?.focus());
+    }
+    async saveChatTurn(id, question, reply) {
+        const { who, text, ...data } = reply;
+        let details = data;
+        if (JSON.stringify(details).length > 50000) {
+            const { documents, tool_result, log_draft, ...rest } = details;
+            details = rest;
+        }
+        try {
+            const saved = await api('/chat/sessions/' + id + '/messages', 'POST', { messages: [
+                { role: 'user', content: question.slice(0, 8000) },
+                { role: 'assistant', content: String(text || '').slice(0, 8000), data: details },
+            ] });
+            this.setState(state => ({ chatSessions: [saved, ...state.chatSessions.filter(c => c.id !== saved.id)] }));
+        }
+        catch (err) {
+            this.showToast('This reply was not saved to your chat history: ' + err.message, 'error');
+        }
+    }
+    async renameChatSession(id) {
+        const title = this.state.renameTitle.trim();
+        if (!title) return this.setState({ renamingChatId: '' });
+        try {
+            const saved = await api('/chat/sessions/' + id, 'PATCH', { title });
+            this.setState(state => ({ renamingChatId: '', chatSessions: state.chatSessions.map(c => c.id === id ? saved : c) }));
+        }
+        catch (err) {
+            this.showToast(err.message, 'error');
+        }
+    }
+    async deleteChatSession(chat) {
+        if (!window.confirm('Delete the chat "' + chat.title + '"? This cannot be undone.')) return;
+        try {
+            await api('/chat/sessions/' + chat.id, 'DELETE');
+            this.setState(state => ({ chatSessions: state.chatSessions.filter(c => c.id !== chat.id) }));
+            if (chat.id === this.state.activeChatId) this.newChat();
+            this.showToast('Chat deleted.');
+        }
+        catch (err) {
+            this.showToast(err.message, 'error');
+        }
+    }
+    async loadProfileSecurity() {
+        this.setState({ profileSecurity: { status: 'loading' } });
+        try {
+            const twoFactor = await api('/auth/2fa/status');
+            this.setState({ profileSecurity: { status: 'ready', ...twoFactor } });
+        }
+        catch (_e) {
+            this.setState({ profileSecurity: { status: 'error' } });
+        }
+    }
     async ask(question, knowledgeId) {
         const text = (question || this.state.chatQuestion).trim();
         if (!text || this.state.chatLoading)
@@ -970,6 +1110,7 @@ class App extends React.Component {
             };
         });
         const conversationId = this.conversationId();
+        if (this.state.activeChatId !== conversationId) this.setState({ activeChatId: conversationId });
         const requestToken = localStorage.getItem('carebridge_token');
         const requestCircle = this.state.tutorialCircleId;
         const requestProfile = this.state.profileId;
@@ -1000,6 +1141,7 @@ class App extends React.Component {
                 log_draft: result.log_draft,
             };
             this.setState(state => ({ chatLoading: false, chatMessages: [...state.chatMessages, reply] }));
+            if (this.state.user) this.saveChatTurn(conversationId, text, reply);
         }
         catch (err) {
             if (localStorage.getItem('carebridge_token') === requestToken) {
@@ -1316,6 +1458,7 @@ class App extends React.Component {
     }
     renderChat() {
         const { chatOpen, chatMessages, chatQuestion, chatLoading } = this.state;
+        if (this.state.view === 'chat') return null;
         if (!chatOpen) return h('button', { id: 'care-chat-launcher', className: 'chat-launcher', type: 'button',
             'aria-label': 'Open chatbot', 'aria-expanded': false, title: 'Chatbot', onClick: () => this.openChat() },
             h(Icon, { name: 'cloudChat', size: 31 }));
@@ -1325,6 +1468,11 @@ class App extends React.Component {
             h('div', { className: 'widget-heading' },
                 h(BrandLogo, { size: 26, className: 'widget-brand-logo' }),
                 h('h2', { id: 'care-chat-title', tabIndex: -1 }, 'Care chatbot'),
+                h('button', { type: 'button', className: 'widget-tool', title: 'New chat', 'aria-label': 'Start a new chat', disabled: chatLoading, onClick: () => this.newChat() },
+                    h(Icon, { name: 'plus', size: 17 })),
+                h('button', { type: 'button', className: 'widget-tool', title: 'Open full chat with history', 'aria-label': 'Open full chat page with history',
+                    onClick: () => { this.closeChat(); this.changeView('chat'); } },
+                    h(Icon, { name: 'panel', size: 17 })),
                 h('button', { type: 'button', className: 'widget-close', 'aria-label': 'Close chatbot', onClick: () => this.closeChat() },
                     h(Icon, { name: 'close', size: 19 }))),
             h('details', { className: 'widget-options' },
@@ -1342,65 +1490,176 @@ class App extends React.Component {
                         h('p', null, 'Clear this chat? Your saved long-term summary will remain.'),
                         h('button', { type: 'button', className: 'btn btn-primary micro', disabled: chatLoading, onClick: () => this.clearChat() }, 'Confirm clear'),
                         h('button', { type: 'button', className: 'btn btn-outline micro', onClick: () => this.setState({ clearChatConfirm: false }) }, 'Cancel')))),
-            h("div", { className: "chat-history", role: "log", tabIndex: 0, "aria-label": "Conversation" },
-                !chatMessages.length && h("p", { className: "widget-intro" }, "Ask questions about everyday dementia care."),
-                chatMessages.map((m, i) => { var _a; return h("div", { key: i, className: 'chat-row ' + m.who },
-                    h("div", { className: "chat-speaker" }, m.who === 'assistant' ? h(BrandLogo, { size: 20 }) : ((_a = this.state.user) === null || _a === void 0 ? void 0 : cleanDisplayLabel(_a.name).charAt(0)) || 'U'),
-                    h("div", { className: "chat-bubble" },
-                        h("div", { className: "chat-text" }, m.text),
-                        m.who === 'user' && this.state.user && h("button", { className: "btn btn-outline micro", onClick: () => this.draftFromMessage(m.text) }, "Prepare care record"),
-                        m.log_draft && h(CareLogDraftCard, { draft: m.log_draft, onRefresh: () => this.refreshPrivate() }),
-                        m.tool_result && h(ChatToolResult, { result: m.tool_result, language: m.tool_language || this.state.language, onRefresh: () => this.refreshPrivate() }),
-                        m.documents && m.documents.length > 0 && h("details", { className: "knowledge-documents" },
-                            h("summary", null, "View knowledge document text"),
-                            m.documents.map(d => h("div", { key: d.id, className: "knowledge-document" },
-                                h("strong", null, d.title),
-                                !d.reviewed && h("p", { className: "muted" }, "Educational reference \u00B7 For informational guidance only."),
-                                h("p", null, d.body)))),
-                        m.mode === 'clarification' && m.clarification_step && h("div", { className: "retrieval-note" },
-                            h("span", null, "Follow-up"),
-                            " ",
-                            m.clarification_step,
-                            "/3"),
-                        m.translated_previous && h("div", { className: "retrieval-note" }, "Translated from the previous answer; sources shown are carried over."),
-                        m.memory_saved === true && h("div", { className: "retrieval-note" }, "Long-term summary saved"),
-                        m.memory_saved === false && h("div", { className: "retrieval-note" }, "Could not save long-term summary"),
-                        m.context && h("div", { className: "retrieval-note" },
-                            m.context.recipient_name && h("span", null,
-                                m.context.recipient_name,
-                                " \u00B7 "),
-                            "Care stage: ",
-                            m.context.stage,
-                            " \u00B7 ",
-                            h("span", null, "Recent logs used:"),
-                            " ",
-                            m.context.log_count,
-                            " ",
-                            m.context.log_dates.join(', ')),
-                        m.citations && m.citations.length > 0 && h("div", { className: "citation-list" },
-                            h("div", { className: "citation-title" }, "RETRIEVED SOURCES"),
-                            m.citations.map(c => h("span", { className: "citation-chip", key: c.id },
-                                h(Icon, { name: "book", size: 12 }),
-                                " [",
-                                c.id,
-                                "] ",
-                                c.title,
-                                /^https:\/\//.test(c.source) && h("a", { href: c.source, target: "_blank", rel: "noopener noreferrer" }, " Read original source"))),
-                            h("span", { className: "retrieval-note" }, m.mode === 'translation_llm' ? 'Sources from the previous answer' : m.mode === 'knowledge_search_llm' ? 'LLM generated from knowledge database documents' : m.mode === 'knowledge_search' ? 'Knowledge database document text' : m.mode === 'rag_llm' ? 'LLM generated with retrieved context' : m.mode === 'embedding_retrieval' ? 'Local BGE-M3 semantic retrieval' : 'Offline retrieval excerpts (LLM not configured)')))); }),
-                chatLoading && h("div", { className: "chat-row assistant" },
-                    h("div", { className: "chat-speaker" },
-                        h(Icon, { name: "sparkles", size: 16 })),
-                    h("div", { className: "chat-bubble thinking" },
-                        "Thinking ",
-                        h("span", { className: "dots" }, "\u25CF \u25CF \u25CF")))),
-            h("div", { className: "chat-quick" },
-                familyQuestion && h("button", { type: "button", onClick: () => this.ask(familyQuestion), disabled: chatLoading }, "Try the family care question"),
-                ['How can I improve home safety?', 'Tips for repeated questions', 'How can caregivers avoid burnout?'].map(q => h("button", { key: q, onClick: () => this.ask(q), disabled: chatLoading }, q))),
-            h("form", { className: "chat-compose", onSubmit: (e) => { e.preventDefault(); this.ask(); } },
-                h("input", { "aria-label": "Caregiving question", placeholder: "Ask a caregiving question...", value: chatQuestion, onChange: (e) => this.setState({ chatQuestion: e.target.value }) }),
-                h("button", { type: "submit", disabled: chatLoading || !chatQuestion.trim(), "aria-label": "Send" },
-                    h(Icon, { name: "arrow", size: 19 }))),
-            h("div", { className: "chat-disclaimer" }, "Information only \u00B7 No diagnosis or prescriptions \u00B7 Seek professional help for urgent concerns"));
+            ...this.renderConversation());
+    }
+    renderConversation() {
+        const { chatMessages, chatQuestion, chatLoading } = this.state;
+        const patient = this.activeCircle()?.patient;
+        const familyQuestion = patient && SUGGESTED_CARE_QUESTIONS[patient.needs];
+        return [
+            h("div", { className: "chat-history", role: "log", tabIndex: 0, "aria-label": "Conversation" },
+                !chatMessages.length && h("p", { className: "widget-intro" }, "Ask questions about everyday dementia care."),
+                chatMessages.map((m, i) => { var _a; return h("div", { key: i, className: 'chat-row ' + m.who },
+                    h("div", { className: "chat-speaker" }, m.who === 'assistant' ? h(BrandLogo, { size: 20 }) : ((_a = this.state.user) === null || _a === void 0 ? void 0 : cleanDisplayLabel(_a.name).charAt(0)) || 'U'),
+                    h("div", { className: "chat-bubble" },
+                        h("div", { className: "chat-text" }, m.text),
+                        m.who === 'user' && this.state.user && h("button", { className: "btn btn-outline micro", onClick: () => this.draftFromMessage(m.text) }, "Prepare care record"),
+                        m.log_draft && h(CareLogDraftCard, { draft: m.log_draft, onRefresh: () => this.refreshPrivate() }),
+                        m.tool_result && h(ChatToolResult, { result: m.tool_result, language: m.tool_language || this.state.language, onRefresh: () => this.refreshPrivate() }),
+                        m.documents && m.documents.length > 0 && h("details", { className: "knowledge-documents" },
+                            h("summary", null, "View knowledge document text"),
+                            m.documents.map(d => h("div", { key: d.id, className: "knowledge-document" },
+                                h("strong", null, d.title),
+                                !d.reviewed && h("p", { className: "muted" }, "Educational reference \u00B7 For informational guidance only."),
+                                h("p", null, d.body)))),
+                        m.mode === 'clarification' && m.clarification_step && h("div", { className: "retrieval-note" },
+                            h("span", null, "Follow-up"),
+                            " ",
+                            m.clarification_step,
+                            "/3"),
+                        m.translated_previous && h("div", { className: "retrieval-note" }, "Translated from the previous answer; sources shown are carried over."),
+                        m.memory_saved === true && h("div", { className: "retrieval-note" }, "Long-term summary saved"),
+                        m.memory_saved === false && h("div", { className: "retrieval-note" }, "Could not save long-term summary"),
+                        m.context && h("div", { className: "retrieval-note" },
+                            m.context.recipient_name && h("span", null,
+                                m.context.recipient_name,
+                                " \u00B7 "),
+                            "Care stage: ",
+                            m.context.stage,
+                            " \u00B7 ",
+                            h("span", null, "Recent logs used:"),
+                            " ",
+                            m.context.log_count,
+                            " ",
+                            m.context.log_dates.join(', ')),
+                        m.citations && m.citations.length > 0 && h("div", { className: "citation-list" },
+                            h("div", { className: "citation-title" }, "RETRIEVED SOURCES"),
+                            m.citations.map(c => h("span", { className: "citation-chip", key: c.id },
+                                h(Icon, { name: "book", size: 12 }),
+                                " [",
+                                c.id,
+                                "] ",
+                                c.title,
+                                /^https:\/\//.test(c.source) && h("a", { href: c.source, target: "_blank", rel: "noopener noreferrer" }, " Read original source"))),
+                            h("span", { className: "retrieval-note" }, m.mode === 'translation_llm' ? 'Sources from the previous answer' : m.mode === 'knowledge_search_llm' ? 'LLM generated from knowledge database documents' : m.mode === 'knowledge_search' ? 'Knowledge database document text' : m.mode === 'rag_llm' ? 'LLM generated with retrieved context' : m.mode === 'embedding_retrieval' ? 'Local BGE-M3 semantic retrieval' : 'Offline retrieval excerpts (LLM not configured)')))); }),
+                chatLoading && h("div", { className: "chat-row assistant" },
+                    h("div", { className: "chat-speaker" },
+                        h(Icon, { name: "sparkles", size: 16 })),
+                    h("div", { className: "chat-bubble thinking" },
+                        "Thinking ",
+                        h("span", { className: "dots" }, "\u25CF \u25CF \u25CF")))),
+            h("div", { className: "chat-quick" },
+                familyQuestion && h("button", { type: "button", onClick: () => this.ask(familyQuestion), disabled: chatLoading }, "Try the family care question"),
+                ['How can I improve home safety?', 'Tips for repeated questions', 'How can caregivers avoid burnout?'].map(q => h("button", { key: q, onClick: () => this.ask(q), disabled: chatLoading }, q))),
+            h("form", { className: "chat-compose", onSubmit: (e) => { e.preventDefault(); this.ask(); } },
+                h("input", { "aria-label": "Caregiving question", placeholder: "Ask a caregiving question...", value: chatQuestion, onChange: (e) => this.setState({ chatQuestion: e.target.value }) }),
+                h("button", { type: "submit", disabled: chatLoading || !chatQuestion.trim(), "aria-label": "Send" },
+                    h(Icon, { name: "arrow", size: 19 }))),
+            h("div", { className: "chat-disclaimer" }, "Information only \u00B7 No diagnosis or prescriptions \u00B7 Seek professional help for urgent concerns")];
+    }
+    renderChatSessionList() {
+        const { user, chatSessions, chatSessionsStatus, activeChatId, chatSessionLoading, renamingChatId, renameTitle } = this.state;
+        if (!user) return h('div', { className: 'chat-sessions-empty' },
+            h('p', null, 'Sign in to save your chats and come back to them later.'),
+            h('button', { type: 'button', className: 'btn btn-outline small', onClick: () => this.setState({ loginOpen: true }) }, 'Sign in'));
+        if (chatSessionsStatus === 'loading' && !chatSessions.length) return h('p', { className: 'chat-sessions-empty', role: 'status' }, 'Loading your chats\u2026');
+        if (chatSessionsStatus === 'error') return h('div', { className: 'chat-sessions-empty' },
+            h('p', null, 'Your chat history could not be loaded.'),
+            h('button', { type: 'button', className: 'btn btn-outline small', onClick: () => this.refreshChatSessions() }, 'Try again'));
+        if (!chatSessions.length) return h('p', { className: 'chat-sessions-empty' }, 'No saved chats yet. Your conversations appear here after the first reply.');
+        const startOfToday = new Date(); startOfToday.setHours(0, 0, 0, 0);
+        const groups = [['Today', []], ['Previous 7 days', []], ['Older', []]];
+        chatSessions.forEach(chat => {
+            const updated = new Date(chat.updated_at);
+            const age = (startOfToday.getTime() - updated.getTime()) / 86400000;
+            groups[updated >= startOfToday ? 0 : age < 7 ? 1 : 2][1].push(chat);
+        });
+        return groups.filter(([, items]) => items.length).map(([label, items]) => h('div', { className: 'chat-session-group', key: label },
+            h('h3', null, label),
+            h('ul', null, items.map(chat => h('li', { key: chat.id, className: 'chat-session-item' + (chat.id === activeChatId ? ' active' : '') },
+                renamingChatId === chat.id
+                    ? h('form', { className: 'chat-session-rename', onSubmit: (e) => { e.preventDefault(); this.renameChatSession(chat.id); } },
+                        h('input', { 'aria-label': 'Chat title', value: renameTitle, maxLength: 80, autoFocus: true,
+                            onChange: (e) => this.setState({ renameTitle: e.target.value }),
+                            onKeyDown: (e) => { if (e.key === 'Escape') { e.stopPropagation(); this.setState({ renamingChatId: '' }); } } }),
+                        h('button', { type: 'submit', className: 'btn btn-primary micro' }, 'Save'))
+                    : [
+                        h('button', { key: 'open', type: 'button', className: 'chat-session-open', 'aria-current': chat.id === activeChatId ? 'true' : undefined,
+                            disabled: !!chatSessionLoading, onClick: () => this.openChatSession(chat.id) },
+                            h('span', null, chatSessionLoading === chat.id ? 'Opening\u2026' : chat.title),
+                            h('small', null, new Date(chat.updated_at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }))),
+                        h('div', { key: 'actions', className: 'chat-session-actions' },
+                            h('button', { type: 'button', className: 'icon-btn', title: 'Rename', 'aria-label': 'Rename chat ' + chat.title,
+                                onClick: () => this.setState({ renamingChatId: chat.id, renameTitle: chat.title }) }, h(Icon, { name: 'edit', size: 14 })),
+                            h('button', { type: 'button', className: 'icon-btn', title: 'Delete', 'aria-label': 'Delete chat ' + chat.title,
+                                onClick: () => this.deleteChatSession(chat) }, h(Icon, { name: 'trash', size: 14 }))),
+                    ])))));
+    }
+    renderChatPage() {
+        const { chatLoading, chatSessions, activeChatId, user, chatHistoryOpen } = this.state;
+        const active = chatSessions.find(c => c.id === activeChatId);
+        return h('div', { className: 'page chat-page' + (chatHistoryOpen ? ' history-open' : '') },
+            h('aside', { className: 'chat-sessions', 'aria-label': 'Chat history' },
+                h('button', { type: 'button', className: 'btn btn-primary wide', disabled: chatLoading, onClick: () => this.newChat() },
+                    h(Icon, { name: 'plus', size: 16 }), ' New chat'),
+                h('div', { className: 'chat-session-scroll' }, this.renderChatSessionList())),
+            h('section', { className: 'chat-main chat-widget', 'aria-labelledby': 'chat-page-title' },
+                h('div', { className: 'chat-main-heading' },
+                    h('button', { type: 'button', className: 'btn btn-outline small chat-history-toggle', 'aria-expanded': chatHistoryOpen,
+                        onClick: () => this.setState({ chatHistoryOpen: !chatHistoryOpen }) }, chatHistoryOpen ? 'Hide chats' : 'Chats'),
+                    h('div', null,
+                        h('h1', { id: 'chat-page-title' }, active ? active.title : 'New chat'),
+                        h('p', null, user ? 'Saved to your private chat history.' : 'Not saved: sign in to keep this chat.')),
+                    h('label', { className: 'assistant-mode' },
+                        h('input', { type: 'checkbox', checked: this.state.useLlm, disabled: chatLoading,
+                            onChange: event => this.setState({ useLlm: event.target.checked }) }), 'Use configured AI provider')),
+                ...this.renderConversation()));
+    }
+    renderProfile() {
+        const { user, circles, chatSessions, profileSecurity } = this.state;
+        if (!user) return h('div', { className: 'page care-workspace' },
+            h(Heading, { title: 'My profile', subtitle: 'Your account details, security and care teams.' }),
+            this.renderLock('Your profile'));
+        const name = cleanDisplayLabel(user.name);
+        const security = profileSecurity && profileSecurity.status === 'ready' ? profileSecurity : null;
+        const signInMethod = security ? (security.requires_password_to_disable ? 'Email and password' : 'Google account') : 'Checking\u2026';
+        const twoFactor = !profileSecurity || profileSecurity.status === 'loading' ? 'Checking\u2026'
+            : !security ? 'Unavailable' : security.enabled ? 'On \u00B7 ' + security.backup_codes_remaining + ' backup codes left' : 'Off';
+        const row = (label, value) => h('div', { className: 'profile-row' }, h('dt', null, label), h('dd', null, value));
+        return h('div', { className: 'page care-workspace profile-page' },
+            h(Heading, { title: 'My profile', subtitle: 'Your account details, security and care teams.' }),
+            h('div', { className: 'profile-grid' },
+                h('section', { className: 'panel profile-card', 'aria-labelledby': 'profile-name' },
+                    h('div', { className: 'profile-identity' },
+                        h('span', { className: 'profile-avatar', 'aria-hidden': 'true' }, name.charAt(0).toUpperCase()),
+                        h('div', null,
+                            h('h2', { id: 'profile-name' }, name),
+                            h('p', null, user.email),
+                            h(Badge, { variant: user.role === 'admin' ? 'verified' : 'neutral' }, user.role === 'admin' ? 'Administrator' : 'Caregiver'))),
+                    h('dl', { className: 'profile-details' },
+                        row('Sign-in method', signInMethod),
+                        row('Two-factor authentication', twoFactor),
+                        row('Saved chats', String(chatSessions.length)),
+                        row('Care circles', String(circles.length))),
+                    h('div', { className: 'security-actions-row' },
+                        h('button', { type: 'button', className: 'btn btn-primary small', onClick: () => this.changeView('privacy') },
+                            h(Icon, { name: 'shield', size: 15 }), ' Privacy & security settings'),
+                        h('button', { type: 'button', className: 'btn btn-outline small', onClick: () => this.changeView('chat') },
+                            h(Icon, { name: 'chat', size: 15 }), ' My chats'),
+                        user.role === 'admin' && h('button', { type: 'button', className: 'btn btn-outline small', onClick: () => this.changeView('admin') },
+                            h(Icon, { name: 'settings', size: 15 }), ' Admin console'),
+                        h('button', { type: 'button', className: 'btn btn-outline small', onClick: () => this.logout() },
+                            h(Icon, { name: 'logout', size: 15 }), ' Sign out'))),
+                h('section', { className: 'panel profile-card', 'aria-label': 'My care circles' },
+                    h(SectionTitle, { title: 'My care circles', label: 'Teams you can see and contribute to.' }),
+                    circles.length ? h('ul', { className: 'profile-circle-list' }, circles.map(c => {
+                        const me = c.members.find(m => m.id === user.id);
+                        return h('li', { key: c.id },
+                            h('button', { type: 'button', className: 'profile-circle-link', onClick: () => this.setState({ activeCircleId: c.id }, () => this.changeView('circles')) },
+                                h('strong', null, cleanDisplayLabel(c.name)),
+                                h('small', null, (cleanDisplayLabel(c.recipient_name) || 'Care recipient not specified') + ' \u00B7 ' + c.stage)),
+                            h(Badge, { variant: me && me.role === 'owner' ? 'verified' : 'neutral' }, me ? (me.role === 'temporary_carer' ? 'Temporary carer' : me.role) : 'member'));
+                    })) : h(Empty, { icon: 'users', title: 'No care circles yet', detail: 'Create one to coordinate care with family members.' }))));
     }
     activeCircle() { return this.state.circles.find(c => c.id === this.state.activeCircleId) || null; }
     renderLock(title) { return h("div", { className: "panel lock-panel" },
@@ -1668,7 +1927,9 @@ class App extends React.Component {
                 view === 'circles' && this.renderCircles(),
                 view === 'logs' && this.renderLogs(),
                 view === 'privacy' && typeof PrivacySecurityCenter !== 'undefined' && h(PrivacySecurityCenter, { app: this }),
-                view === 'admin' && this.renderAdmin())),
+                view === 'admin' && this.renderAdmin(),
+                view === 'chat' && this.renderChatPage(),
+                view === 'profile' && this.renderProfile())),
             h(EditorialFooter, { app: this }),
             this.renderChat()),
         this.renderDetail(),

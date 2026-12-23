@@ -66,6 +66,7 @@ const editorialMainNav = [
     ['resources', 'Find support'],
     ['navigator', 'Care navigator'],
     ['knowledge', 'Care guides'],
+    ['chat', 'Chat'],
 ];
 
 const editorialCareNav = [
@@ -73,6 +74,7 @@ const editorialCareNav = [
     ['schedule', 'Care schedule'],
     ['logs', 'Daily Care Logs'],
     ['agent', 'Care Agent'],
+    ['profile', 'My profile'],
     ['privacy', 'Privacy & security'],
 ];
 
@@ -147,8 +149,10 @@ function EditorialHeader({ app }) {
                         },
                     }, h('option', { value: 'en' }, 'English'), h('option', { value: 'ms' }, 'Bahasa Melayu'), h('option', { value: 'zh' }, '中文'))),
                 user ? h('div', { className: 'edition-user' },
-                    h('span', { className: 'edition-avatar', 'aria-hidden': 'true' }, displayName.charAt(0).toUpperCase()),
-                    h('span', { className: 'edition-user-name' }, displayName),
+                    h('button', { type: 'button', className: 'edition-user-link', title: 'My profile', 'aria-label': 'My profile: ' + displayName,
+                        'aria-current': view === 'profile' ? 'page' : undefined, onClick: () => app.changeView('profile') },
+                        h('span', { className: 'edition-avatar', 'aria-hidden': 'true' }, displayName.charAt(0).toUpperCase()),
+                        h('span', { className: 'edition-user-name' }, displayName)),
                     h('button', { type: 'button', className: 'edition-account-action edition-logout-btn', title: 'Sign out', 'aria-label': 'Sign out', onClick: () => app.logout() },
                         h(Icon, { name: 'logout', size: 16 })))
                     : h('button', { type: 'button', className: 'edition-account-action edition-signin-btn', onClick: () => app.setState({ loginOpen: true }) },

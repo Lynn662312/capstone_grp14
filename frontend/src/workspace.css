@@ -294,3 +294,139 @@
     .account-page { padding-block: 18px 28px; }
     .account-photo img { aspect-ratio: 1.75; }
 }
+
+/* Floating chat: extra header tools (new chat, open full page). */
+.widget-tool {
+    flex: none;
+    display: grid;
+    place-items: center;
+    inline-size: 34px;
+    block-size: 34px;
+    border-radius: 9px;
+    background: transparent;
+    color: var(--edition-oxide);
+    border: 0;
+    cursor: pointer;
+}
+.widget-tool:hover, .widget-tool:focus-visible { background: var(--edition-tag); }
+
+/* Full chat page: saved chats on the left, the conversation on the right. */
+.chat-page {
+    display: grid;
+    grid-template-columns: minmax(230px, 290px) minmax(0, 1fr);
+    gap: 20px;
+    block-size: min(80dvh, 860px);
+    min-block-size: 520px;
+}
+.chat-sessions {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-block-size: 0;
+    padding: 14px;
+    border: 1px solid var(--edition-line);
+    border-radius: 18px;
+    background: var(--edition-sheet);
+}
+.chat-session-scroll { flex: 1; min-block-size: 0; overflow-y: auto; margin-inline: -6px; padding-inline: 6px; }
+.chat-sessions-empty { margin: 4px 2px; color: var(--edition-copy); font-size: 13.5px; line-height: 1.5; }
+.chat-sessions-empty .btn { margin-top: 8px; }
+.chat-session-group h3 {
+    margin: 12px 6px 6px;
+    color: var(--edition-copy);
+    font: 700 11.5px/1.2 var(--edition-sans);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+.chat-session-group ul { list-style: none; margin: 0; padding: 0; }
+.chat-session-item { display: flex; align-items: center; gap: 2px; border-radius: 10px; }
+.chat-session-item:hover, .chat-session-item.active { background: var(--edition-tag); }
+.chat-session-open {
+    flex: 1;
+    min-inline-size: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 8px 10px;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--edition-ink);
+    text-align: start;
+    cursor: pointer;
+}
+.chat-session-open span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; font-weight: 600; }
+.chat-session-open small { color: var(--edition-copy); font-size: 11.5px; }
+.chat-session-item.active .chat-session-open span { color: var(--edition-oxide); }
+.chat-session-actions { display: flex; opacity: 0.45; transition: opacity 0.15s ease; }
+.chat-session-item:hover .chat-session-actions, .chat-session-item:focus-within .chat-session-actions, .chat-session-item.active .chat-session-actions { opacity: 1; }
+.chat-session-actions .icon-btn { inline-size: 30px; block-size: 30px; }
+.chat-session-rename { flex: 1; display: flex; gap: 6px; padding: 5px; }
+.chat-session-rename input { flex: 1; min-inline-size: 0; padding: 6px 8px; border: 1px solid var(--edition-line); border-radius: 8px; background: var(--edition-paper); color: var(--edition-ink); }
+.chat-page .chat-widget {
+    position: static;
+    inline-size: auto;
+    block-size: auto;
+    min-block-size: 0;
+    box-shadow: none;
+}
+.chat-main-heading {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 14px 18px;
+    background: var(--edition-wash);
+    border-bottom: 1px solid var(--edition-line);
+}
+.chat-main-heading > div { flex: 1; min-inline-size: 0; }
+.chat-main-heading h1 { margin: 0; font: 700 22px/1.2 var(--edition-serif); color: var(--edition-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-main-heading p { margin: 2px 0 0; color: var(--edition-copy); font-size: 12.5px; }
+.chat-main-heading .assistant-mode { display: flex; align-items: center; gap: 7px; font-size: 13px; color: var(--edition-copy); }
+.chat-history-toggle { display: none; }
+.chat-page .chat-history { padding: 22px max(14px, calc((100% - 860px) / 2)) 10px; }
+.chat-page .chat-row { max-inline-size: 85%; }
+.chat-page :is(.chat-quick, .chat-compose, .chat-disclaimer) { inline-size: min(860px, calc(100% - 24px)); margin-inline: auto; box-sizing: border-box; }
+
+@media (max-width: 800px) {
+    .chat-page { grid-template-columns: minmax(0, 1fr); block-size: auto; }
+    .chat-sessions { display: none; max-block-size: 340px; }
+    .chat-page.history-open .chat-sessions { display: flex; }
+    .chat-page .chat-widget { block-size: min(78dvh, 700px); }
+    .chat-history-toggle { display: inline-flex; }
+    .chat-main-heading { flex-wrap: wrap; padding: 12px; }
+    .chat-main-heading .assistant-mode { flex-basis: 100%; }
+}
+
+/* Profile page. */
+.profile-grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr); gap: 20px; align-items: start; }
+.profile-card { display: flex; flex-direction: column; gap: 18px; }
+.profile-identity { display: flex; align-items: center; gap: 16px; }
+.profile-identity h2 { margin: 0; font: 700 26px/1.15 var(--edition-serif); color: var(--edition-ink); }
+.profile-identity p { margin: 3px 0 8px; color: var(--edition-copy); overflow-wrap: anywhere; }
+.profile-avatar {
+    flex: none;
+    display: grid;
+    place-items: center;
+    inline-size: 64px;
+    block-size: 64px;
+    border-radius: 50%;
+    background: var(--edition-oxide);
+    color: var(--edition-action-text);
+    font: 700 28px/1 var(--edition-serif);
+}
+.profile-details { margin: 0; }
+.profile-row { display: flex; justify-content: space-between; gap: 16px; padding: 11px 0; border-bottom: 1px solid var(--edition-line); }
+.profile-row:last-child { border-bottom: 0; }
+.profile-row dt { color: var(--edition-copy); }
+.profile-row dd { margin: 0; font-weight: 600; color: var(--edition-ink); text-align: end; }
+.profile-circle-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.profile-circle-list li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border: 1px solid var(--edition-line); border-radius: 12px; }
+.profile-circle-link { display: flex; flex-direction: column; gap: 2px; min-inline-size: 0; border: 0; background: transparent; padding: 0; text-align: start; color: var(--edition-ink); cursor: pointer; }
+.profile-circle-link:hover strong { color: var(--edition-oxide); text-decoration: underline; }
+.profile-circle-link small { color: var(--edition-copy); }
+@media (max-width: 900px) { .profile-grid { grid-template-columns: minmax(0, 1fr); } }
+
+/* Header: the name opens the profile page. */
+.edition-user-link { display: flex; align-items: center; gap: 8px; border: 0; background: transparent; color: inherit; padding: 0; border-radius: 999px; cursor: pointer; }
+.edition-user-link:hover .edition-user-name { text-decoration: underline; }

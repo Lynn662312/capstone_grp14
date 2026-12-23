@@ -116,6 +116,11 @@
 :root[data-theme="dark"] .admin-console .btn-outline.danger { color: #f2a59c; border-color: #8b5a52; }
 .admin-console .btn:disabled { opacity: 0.55; cursor: not-allowed; }
 .admin-console .home-stats { margin-bottom: 26px; }
+/* Cards wrap their labels onto different numbers of lines, so line them up along the top:
+   every number and label then starts at the same height. */
+.admin-console .home-stat { align-items: start; }
+.admin-console .home-stat-go { align-self: center; }
+.admin-console .guide-search { max-inline-size: none; }
 .admin-console .home-layout { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); }
 
 .admin-panel + .admin-panel, .admin-panel + .admin-pager, .admin-console .guide-toolbar + .admin-panel { margin-top: 20px; }

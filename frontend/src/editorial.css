@@ -116,34 +116,50 @@
 }
 .cb-logo { display: block; flex-shrink: 0; }
 
-.edition-nav { display: flex; align-items: stretch; gap: 14px; min-width: 0; }
+/* Header tabs look like buttons, so it is clear they can be clicked: an outlined pill,
+   tinted on hover and filled for the page you are on. */
+.edition-nav { display: flex; align-items: center; gap: 5px; min-width: 0; }
 .edition-nav > .editorial-nav-item, .edition-menu > summary {
     display: flex;
     align-items: center;
-    min-height: 74px;
-    padding-inline: 4px;
+    min-height: 40px;
+    padding-inline: 11px;
+    border: 1px solid var(--edition-line);
+    border-radius: 999px;
+    background: var(--edition-sheet);
     font-size: 14px;
-    font-weight: 550;
+    font-weight: 600;
     white-space: nowrap;
     position: relative;
-    transition: color 0.15s ease;
+    transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
 }
 .editorial-nav-item[aria-current="page"], .edition-menu[data-current="true"] > summary {
     color: var(--edition-oxide);
     font-weight: 700;
 }
-.edition-nav > .editorial-nav-item[aria-current="page"]::after,
-.edition-menu[data-current="true"] > summary::after {
-    content: "";
-    position: absolute;
-    inset: auto 0 0;
-    height: 2.5px;
-    border-radius: 2px 2px 0 0;
+.edition-nav > .editorial-nav-item[aria-current="page"], .edition-menu[data-current="true"] > summary {
     background: var(--edition-oxide);
+    border-color: var(--edition-oxide);
+    color: var(--edition-action-text);
 }
 .editorial-nav-item:hover, .edition-menu > summary:hover, .edition-account-action:hover, .edition-footer-action:hover, .edition-theme-btn:hover {
     color: var(--edition-oxide);
 }
+.edition-nav > .editorial-nav-item:not([aria-current="page"]):hover, .edition-menu:not([data-current="true"]) > summary:hover {
+    background: var(--edition-wash);
+    border-color: var(--edition-oxide);
+}
+.edition-nav > .editorial-nav-item[aria-current="page"]:hover, .edition-menu[data-current="true"] > summary:hover {
+    color: var(--edition-action-text);
+    opacity: 0.92;
+}
+/* Set by EditorialMast when the tabs do not fit beside the logo and the account controls. */
+.edition-mast.is-stacked { flex-wrap: wrap; row-gap: 0; }
+.edition-mast.is-stacked .edition-nav { flex: 1 0 100%; order: 3; flex-wrap: wrap; padding-block: 10px; border-top: 1px solid var(--edition-line); }
+.edition-mast.is-stacked .edition-account, .edition-mast.is-stacked .edition-brand { min-height: 60px; }
+/* On a desktop the account controls keep their size, so a crowded header overflows (and stacks)
+   instead of squeezing the language menu. */
+@media (min-width: 1071px) { .edition-mast > .edition-account > * { flex-shrink: 0; } }
 .edition-menu { position: relative; }
 .edition-menu > summary { gap: 5px; cursor: pointer; list-style: none; }
 .edition-menu > summary::-webkit-details-marker { display: none; }
@@ -524,7 +540,7 @@
     .edition-wrap, .editorial-app .edition-view > .page { width: calc(100% - 56px); }
     .edition-mast { gap: 0 18px; flex-wrap: wrap; }
     .edition-account, .edition-brand { min-height: 60px; }
-    .edition-nav { flex: 1 0 100%; order: 3; border-top: 1px solid var(--edition-line); }
+    .edition-nav { flex: 1 0 100%; order: 3; flex-wrap: wrap; padding-block: 10px; border-top: 1px solid var(--edition-line); }
     .edition-nav > .editorial-nav-item, .edition-menu > summary { min-height: 44px; }
     .editorial-home { grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); grid-template-areas: "lead photo" "search search" "daily daily"; }
     .editorial-daily ul { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
@@ -543,8 +559,8 @@
     .edition-brand-badge { width: 32px; height: 32px; }
     .edition-account { gap: 6px; }
     .edition-language select { max-width: 107px; font-size: 13px; padding-inline: 6px 18px; }
-    .edition-nav { gap: 0 10px; flex-wrap: wrap; position: relative; }
-    .edition-nav > .editorial-nav-item, .edition-menu > summary { font-size: 13px; }
+    .edition-nav { gap: 8px 6px; flex-wrap: wrap; position: relative; }
+    .edition-nav > .editorial-nav-item, .edition-menu > summary { font-size: 13px; padding-inline: 11px; }
     .edition-menu { position: static; }
     .edition-menu-links { inset-inline: auto 0; }
     .edition-user-name { display: none; }

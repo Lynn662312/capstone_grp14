@@ -1468,14 +1468,21 @@ class App extends React.Component {
                                 " stage"),
                             h(Badge, { variant: "neutral" }, navResult.need)),
                         h("h4", null, "Relevant care guides"),
-                        navResult.guides.length ? navResult.guides.map(g => h("div", { className: "guide-row", key: g.id },
-                            h("div", { className: "guide-mini-icon" },
-                                h(Icon, { name: "file", size: 17 })),
-                            h("div", null,
-                                h("strong", null, g.title),
-                                h("p", null,
-                                    g.body.slice(0, 118),
-                                    "...")))) : h("p", { className: "muted" }, "No documents for this selection."),
+                        navResult.guides.length ? navResult.guides.map(g => {
+                            const content = [
+                                h("div", { className: "guide-mini-icon", key: "icon" },
+                                    h(Icon, { name: "file", size: 17 })),
+                                h("div", { className: "guide-row-text", key: "text" },
+                                    h("strong", null, g.title),
+                                    h("p", null,
+                                        g.body.slice(0, 118),
+                                        "..."))];
+                            return this.findGuide(g.id)
+                                ? h("button", { type: "button", className: "guide-row guide-row-link", key: g.id, onClick: () => this.goToGuide(g.id) },
+                                    ...content,
+                                    h("span", { className: "guide-row-cta" }, "Read guide", h(Icon, { name: "chevron", size: 15 })))
+                                : h("div", { className: "guide-row", key: g.id }, ...content);
+                        }) : h("p", { className: "muted" }, "No documents for this selection."),
                         h("h4", null, "Possible resources"),
                         navResult.resources.length ? navResult.resources.map(r => h("div", { className: "resource-line", key: r.id },
                             h("span", null,
@@ -1503,9 +1510,13 @@ class App extends React.Component {
             document.querySelector('.knowledge-article h1')?.focus({ preventScroll: true });
         });
     }
-    openGuideFromChat(id) {
+    goToGuide(id) {
         if (this.state.view !== 'chat' && this.state.chatOpen) this.closeChat();
-        this.setState({ view: 'knowledge', resourceDetail: null }, () => this.openGuide(id));
+        // One state change, so Back returns to the page the guide was opened from.
+        this.setState({ view: 'knowledge', resourceDetail: null, knowledgeArticleId: id }, () => {
+            window.scrollTo({ top: 0, behavior: 'instant' });
+            document.querySelector('.knowledge-article h1')?.focus({ preventScroll: true });
+        });
     }
     setGuidePage(knowledgePage) {
         this.setState({ knowledgePage }, () => {
@@ -1573,83 +1584,126 @@ class App extends React.Component {
     }
     // A care method, with its text exactly as the dataset gives it.
     renderMethodBody(m) {
-        const link = (url, text) => h("a", { href: url, target: "_blank", rel: "noopener noreferrer" }, text, " \u2197");
+        const tags = m.symptom_tags.filter(t => t !== m.suitable_when);
         return [
-            h("section", { key: "when", className: "article-section" },
-                h("h2", null, "When this may help"),
+            h("section", { key: "when", id: "guide-when", className: "article-section", "aria-labelledby": "guide-when-title" },
+                h("h2", { id: "guide-when-title", tabIndex: -1 }, "When this may help"),
                 h("p", null, m.suitable_when),
-                m.symptom_tags.some(t => t !== m.suitable_when) && h("ul", { className: "article-tags", "aria-label": "Related needs" },
-                    m.symptom_tags.filter(t => t !== m.suitable_when).map(t => h("li", { key: t }, t)))),
-            h("section", { key: "steps", className: "article-section" },
-                h("h2", null, "What to do"),
-                h("ol", { className: "article-steps" }, m.care_steps.map((step, i) => h("li", { key: i }, step)))),
-            h("aside", { key: "help", className: "article-callout caution" },
-                h("h2", null, h(Icon, { name: "info", size: 16 }), " When to seek help"),
+                tags.length > 0 && h("ul", { className: "article-tags", "aria-label": "Related needs" }, tags.map(t => h("li", { key: t }, t)))),
+            h("section", { key: "steps", id: "guide-steps", className: "article-section", "aria-labelledby": "guide-steps-title" },
+                h("h2", { id: "guide-steps-title", tabIndex: -1 }, "What to do"),
+                h("ol", { className: "article-steps" }, m.care_steps.map((step, i) => h("li", { key: i },
+                    h("span", { className: "article-step-number", "aria-hidden": "true" }, i + 1),
+                    h("span", null, step))))),
+            h("aside", { key: "help", id: "guide-help", className: "article-callout caution", "aria-labelledby": "guide-help-title" },
+                h("h2", { id: "guide-help-title", tabIndex: -1 }, h(Icon, { name: "info", size: 18 }), "When to seek help"),
                 h("p", null, m.seek_help)),
-            m.scenarios.length > 0 && h("section", { key: "scenarios", className: "article-section" },
-                h("h2", null, "Example situations"),
-                h("ul", null, m.scenarios.map(text => h("li", { key: text }, text)))),
-            h("section", { key: "sources", className: "article-source" },
-                h("h2", null, "Sources"),
+            m.scenarios.length > 0 && h("section", { key: "scenarios", id: "guide-situations", className: "article-section", "aria-labelledby": "guide-situations-title" },
+                h("h2", { id: "guide-situations-title", tabIndex: -1 }, "Example situations"),
+                h("ul", { className: "article-situations" }, m.scenarios.map(text => h("li", { key: text }, text)))),
+            h("section", { key: "sources", id: "guide-sources", className: "article-source", "aria-labelledby": "guide-sources-title" },
+                h("h2", { id: "guide-sources-title", tabIndex: -1 }, "Sources"),
                 h("ul", { className: "article-source-list" },
-                    h("li", null,
-                        h("small", null, (SOURCE_TYPE_LABELS[m.source.type] || m.source.type) + ' \u00B7 ' + m.source.organization),
-                        link(m.source.url, m.source.title)),
-                    m.research.map(r => h("li", { key: r.id },
-                        h("small", null, (SOURCE_TYPE_LABELS[r.type] || r.type) + (r.year ? ' \u00B7 ' + r.year : '')),
-                        link(r.url, r.title)))),
+                    this.renderSourceLink(m.source.url, m.source.title, (SOURCE_TYPE_LABELS[m.source.type] || m.source.type) + ' \u00B7 ' + m.source.organization),
+                    m.research.map(r => this.renderSourceLink(r.url, r.title, (SOURCE_TYPE_LABELS[r.type] || r.type) + (r.year ? ' \u00B7 ' + r.year : ''), r.id))),
                 m.notes && h("p", { className: "article-note" }, h("strong", null, "Dataset note: "), m.notes)),
         ];
+    }
+    renderSourceLink(url, title, label, key) {
+        return h("li", { key: key || url },
+            h("a", { className: "article-source-link", href: url, target: "_blank", rel: "noopener noreferrer" },
+                h("small", null, label),
+                h("span", { className: "article-source-title" }, title),
+                h("span", { className: "article-source-host" }, sourceHost(url), h("span", { className: "visually-hidden" }, " (opens in a new tab)"), " \u2197")));
     }
     // A knowledge-database guide, with its body exactly as written.
     renderKnowledgeBody(k) {
         const host = sourceHost(k.source);
         return [
             h("div", { key: "body", className: "article-body" }, k.body),
-            h("section", { key: "source", className: "article-source" },
-                h("h2", null, "Source"),
+            h("section", { key: "source", id: "guide-sources", className: "article-source", "aria-labelledby": "guide-sources-title" },
+                h("h2", { id: "guide-sources-title", tabIndex: -1 }, "Source"),
                 host
-                    ? h("ul", { className: "article-source-list" }, h("li", null,
-                        h("small", null, host === 'pmc.ncbi.nlm.nih.gov' ? 'Published paper \u00B7 PubMed Central' : 'Source \u00B7 ' + host),
-                        h("a", { href: k.source, target: "_blank", rel: "noopener noreferrer" }, "Read the original source \u2197")))
+                    ? h("ul", { className: "article-source-list" },
+                        this.renderSourceLink(k.source, host === 'pmc.ncbi.nlm.nih.gov' ? 'Read the original paper' : 'Read the original source',
+                            host === 'pmc.ncbi.nlm.nih.gov' ? 'Published paper \u00B7 PubMed Central' : 'Source'))
                     : h("p", null, k.source || 'Published by a CareBridge administrator')),
         ];
+    }
+    jumpToSection(id) {
+        const heading = document.getElementById(id + '-title');
+        if (!heading) return;
+        heading.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+        heading.focus({ preventScroll: true });
     }
     renderGuideArticle(guide) {
         const sameTopic = this.guides().filter(g => g.topic === guide.topic);
         const index = sameTopic.findIndex(g => g.id === guide.id);
         const previous = sameTopic[index - 1], next = sameTopic[index + 1];
-        const related = sameTopic.filter(g => g.id !== guide.id).slice(0, 4);
+        const related = sameTopic.filter(g => g.id !== guide.id).slice(Math.max(0, index - 1), Math.max(0, index - 1) + 4);
         const backToTopic = () => this.setState({ knowledgeArticleId: null, knowledgeTopic: guide.topic, knowledgeQuery: '', knowledgePage: 1 });
+        const backToAll = () => this.setState({ knowledgeArticleId: null });
         const doc = guide.doc;
-        const reviewed = guide.kind === 'method' ? doc.review_status !== 'not_clinically_reviewed' : doc.reviewed;
-        const meta = guide.kind === 'method'
-            ? ['Care method ' + doc.id, 'From ' + doc.source.organization + ' guidance', reviewed ? null : 'Not clinically reviewed']
-            : [doc.stage, doc.demo ? 'Tutorial library' : 'Published guide', reviewed ? null : 'Clinical review pending'];
+        const isMethod = guide.kind === 'method';
+        const reviewed = isMethod ? doc.review_status !== 'not_clinically_reviewed' : doc.reviewed;
+        const facts = isMethod
+            ? [['Source', doc.source.organization], ['Steps', String(doc.care_steps.length)], ['Research', doc.research.length ? doc.research.length + (doc.research.length === 1 ? ' paper' : ' papers') : 'None linked'], ['Review', reviewed ? 'Clinically reviewed' : 'Not clinically reviewed']]
+            : [['Type', doc.demo ? 'Tutorial library' : 'Published guide'], ['Stage', doc.stage], ['Source', sourceHost(doc.source) || 'See below'], ['Review', reviewed ? 'Clinically reviewed' : 'Review pending']];
+        const contents = isMethod
+            ? [['guide-when', 'When this may help'], ['guide-steps', 'What to do'], ['guide-help', 'When to seek help'], doc.scenarios.length ? ['guide-situations', 'Example situations'] : null, ['guide-sources', 'Sources']].filter(Boolean)
+            : [];
+        const pagerCard = (target, direction) => target
+            ? h("button", { type: "button", className: 'article-pager-card ' + direction, onClick: () => this.openGuide(target.id),
+                "aria-label": (direction === 'previous' ? 'Previous guide: ' : 'Next guide: ') + target.title },
+                h("span", { className: "article-pager-arrow", "aria-hidden": "true" }, h(Icon, { name: "arrow", size: 18 })),
+                h("span", { className: "article-pager-text" },
+                    h("small", null, direction === 'previous' ? 'Previous' : 'Next'),
+                    h("strong", null, target.title)))
+            : h("button", { type: "button", className: 'article-pager-card ' + direction + ' is-end', onClick: backToTopic },
+                h("span", { className: "article-pager-arrow", "aria-hidden": "true" }, h(Icon, { name: "grid", size: 18 })),
+                h("span", { className: "article-pager-text" },
+                    h("small", null, direction === 'previous' ? 'This is the first guide' : 'You reached the last guide'),
+                    h("strong", null, 'All ' + guide.topic + ' guides')));
         return h("div", { className: "page care-workspace knowledge-page" },
             h("nav", { className: "guide-breadcrumb", "aria-label": "Breadcrumb" },
-                h("button", { type: "button", onClick: () => this.setState({ knowledgeArticleId: null }) }, "Care guides"),
-                h("span", { "aria-hidden": "true" }, " / "),
-                h("button", { type: "button", onClick: backToTopic }, guide.topic)),
+                h("ol", null,
+                    h("li", null, h("button", { type: "button", onClick: backToAll }, "Care guides")),
+                    h("li", null, h("button", { type: "button", onClick: backToTopic }, guide.topic)),
+                    h("li", { "aria-current": "page" }, guide.title))),
             h("div", { className: "guide-article-layout" },
-                h("article", { className: "knowledge-article" },
-                    h("p", { className: "guide-eyebrow" }, guide.topic),
-                    h("h1", { tabIndex: -1 }, guide.title),
-                    h("p", { className: "guide-meta" }, meta.filter(Boolean).join(' \u00B7 ')),
-                    guide.kind === 'method' ? this.renderMethodBody(doc) : this.renderKnowledgeBody(doc),
-                    h("div", { className: "article-actions" },
-                        h("button", { type: "button", className: "btn btn-primary", onClick: () => this.askAboutGuide(guide) },
-                            h(Icon, { name: "chat", size: 16 }), " Ask the assistant about this"),
-                        h("button", { type: "button", className: "btn btn-outline", onClick: () => this.setState({ knowledgeArticleId: null }) }, "All care guides")),
-                    (previous || next) && h("nav", { className: "article-pager", "aria-label": "More in " + guide.topic },
-                        previous ? h("button", { type: "button", onClick: () => this.openGuide(previous.id) }, h("small", null, "\u2190 Previous"), h("span", null, previous.title)) : h("span", null),
-                        next ? h("button", { type: "button", onClick: () => this.openGuide(next.id) }, h("small", null, "Next \u2192"), h("span", null, next.title)) : h("span", null))),
-                related.length > 0 && h("aside", { className: "guide-related", "aria-labelledby": "related-title" },
-                    h("h2", { id: "related-title" }, "More on " + guide.topic),
-                    h("ul", null, related.map(g => h("li", { key: g.id },
-                        h("button", { type: "button", onClick: () => this.openGuide(g.id) },
-                            h("strong", null, g.title), h("small", null, g.teaser))))),
-                    h("button", { type: "button", className: "text-link", onClick: backToTopic }, "See all " + guide.topic + " guides \u2192"))));
+                h("article", { className: "knowledge-article", "aria-labelledby": "guide-title" },
+                    h("header", { className: "article-header" },
+                        h("p", { className: "guide-eyebrow" }, guide.topic, isMethod ? h("span", { className: "article-id" }, doc.id) : null),
+                        h("h1", { id: "guide-title", tabIndex: -1 }, guide.title),
+                        h("dl", { className: "article-facts" }, facts.map(([term, value]) => h("div", { key: term, className: term === 'Review' && !reviewed ? 'is-caution' : '' },
+                            h("dt", null, term), h("dd", null, value))))),
+                    isMethod ? this.renderMethodBody(doc) : this.renderKnowledgeBody(doc),
+                    h("section", { className: "article-ask", "aria-labelledby": "article-ask-title" },
+                        h("div", { className: "article-ask-icon", "aria-hidden": "true" }, h(Icon, { name: "chat", size: 22 })),
+                        h("div", { className: "article-ask-text" },
+                            h("h2", { id: "article-ask-title" }, "Questions about your situation?"),
+                            h("p", null, "Ask the CareBridge assistant about this guide. It answers from the same sources and is not medical advice.")),
+                        h("button", { type: "button", className: "btn btn-primary", onClick: () => this.askAboutGuide(guide) }, "Ask about this guide")),
+                    h("nav", { className: "article-pager", "aria-label": "More " + guide.topic + " guides" },
+                        h("div", { className: "article-pager-head" },
+                            h("span", null, "Keep reading in ", h("strong", null, guide.topic)),
+                            h("span", { className: "article-pager-count" }, 'Guide ' + (index + 1) + ' of ' + sameTopic.length)),
+                        h("div", { className: "article-pager-progress", role: "progressbar", "aria-label": "Position in " + guide.topic + " guides",
+                            "aria-valuemin": 1, "aria-valuemax": sameTopic.length, "aria-valuenow": index + 1 },
+                            h("span", { style: { width: ((index + 1) / sameTopic.length * 100) + '%' } })),
+                        h("div", { className: "article-pager-cards" }, pagerCard(previous, 'previous'), pagerCard(next, 'next')),
+                        h("button", { type: "button", className: "text-link article-pager-all", onClick: backToAll }, "Browse all care guides"))),
+                h("aside", { className: "guide-sidebar" },
+                    contents.length > 0 && h("nav", { className: "guide-toc", "aria-labelledby": "toc-title" },
+                        h("h2", { id: "toc-title" }, "On this page"),
+                        h("ol", null, contents.map(([id, label]) => h("li", { key: id },
+                            h("button", { type: "button", onClick: () => this.jumpToSection(id) }, label))))),
+                    related.length > 0 && h("section", { className: "guide-related", "aria-labelledby": "related-title" },
+                        h("h2", { id: "related-title" }, "More on " + guide.topic),
+                        h("ul", null, related.map(g => h("li", { key: g.id },
+                            h("button", { type: "button", onClick: () => this.openGuide(g.id) },
+                                h("strong", null, g.title), h("small", null, g.teaser))))),
+                        h("button", { type: "button", className: "text-link", onClick: backToTopic }, "See all " + guide.topic + " guides \u2192")))));
     }
     openChat() {
         if (this.state.chatOpen) return;
@@ -1748,7 +1802,7 @@ class App extends React.Component {
                                 c.id,
                                 "] ",
                                 this.findGuide(c.id)
-                                    ? h("button", { type: "button", className: "citation-guide-link", title: "Read the full care guide", onClick: () => this.openGuideFromChat(c.id) }, c.title)
+                                    ? h("button", { type: "button", className: "citation-guide-link", title: "Read the full care guide", onClick: () => this.goToGuide(c.id) }, c.title)
                                     : c.title,
                                 /^https:\/\//.test(c.source) && h("a", { href: c.source, target: "_blank", rel: "noopener noreferrer" }, " Read original source"))),
                             h("span", { className: "retrieval-note" }, m.mode === 'translation_llm' ? 'Sources from the previous answer' : m.mode === 'knowledge_search_llm' ? 'LLM generated from knowledge database documents' : m.mode === 'knowledge_search' ? 'Knowledge database document text' : m.mode === 'rag_llm' ? 'LLM generated with retrieved context' : m.mode === 'embedding_retrieval' ? 'Local BGE-M3 semantic retrieval' : 'Offline retrieval excerpts (LLM not configured)')))); }),

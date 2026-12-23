@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import logging
 import os
 import re
 import secrets
@@ -3403,9 +3404,26 @@ def seed_demo():
         db.commit()
 
 
+def seed_family_demos():
+    """Create the three family demo accounts behind the login buttons when DEMO_SEED is on."""
+    if not DEMO_SEED:
+        return
+    if str(ROOT) not in sys.path:
+        sys.path.insert(0, str(ROOT))
+    from scripts import seed_family_demos as family_demos
+    # The script defines this table itself, so initialize_schema() has not created it.
+    family_demos.DemoRecentStatusSeed.__table__.create(bind=engine, checkfirst=True)
+    try:
+        family_demos.seed_all(SessionLocal, recent_status=True)
+    except IntegrityError:
+        # Another worker imported the same accounts at the same moment; its data is kept.
+        logging.getLogger(__name__).info('Family demo accounts were imported concurrently')
+
+
 @app.on_event('startup')
 def on_startup():
     seed_demo()
+    seed_family_demos()
 
 
 @app.get('/')

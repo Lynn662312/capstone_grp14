@@ -565,7 +565,9 @@ function routeFromPath(pathname) {
     if (parts[0] === 'circles' && parts.length === 3 && parts[2] === 'logs' && numeric(parts[1])) return { view: 'logs', circleId: numeric(parts[1]) };
     if (parts[0] === 'chat' && parts.length === 2 && /^[a-f0-9]{32}$/.test(parts[1])) return { view: 'chat', chatId: parts[1] };
     if (parts[0] === 'knowledge' && parts.length === 2 && (numeric(parts[1]) || /^METHOD-\d{3}$/.test(parts[1]))) return { view: 'knowledge', articleId: numeric(parts[1]) || parts[1] };
-    if (parts[0] === 'admin' && parts.length === 2 && ['questions', 'guides', 'services', 'security'].includes(parts[1])) return { view: 'admin', adminSection: parts[1] };
+    if (parts[0] === 'admin' && parts.length === 2 && ['questions', 'guides', 'services', 'security', 'admins'].includes(parts[1])) return { view: 'admin', adminSection: parts[1] };
+    // The guide editor: /admin/guides/new and /admin/guides/{id}.
+    if (parts[0] === 'admin' && parts.length === 3 && parts[1] === 'guides' && (parts[2] === 'new' || numeric(parts[2]))) return { view: 'admin', adminSection: 'guides/' + parts[2] };
     const view = parts.length === 1 && Object.keys(VIEW_PATHS).find(key => VIEW_PATHS[key] === '/' + parts[0]);
     return view ? { view } : { view: 'overview', unknown: true };
 }
@@ -687,8 +689,10 @@ class App extends React.Component {
         };
         this.updateTitle = () => {
             const article = this.state.view === 'knowledge' && this.state.knowledgeArticleId && this.findGuide(this.state.knowledgeArticleId);
-            const adminTitles = { questions: 'Unanswered questions', guides: 'Manage care guides', services: 'Service listings', security: 'Security and audit' };
-            const pageTitle = this.state.view === 'admin' && adminTitles[this.state.adminSection] ? adminTitles[this.state.adminSection] : VIEW_TITLES[this.state.view] || 'Home';
+            const adminTitles = { questions: 'Unanswered questions', guides: 'Manage care guides', 'guides/new': 'New care guide', services: 'Service listings', security: 'Security and audit', admins: 'Administrators' };
+            const adminSection = this.state.adminSection || '';
+            const adminTitle = adminTitles[adminSection] || (adminSection.startsWith('guides/') ? 'Edit care guide' : '');
+            const pageTitle = this.state.view === 'admin' && adminTitle ? adminTitle : VIEW_TITLES[this.state.view] || 'Home';
             document.title = (this.state.resourceDetail ? cleanDisplayLabel(this.state.resourceDetail.name) : article ? article.title : pageTitle) + ' \u00B7 CareBridge';
         };
         this.syncUrl = (replace) => {

@@ -15,6 +15,35 @@
         "title": "AccountDeleteIn",
         "type": "object"
       },
+      "AdminAccountIn": {
+        "properties": {
+          "email": {
+            "maxLength": 200,
+            "minLength": 3,
+            "title": "Email",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 2,
+            "title": "Name",
+            "type": "string"
+          },
+          "password": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Password",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "email",
+          "password"
+        ],
+        "title": "AdminAccountIn",
+        "type": "object"
+      },
       "AgentItem": {
         "properties": {
           "item_id": {
@@ -1748,6 +1777,18 @@
             ],
             "title": "Knowledge Id"
           },
+          "remark": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remark"
+          },
           "resolved": {
             "anyOf": [
               {
@@ -1763,10 +1804,9 @@
             "anyOf": [
               {
                 "enum": [
-                  "new",
-                  "planned",
-                  "answered",
-                  "dismissed"
+                  "review",
+                  "done",
+                  "removed"
                 ],
                 "type": "string"
               },
@@ -1861,6 +1901,67 @@
           }
         },
         "summary": "Homepage"
+      }
+    },
+    "/api/admin/administrators": {
+      "get": {
+        "operationId": "admin_list_administrators_api_admin_administrators_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Admin List Administrators"
+      },
+      "post": {
+        "description": "Create another administrator account. It manages public content only, like every admin.",
+        "operationId": "admin_create_administrator_api_admin_administrators_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminAccountIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Admin Create Administrator"
       }
     },
     "/api/admin/knowledge": {
@@ -2344,6 +2445,20 @@
       "get": {
         "description": "System-level security telemetry and audit chain verification (excludes private circle contents).",
         "operationId": "admin_security_audit_api_admin_security_audit_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 200,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -2352,6 +2467,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "security": [
@@ -2416,8 +2541,31 @@
         "summary": "Admin List Unanswered Questions"
       }
     },
+    "/api/admin/unanswered-questions/counts": {
+      "get": {
+        "description": "How many questions are in each status, for the filter tabs.",
+        "operationId": "admin_count_unanswered_questions_api_admin_unanswered_questions_counts_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Admin Count Unanswered Questions"
+      }
+    },
     "/api/admin/unanswered-questions/{question_id}": {
       "patch": {
+        "description": "Set a question's status (review, done or removed), its remark, or the guide that answers it.",
         "operationId": "admin_resolve_unanswered_question_api_admin_unanswered_questions__question_id__patch",
         "parameters": [
           {

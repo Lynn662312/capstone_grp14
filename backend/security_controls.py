@@ -648,8 +648,10 @@ def define_security_models(Base):
         question_hash: Mapped[str] = mapped_column(String(64), default='', index=True)
         times_asked: Mapped[int] = mapped_column(Integer, default=1)
         last_asked_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
-        status: Mapped[str] = mapped_column(String(16), default='new')
+        # review (still to do), done or removed; remark is the administrator's note.
+        status: Mapped[str] = mapped_column(String(16), default='review')
         knowledge_id: Mapped[int | None] = mapped_column(Integer, nullable=True, default=None)
+        remark: Mapped[str] = mapped_column(String(500), default='')
 
     class UserTotp(Base):
         """Optional RFC 6238 TOTP two-factor state with AES-256-GCM encrypted secret."""

@@ -57,6 +57,8 @@ Refresh it with `python scripts/export_openapi.py` when API routes/models change
 
 | Method | Path |
 | --- | --- |
+| GET | `/api/admin/administrators` |
+| POST | `/api/admin/administrators` |
 | POST | `/api/admin/knowledge` |
 | DELETE | `/api/admin/knowledge/{knowledge_id}` |
 | PUT | `/api/admin/knowledge/{knowledge_id}` |
@@ -70,6 +72,7 @@ Refresh it with `python scripts/export_openapi.py` when API routes/models change
 | PATCH | `/api/admin/security-alerts/{alert_id}` |
 | GET | `/api/admin/security-audit` |
 | GET | `/api/admin/unanswered-questions` |
+| GET | `/api/admin/unanswered-questions/counts` |
 | PATCH | `/api/admin/unanswered-questions/{question_id}` |
 | POST | `/api/agent/care-log-drafts` |
 | POST | `/api/agent/care-log-drafts/{draft_id}/confirm` |
@@ -187,9 +190,10 @@ unchanged.
 
 ## Platform administrators
 
-An account with role `admin` manages public content and anonymous feedback
-only. It signs in to its own console (`/admin`); caregiver pages such as `/`,
-`/circles` or `/chat` open the console instead.
+An account with role `admin` manages public content, anonymous feedback and
+other administrator accounts only. It signs in to its own console (`/admin`),
+which uses the caregiver site's look; caregiver pages such as `/`, `/circles`
+or `/chat` open the console instead.
 
 - **No private family data.** An administrator cannot create a care circle
   (`POST /api/circles` returns 403), cannot be added to one (`POST
@@ -206,17 +210,38 @@ only. It signs in to its own console (`/admin`); caregiver pages such as `/`,
   question is stored for review without the account, circle, IP address or
   session. Before storing, MyKad numbers, phone numbers, emails and addresses
   are replaced with `[REDACTED_…]`, and the asker's own name and the names of
-  the people in their care circles with `[NAME]`. Repeats of an open question
-  (matched by a SHA-256 of the scrubbed text) raise `times_asked` instead of
-  adding a row, and dates are kept to the day.
-  `GET /api/admin/unanswered-questions?status=new|planned|answered|dismissed|all`
-  lists them, most asked first, as `{id, redacted_question, language,
-  source_mode, reason, pii_redacted, times_asked, status, knowledge_id,
-  resolved, created_at, last_asked}` (dates as `YYYY-MM-DD`).
-  `PATCH /api/admin/unanswered-questions/{id}` takes `{"status": ...,
-  "knowledge_id": ...}`; `answered` needs the guide that answers it, and
-  removing that guide reopens the question. `{"resolved": true}` still closes
-  a question.
+  the people in their care circles with `[NAME]`. Repeats of a question still
+  under review (matched by a SHA-256 of the scrubbed text) raise `times_asked`
+  instead of adding a row, and dates are kept to the day.
+  Each question is `review` (still to do), `done` or `removed`, with an
+  administrator's `remark` of up to 500 characters.
+  `GET /api/admin/unanswered-questions?status=review|done|removed|all` lists
+  them, most asked first, as `{id, redacted_question, language, source_mode,
+  reason, pii_redacted, times_asked, status, remark, knowledge_id, resolved,
+  created_at, last_asked}` (dates as `YYYY-MM-DD`); without `status` it lists
+  `review`. `GET /api/admin/unanswered-questions/counts` returns
+  `{review, done, removed, all}`.
+  `PATCH /api/admin/unanswered-questions/{id}` takes any of `{"status",
+  "remark", "knowledge_id"}` (the guide that answers it). Removing that guide
+  sends the question back to `review`. `{"resolved": true}` still closes a
+  question. Statuses saved before this scheme (`new`, `planned`, `answered`,
+  `dismissed`) are renamed at startup.
+- **Activity log.** `GET /api/admin/security-audit?limit=1..500` (default 200)
+  returns the newest entries that are not about a care circle, each as
+  `{id, event_type, outcome, target_type, target_id, details, actor,
+  entry_hash, created_at}`. `created_at` is UTC. `actor` is `{kind, name,
+  detail}`: administrators are named with their email; other accounts appear
+  as "Caregiver account #id" with a masked email (`s•••@example.com`);
+  `system` and `unknown` cover automatic checks and sign-ins to an unknown
+  email. `details` is filled only for changes to guides, listings, questions,
+  alerts and administrator accounts. Publishing, editing and removing guides
+  and listings, verifying listings, and question updates are all logged.
+- **Administrator accounts.** `GET /api/admin/administrators` lists
+  `{id, name, email, is_you}`. `POST /api/admin/administrators` with
+  `{name, email, password}` creates another administrator (201). The password
+  needs at least 10 characters and passes the same checks as sign-up; an email
+  that already has an account is refused with 409, because turning a caregiver
+  into an administrator would cut them off from their family's care circle.
 
 ## Page URLs
 
@@ -227,7 +252,8 @@ the app for them so a refresh or bookmark reopens the same page: `/`,
 such as `METHOD-006`, or the number of an administrator-published guide), `/chat`,
 `/chat/{session_id}`, `/schedule`, `/circles`, `/circles/{id}`,
 `/circles/{id}/logs`, `/care-logs`, `/agent`, `/profile`, `/privacy`, `/admin`,
-`/admin/questions`, `/admin/guides`, `/admin/services`, `/admin/security`.
+`/admin/questions`, `/admin/guides`, `/admin/guides/new`, `/admin/guides/{id}`
+(the guide editor), `/admin/services`, `/admin/security`, `/admin/admins`.
 
 ## Existing domain shapes
 

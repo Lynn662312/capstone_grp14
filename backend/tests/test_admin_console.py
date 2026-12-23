@@ -62,7 +62,7 @@ def test_unanswered_questions_are_anonymous_and_grouped(client):
     assert len(rows) == 2
 
     admin = sign_in(client, 'admin@demo.local')
-    queue = client.get('/api/admin/unanswered-questions?status=new', headers=admin).json()
+    queue = client.get('/api/admin/unanswered-questions?status=review', headers=admin).json()
     item = next(q for q in queue if 'Penang ferry' in q['redacted_question'])
     for secret in ('Sarah', 'Aida', '012-345', '6789'):
         assert secret not in item['redacted_question']
@@ -76,28 +76,95 @@ def test_unanswered_questions_are_anonymous_and_grouped(client):
     assert client.get('/api/admin/unanswered-questions', headers=caregiver).status_code == 403
 
 
-def test_question_workflow_links_guides(client):
+def test_question_status_remark_and_counts(client):
     admin = sign_in(client, 'admin@demo.local')
-    item = next(q for q in client.get('/api/admin/unanswered-questions?status=new', headers=admin).json() if 'zzz ferry' in q['redacted_question'])
+    item = next(q for q in client.get('/api/admin/unanswered-questions?status=review', headers=admin).json() if 'zzz ferry' in q['redacted_question'])
     path = f"/api/admin/unanswered-questions/{item['id']}"
+    before = client.get('/api/admin/unanswered-questions/counts', headers=admin).json()
+    assert before['all'] == before['review'] + before['done'] + before['removed']
 
-    assert client.patch(path, headers=admin, json={'status': 'answered'}).status_code == 422
-    assert client.patch(path, headers=admin, json={'status': 'planned'}).json()['status'] == 'planned'
+    noted = client.patch(path, headers=admin, json={'remark': '  Covered next month  '}).json()
+    assert noted['remark'] == 'Covered next month' and noted['status'] == 'review'
+    done = client.patch(path, headers=admin, json={'status': 'done'}).json()
+    assert done['status'] == 'done' and done['resolved'] is True and done['remark'] == 'Covered next month'
+    after = client.get('/api/admin/unanswered-questions/counts', headers=admin).json()
+    assert after['review'] == before['review'] - 1 and after['done'] == before['done'] + 1
+    assert all(q['id'] != item['id'] for q in client.get('/api/admin/unanswered-questions', headers=admin).json())
+    assert client.patch(path, headers=admin, json={'status': 'planned'}).status_code == 422
+    assert client.patch(path, headers=admin, json={'remark': 'x' * 501}).status_code == 422
 
     guide = client.post('/api/admin/knowledge', headers=admin, json={
         'title': 'Travelling by ferry with dementia', 'topic': 'Planning', 'stage': 'All stages',
         'body': 'Plan the trip at a calm time of day and keep familiar items close.', 'source': 'https://example.test/ferry'}).json()
-    answered = client.patch(path, headers=admin, json={'status': 'answered', 'knowledge_id': guide['id']}).json()
-    assert answered['status'] == 'answered' and answered['knowledge_id'] == guide['id'] and answered['resolved'] is True
-    assert all(q['id'] != item['id'] for q in client.get('/api/admin/unanswered-questions', headers=admin).json())
+    linked = client.patch(path, headers=admin, json={'status': 'done', 'knowledge_id': guide['id']}).json()
+    assert linked['knowledge_id'] == guide['id']
+    assert client.patch(path, headers=admin, json={'knowledge_id': 999999}).status_code == 404
 
-    # Removing the guide reopens the question it answered.
+    # Removing the guide sends the question back to review.
     assert client.delete(f"/api/admin/knowledge/{guide['id']}", headers=admin).status_code == 204
     reopened = next(q for q in client.get('/api/admin/unanswered-questions?status=all', headers=admin).json() if q['id'] == item['id'])
-    assert reopened['status'] == 'new' and reopened['knowledge_id'] is None
+    assert reopened['status'] == 'review' and reopened['knowledge_id'] is None
 
     # The older {"resolved": true} request still closes a question.
-    assert client.patch(path, headers=admin, json={'resolved': True}).json()['status'] == 'dismissed'
+    assert client.patch(path, headers=admin, json={'resolved': True}).json()['status'] == 'removed'
+    caregiver = sign_in(client, 'caregiver@demo.local')
+    assert client.patch(path, headers=caregiver, json={'status': 'review'}).status_code == 403
+    assert client.get('/api/admin/unanswered-questions/counts', headers=caregiver).status_code == 403
+
+
+def test_older_statuses_are_renamed_at_startup(client):
+    from backend.app import SessionLocal, UnansweredQuestion, group_unanswered_questions
+    with SessionLocal() as db, db.begin():
+        rows = [UnansweredQuestion(redacted_question=f'legacy question {status}', status=status, question_hash=status) for status in ('new', 'planned', 'answered', 'dismissed')]
+        db.add_all(rows)
+    group_unanswered_questions()
+    with SessionLocal() as db:
+        found = {r.redacted_question: r.status for r in db.query(UnansweredQuestion).filter(UnansweredQuestion.redacted_question.like('legacy question %'))}
+    assert found == {'legacy question new': 'review', 'legacy question planned': 'review',
+                     'legacy question answered': 'done', 'legacy question dismissed': 'removed'}
+
+
+def test_activity_log_says_who_and_when(client):
+    admin = sign_in(client, 'admin@demo.local')
+    client.post('/api/auth/login', json={'email': 'caregiver@demo.local', 'password': 'wrong-password-1'})
+    guide = client.post('/api/admin/knowledge', headers=admin, json={
+        'title': 'Audit trail example guide', 'topic': 'General', 'stage': 'All stages',
+        'body': 'Example text long enough to publish as a guide.', 'source': ''}).json()
+    events = client.get('/api/admin/security-audit', headers=admin).json()['system_events']
+    created = next(e for e in events if e['event_type'] == 'knowledge.created' and e['target_id'] == str(guide['id']))
+    assert created['actor'] == {'kind': 'admin', 'name': 'CareBridge Admin', 'detail': 'admin@demo.local'}
+    assert created['details'] == {'title': 'Audit trail example guide'}
+    assert created['created_at'][:4].isdigit() and 'T' in created['created_at']
+
+    # Caregivers are shown by account number and a masked email, with no details.
+    failed = next(e for e in events if e['event_type'] == 'auth.login.failed')
+    assert failed['actor']['kind'] == 'member' and failed['actor']['name'].startswith('Caregiver account #')
+    assert failed['actor']['detail'].startswith('c\u2022\u2022\u2022@') and 'caregiver@' not in failed['actor']['detail']
+    assert failed['details'] == {}
+    assert len(client.get('/api/admin/security-audit?limit=3', headers=admin).json()['system_events']) == 3
+
+
+def test_admins_can_add_administrators(client):
+    admin = sign_in(client, 'admin@demo.local')
+    caregiver = sign_in(client, 'caregiver@demo.local')
+    body = {'name': 'Second Admin', 'email': 'Second.Admin@Demo.local', 'password': 'Kopi-Peng-Rainy-41'}
+    assert client.post('/api/admin/administrators', headers=caregiver, json=body).status_code == 403
+    assert client.post('/api/admin/administrators', headers=admin, json={**body, 'password': 'Short-1x'}).status_code == 422
+    assert client.post('/api/admin/administrators', headers=admin, json={**body, 'password': 'password123'}).status_code == 422
+    # An email that already belongs to a caregiver is refused, so nobody loses their family's records.
+    assert client.post('/api/admin/administrators', headers=admin, json={**body, 'email': 'caregiver@demo.local'}).status_code == 409
+
+    created = client.post('/api/admin/administrators', headers=admin, json=body)
+    assert created.status_code == 201 and created.json()['email'] == 'second.admin@demo.local'
+    listed = client.get('/api/admin/administrators', headers=admin).json()
+    assert {a['email'] for a in listed} >= {'admin@demo.local', 'second.admin@demo.local'}
+    assert [a['is_you'] for a in listed if a['email'] == 'admin@demo.local'] == [True]
+
+    second = sign_in(client, 'second.admin@demo.local', 'Kopi-Peng-Rainy-41')
+    assert client.get('/api/auth/me', headers=second).json()['role'] == 'admin'
+    assert client.get('/api/circles', headers=second).json() == []
+    events = client.get('/api/admin/security-audit', headers=second).json()['system_events']
+    assert any(e['event_type'] == 'admin.account_created' and e['details'] == {'name': 'Second Admin'} for e in events)
 
 
 def test_clinical_check_is_recorded_and_cleared_by_edits(client):
@@ -116,6 +183,6 @@ def test_clinical_check_is_recorded_and_cleared_by_edits(client):
 
 
 def test_admin_pages_serve_the_app(client):
-    for path in ('/admin', '/admin/questions', '/admin/guides', '/admin/services', '/admin/security'):
+    for path in ('/admin', '/admin/questions', '/admin/guides', '/admin/guides/new', '/admin/guides/12', '/admin/services', '/admin/security', '/admin/admins'):
         assert 'CareBridge' in client.get(path).text
     assert 'class AdminConsole' in client.get('/static/admin-console.js').text

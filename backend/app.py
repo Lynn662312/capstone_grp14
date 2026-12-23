@@ -424,8 +424,15 @@ class AccountDeleteIn(BaseModel):
 
 class UnansweredResolveIn(BaseModel):
     resolved: Optional[bool] = None
-    status: Optional[Literal['new', 'planned', 'answered', 'dismissed']] = None
+    status: Optional[Literal['review', 'done', 'removed']] = None
+    remark: Optional[str] = Field(default=None, max_length=500)
     knowledge_id: Optional[int] = None
+
+
+class AdminAccountIn(BaseModel):
+    name: str = Field(min_length=2, max_length=100)
+    email: str = Field(min_length=3, max_length=200)
+    password: str = Field(min_length=1, max_length=200)
 
 
 class ReviewedIn(BaseModel):
@@ -1717,7 +1724,7 @@ def record_unanswered_question(db: Session, question: str, language: str | None,
     today = datetime.combine(date.today(), datetime.min.time())
     fingerprint = question_fingerprint(scrubbed)
     existing = db.scalar(select(UnansweredQuestion).where(
-        UnansweredQuestion.question_hash == fingerprint, UnansweredQuestion.status.in_(('new', 'planned'))).limit(1))
+        UnansweredQuestion.question_hash == fingerprint, UnansweredQuestion.status == 'review').limit(1))
     if existing:
         existing.times_asked = (existing.times_asked or 1) + 1
         existing.last_asked_at = today
@@ -1732,7 +1739,7 @@ def record_unanswered_question(db: Session, question: str, language: str | None,
             question_hash=fingerprint,
             times_asked=1,
             last_asked_at=today,
-            status='new',
+            status='review',
         ))
     db.flush()
 
@@ -3226,7 +3233,7 @@ def admin_overview(db: Session = Depends(db_session), user: User = Depends(admin
             'verified_resources': db.scalar(select(func.count(Resource.id)).where(Resource.deleted.is_(False), Resource.verified.is_(True))),
             'knowledge_documents': db.scalar(select(func.count(Knowledge.id)).where(Knowledge.deleted.is_(False))),
             'care_circles': db.scalar(select(func.count(Circle.id))),
-            'unanswered_questions': db.scalar(select(func.count(UnansweredQuestion.id)).where(UnansweredQuestion.resolved.is_(False))),
+            'unanswered_questions': db.scalar(select(func.count(UnansweredQuestion.id)).where(UnansweredQuestion.status == 'review')),
             'security_events': db.scalar(select(func.count(SecurityAuditLog.id))),
             'open_security_alerts': db.scalar(select(func.count(SecurityAlert.id)).where(SecurityAlert.status == 'open')) or 0}
 
@@ -3313,8 +3320,18 @@ UNANSWERED_SOURCES = {
 }
 
 
+# Statuses written before the review / done / removed scheme.
+LEGACY_QUESTION_STATUS = {'new': 'review', 'planned': 'review', 'answered': 'done', 'dismissed': 'removed'}
+QUESTION_STATUSES = ('review', 'done', 'removed')
+
+
+def question_status(row) -> str:
+    status = LEGACY_QUESTION_STATUS.get(row.status or '', row.status or '')
+    return status if status in QUESTION_STATUSES else ('removed' if row.resolved else 'review')
+
+
 def unanswered_out(row) -> dict:
-    status = row.status or ('dismissed' if row.resolved else 'new')
+    status = question_status(row)
     last = row.last_asked_at or row.created_at
     return {
         'id': row.id,
@@ -3325,8 +3342,9 @@ def unanswered_out(row) -> dict:
         'pii_redacted': row.pii_redacted,
         'times_asked': row.times_asked or 1,
         'status': status,
+        'remark': row.remark or '',
         'knowledge_id': row.knowledge_id,
-        'resolved': status in ('answered', 'dismissed'),
+        'resolved': status != 'review',
         # Day only: exact times could be matched against other records.
         'created_at': row.created_at.date().isoformat(),
         'last_asked': last.date().isoformat(),
@@ -3342,12 +3360,21 @@ def admin_list_unanswered_questions(
 ):
     """Anonymous questions the guides could not answer, most asked first."""
     stmt = select(UnansweredQuestion)
-    if status_filter in ('new', 'planned', 'answered', 'dismissed'):
+    if status_filter in QUESTION_STATUSES:
         stmt = stmt.where(UnansweredQuestion.status == status_filter)
     elif status_filter != 'all' and not include_resolved:
-        stmt = stmt.where(UnansweredQuestion.resolved.is_(False))
-    rows = db.scalars(stmt.order_by(UnansweredQuestion.times_asked.desc(), UnansweredQuestion.id.desc()).limit(200)).all()
+        stmt = stmt.where(UnansweredQuestion.status == 'review')
+    rows = db.scalars(stmt.order_by(UnansweredQuestion.times_asked.desc(), UnansweredQuestion.id.desc()).limit(300)).all()
     return [unanswered_out(r) for r in rows]
+
+
+@app.get('/api/admin/unanswered-questions/counts')
+def admin_count_unanswered_questions(db: Session = Depends(db_session), user: User = Depends(admin_user)):
+    """How many questions are in each status, for the filter tabs."""
+    rows = dict(db.execute(select(UnansweredQuestion.status, func.count(UnansweredQuestion.id)).group_by(UnansweredQuestion.status)).all())
+    counts = {status: int(rows.get(status, 0)) for status in QUESTION_STATUSES}
+    counts['all'] = sum(int(n) for n in rows.values())
+    return counts
 
 
 @app.patch('/api/admin/unanswered-questions/{question_id}')
@@ -3357,6 +3384,7 @@ def admin_resolve_unanswered_question(
     db: Session = Depends(db_session),
     user: User = Depends(admin_user),
 ):
+    """Set a question's status (review, done or removed), its remark, or the guide that answers it."""
     row = db.get(UnansweredQuestion, question_id)
     if not row:
         raise HTTPException(404, 'Unanswered question entry not found')
@@ -3368,21 +3396,83 @@ def admin_resolve_unanswered_question(
     if data.status:
         status = data.status
     elif data.resolved is not None:
-        status = 'answered' if data.resolved and row.knowledge_id else 'dismissed' if data.resolved else 'new'
+        status = ('done' if row.knowledge_id else 'removed') if data.resolved else 'review'
+    elif data.remark is not None or data.knowledge_id is not None:
+        status = question_status(row)
     else:
-        status = 'dismissed'
-    if status == 'answered' and not row.knowledge_id:
-        raise HTTPException(422, 'Link the care guide that answers this question')
-    if status in ('new', 'planned', 'dismissed') and data.knowledge_id is None:
-        row.knowledge_id = None if status != 'planned' else row.knowledge_id
+        status = 'removed'
+    if status != 'done' and data.knowledge_id is None:
+        row.knowledge_id = None
+    changes = {}
+    if status != question_status(row):
+        changes['status'] = status
+    if data.remark is not None and data.remark.strip() != (row.remark or ''):
+        row.remark = data.remark.strip()
+        changes['remark_changed'] = True
     row.status = status
-    row.resolved = status in ('answered', 'dismissed')
+    row.resolved = status != 'review'
+    if changes or data.knowledge_id is not None:
+        record_audit_event(db, SecurityAuditLog, event_type='question.updated', actor_user_id=user.id,
+                           target_type='unanswered_question', target_id=row.id,
+                           details={**changes, **({'knowledge_id': row.knowledge_id} if data.knowledge_id is not None else {})})
     db.commit()
     return unanswered_out(row)
 
 
+# Who did something, for the audit log. Administrators are named; other accounts
+# show only their number and a masked email, because the log is about account
+# security, not about the people using the site.
+def mask_email(email_value: str) -> str:
+    local, _, domain = (email_value or '').partition('@')
+    return (local[:1] + '\u2022\u2022\u2022@' + domain) if domain else '\u2022\u2022\u2022'
+
+
+def audit_actor(db: Session, actor_id: int | None, event_type: str, cache: dict) -> dict:
+    if actor_id is None:
+        if event_type.startswith('auth.'):
+            return {'kind': 'unknown', 'name': 'Unknown account', 'detail': 'No matching account'}
+        return {'kind': 'system', 'name': 'System', 'detail': 'Automatic check'}
+    if actor_id not in cache:
+        account = db.get(User, actor_id)
+        if account is None:
+            cache[actor_id] = {'kind': 'deleted', 'name': 'Deleted account', 'detail': 'Account #' + str(actor_id)}
+        elif account.role == 'admin':
+            cache[actor_id] = {'kind': 'admin', 'name': account.name, 'detail': account.email}
+        else:
+            cache[actor_id] = {'kind': 'member', 'name': 'Caregiver account #' + str(account.id), 'detail': mask_email(account.email)}
+    return cache[actor_id]
+
+
+# Details are shown only for changes to public content and administration.
+AUDIT_DETAIL_PREFIXES = ('knowledge.', 'resource.', 'question.', 'admin.', 'security_alert.')
+
+
+def audit_event_out(db: Session, row, cache: dict) -> dict:
+    details = {}
+    if row.event_type.startswith(AUDIT_DETAIL_PREFIXES):
+        try:
+            details = json.loads(row.detail_json or '{}')
+        except json.JSONDecodeError:
+            details = {}
+    return {
+        'id': row.id,
+        'event_type': row.event_type,
+        'outcome': row.outcome,
+        'target_type': row.target_type,
+        'target_id': row.target_id,
+        'details': details,
+        'actor': audit_actor(db, row.actor_user_id, row.event_type, cache),
+        'entry_hash': row.entry_hash[:16],
+        'created_at': row.created_at.isoformat(),
+    }
+
+
 @app.get('/api/admin/security-audit')
-def admin_security_audit(db: Session = Depends(db_session), user: User = Depends(admin_user)):
+def admin_security_audit(
+    limit: int = Query(default=200, ge=1, le=500),
+    db: Session = Depends(db_session),
+    user: User = Depends(admin_user),
+):
     """System-level security telemetry and audit chain verification (excludes private circle contents)."""
     chain_status = verify_audit_chain(db, SecurityAuditLog)
     if not chain_status['valid']:
@@ -3396,8 +3486,9 @@ def admin_security_audit(db: Session = Depends(db_session), user: User = Depends
         select(SecurityAuditLog)
         .where(SecurityAuditLog.circle_id.is_(None))
         .order_by(SecurityAuditLog.id.desc())
-        .limit(40)
+        .limit(limit)
     ).all()
+    actors: dict = {}
     failed_logins = db.scalar(
         select(func.count(SecurityAuditLog.id)).where(SecurityAuditLog.event_type == 'auth.login.failed')
     ) or 0
@@ -3430,17 +3521,7 @@ def admin_security_audit(db: Session = Depends(db_session), user: User = Depends
             'separation_of_duties': 'Administrators strictly blocked from private family care circles',
             'postgres_rls_ready': True,
         },
-        'system_events': [
-            {
-                'id': r.id,
-                'event_type': r.event_type,
-                'outcome': r.outcome,
-                'target_type': r.target_type,
-                'entry_hash': r.entry_hash[:16],
-                'created_at': r.created_at.isoformat(),
-            }
-            for r in recent
-        ],
+        'system_events': [audit_event_out(db, r, actors) for r in recent],
     }
 
 
@@ -3454,7 +3535,10 @@ def lock_catalog_entry(db: Session, model, entry_id: int, missing: str):
 @app.post('/api/admin/resources')
 def admin_create_resource(data: ResourceIn, db: Session = Depends(db_session), user: User = Depends(admin_user)):
     r = Resource(**data.model_dump(), verified=False, demo=False)
-    db.add(r); db.commit(); db.refresh(r)
+    db.add(r); db.flush()
+    record_audit_event(db, SecurityAuditLog, event_type='resource.created', actor_user_id=user.id,
+                       target_type='resource', target_id=r.id, details={'name': r.name})
+    db.commit(); db.refresh(r)
     return res_out(r)
 
 
@@ -3465,6 +3549,8 @@ def admin_verify_resource(resource_id: int, data: VerifiedIn, db: Session = Depe
         if resource.demo and data.verified:
             raise HTTPException(422, 'Demo facilities cannot be clinically verified; replace with independently checked real data.')
         resource.verified = data.verified
+        record_audit_event(db, SecurityAuditLog, event_type='resource.verified_changed', actor_user_id=user.id,
+                           target_type='resource', target_id=resource.id, details={'name': resource.name, 'verified': data.verified})
         return res_out(resource)
 
 
@@ -3477,6 +3563,8 @@ def admin_update_resource(resource_id: int, data: ResourceIn, db: Session = Depe
             resource.verified = False
         for field, value in updates.items():
             setattr(resource, field, value)
+        record_audit_event(db, SecurityAuditLog, event_type='resource.updated', actor_user_id=user.id,
+                           target_type='resource', target_id=resource.id, details={'name': resource.name})
         return res_out(resource)
 
 
@@ -3485,12 +3573,17 @@ def admin_delete_resource(resource_id: int, db: Session = Depends(db_session), u
     with write_transaction(db):
         resource = lock_catalog_entry(db, Resource, resource_id, 'Resource not found')
         resource.deleted = True
+        record_audit_event(db, SecurityAuditLog, event_type='resource.removed', actor_user_id=user.id,
+                           target_type='resource', target_id=resource.id, details={'name': resource.name})
 
 
 @app.post('/api/admin/knowledge')
 def admin_create_knowledge(data: KnowledgeIn, db: Session = Depends(db_session), user: User = Depends(admin_user)):
     doc = Knowledge(**data.model_dump(), reviewed=False, demo=False)
-    db.add(doc); db.commit(); db.refresh(doc)
+    db.add(doc); db.flush()
+    record_audit_event(db, SecurityAuditLog, event_type='knowledge.created', actor_user_id=user.id,
+                       target_type='knowledge', target_id=doc.id, details={'title': doc.title})
+    db.commit(); db.refresh(doc)
     return doc_out(doc)
 
 
@@ -3503,6 +3596,8 @@ def admin_update_knowledge(knowledge_id: int, data: KnowledgeIn, db: Session = D
             doc.reviewed = False
         for field, value in updates.items():
             setattr(doc, field, value)
+        record_audit_event(db, SecurityAuditLog, event_type='knowledge.updated', actor_user_id=user.id,
+                           target_type='knowledge', target_id=doc.id, details={'title': doc.title})
         return doc_out(doc)
 
 
@@ -3513,7 +3608,9 @@ def admin_delete_knowledge(knowledge_id: int, db: Session = Depends(db_session),
         doc.deleted = True
         # Questions this guide answered are open again.
         db.execute(update(UnansweredQuestion).where(UnansweredQuestion.knowledge_id == doc.id)
-                   .values(status='new', resolved=False, knowledge_id=None))
+                   .values(status='review', resolved=False, knowledge_id=None))
+        record_audit_event(db, SecurityAuditLog, event_type='knowledge.removed', actor_user_id=user.id,
+                           target_type='knowledge', target_id=doc.id, details={'title': doc.title})
 
 
 @app.patch('/api/admin/knowledge/{knowledge_id}/reviewed')
@@ -3523,8 +3620,45 @@ def admin_review_knowledge(knowledge_id: int, data: ReviewedIn, db: Session = De
         doc = lock_catalog_entry(db, Knowledge, knowledge_id, 'Care guide not found')
         doc.reviewed = data.reviewed
         record_audit_event(db, SecurityAuditLog, event_type='knowledge.review_changed', actor_user_id=user.id,
-                           target_type='knowledge', target_id=doc.id, details={'reviewed': data.reviewed})
+                           target_type='knowledge', target_id=doc.id, details={'title': doc.title, 'reviewed': data.reviewed})
         return doc_out(doc)
+
+
+def admin_account_out(account: User, current: User) -> dict:
+    return {'id': account.id, 'name': account.name, 'email': account.email, 'is_you': account.id == current.id}
+
+
+@app.get('/api/admin/administrators')
+def admin_list_administrators(db: Session = Depends(db_session), user: User = Depends(admin_user)):
+    rows = db.scalars(select(User).where(User.role == 'admin').order_by(User.id)).all()
+    return [admin_account_out(a, user) for a in rows]
+
+
+@app.post('/api/admin/administrators', status_code=201)
+def admin_create_administrator(data: AdminAccountIn, request: Request, db: Session = Depends(db_session), user: User = Depends(admin_user)):
+    """Create another administrator account. It manages public content only, like every admin."""
+    email = data.email.lower().strip()
+    if not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+', email):
+        raise HTTPException(422, 'Invalid email address')
+    if len(data.password) < 10:
+        raise HTTPException(422, 'Administrator passwords need at least 10 characters.')
+    weak_reason = validate_password_strength(data.password, email=email, name=data.name)
+    if weak_reason:
+        raise HTTPException(422, weak_reason)
+    if db.scalar(select(User).where(User.email == email)):
+        # A caregiver account cannot be turned into an admin: admins are kept
+        # out of care circles, so the person would lose their family's records.
+        raise HTTPException(409, 'This email already has an account. Use a separate email for the administrator account.')
+    account = User(name=data.name.strip(), email=email, password_hash=pass_hash(data.password), role='admin')
+    db.add(account)
+    db.flush()
+    db.add(ConsentRecord(user_id=account.id, policy_version=POLICY_VERSION_DEFAULT, data_processing=True,
+                         ai_external_transfer=False, ip_hash=hash_client_ip(request, SESSION_SECRET)))
+    record_audit_event(db, SecurityAuditLog, event_type='admin.account_created', actor_user_id=user.id,
+                       target_type='user', target_id=account.id, ip_hash=hash_client_ip(request, SESSION_SECRET),
+                       details={'name': account.name})
+    db.commit()
+    return admin_account_out(account, user)
 
 
 def initialize_schema():
@@ -3543,8 +3677,9 @@ def initialize_schema():
             'question_hash': "VARCHAR(64) NOT NULL DEFAULT ''",
             'times_asked': 'INTEGER NOT NULL DEFAULT 1',
             'last_asked_at': 'TIMESTAMP',
-            'status': "VARCHAR(16) NOT NULL DEFAULT 'new'",
+            'status': "VARCHAR(16) NOT NULL DEFAULT 'review'",
             'knowledge_id': 'INTEGER',
+            'remark': "VARCHAR(500) NOT NULL DEFAULT ''",
         },
     }
     with engine.begin() as connection:
@@ -3564,23 +3699,26 @@ def initialize_schema():
 
 
 def group_unanswered_questions():
-    """Fingerprint questions recorded before grouping existed and merge open repeats."""
+    """Move older statuses to review / done / removed, fingerprint questions
+    recorded before grouping existed, and merge open repeats."""
     with SessionLocal() as db, db.begin():
+        for old, new in LEGACY_QUESTION_STATUS.items():
+            db.execute(update(UnansweredQuestion).where(UnansweredQuestion.status == old).values(status=new))
         rows = db.scalars(select(UnansweredQuestion).where(UnansweredQuestion.question_hash == '').order_by(UnansweredQuestion.id)).all()
         if not rows:
             return
         open_by_hash = {r.question_hash: r for r in db.scalars(select(UnansweredQuestion).where(
-            UnansweredQuestion.question_hash != '', UnansweredQuestion.status.in_(('new', 'planned')))).all()}
+            UnansweredQuestion.question_hash != '', UnansweredQuestion.status == 'review')).all()}
         for row in rows:
             row.question_hash = question_fingerprint(row.redacted_question)
-            row.status = row.status if row.status and row.status != 'new' else ('dismissed' if row.resolved else 'new')
+            row.status = question_status(row)
             row.last_asked_at = row.last_asked_at or row.created_at
             keeper = open_by_hash.get(row.question_hash)
-            if row.status in ('new', 'planned') and keeper is not None:
+            if row.status == 'review' and keeper is not None:
                 keeper.times_asked = (keeper.times_asked or 1) + (row.times_asked or 1)
                 keeper.last_asked_at = max(keeper.last_asked_at or row.created_at, row.last_asked_at)
                 db.delete(row)
-            elif row.status in ('new', 'planned'):
+            elif row.status == 'review':
                 open_by_hash[row.question_hash] = row
 
 
@@ -3663,7 +3801,7 @@ def homepage():
 UI_PAGE_PATHS = ('/agent', '/resources', '/resources/{resource_id}', '/navigation', '/knowledge',
                  '/knowledge/{knowledge_id}',
                  '/schedule', '/circles', '/circles/{circle_id}', '/circles/{circle_id}/logs',
-                 '/care-logs', '/privacy', '/admin', '/admin/{section}', '/profile', '/chat', '/chat/{session_id}')
+                 '/care-logs', '/privacy', '/admin', '/admin/{section}', '/admin/guides/{guide}', '/profile', '/chat', '/chat/{session_id}')
 for _ui_path in UI_PAGE_PATHS:
     app.add_api_route(_ui_path, homepage, methods=['GET'], include_in_schema=False)
 

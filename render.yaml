@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: carebridge-demo
+    name: carebridge
     runtime: python
     plan: free
     repo: https://github.com/Lynn662312/capstone_grp14

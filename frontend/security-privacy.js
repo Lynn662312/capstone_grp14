@@ -27,7 +27,7 @@ class CircleSecurityPanel extends React.Component {
         const { circle, app } = this.props;
         const { inviteEmail, inviteRole, expiresHours, busy } = this.state;
         if (!circle || !inviteEmail.trim() || busy) return;
-        this.setState({ busy: true });
+        this.setState({ busy: 'invite' });
         try {
             const payload = {
                 email: inviteEmail.trim(),
@@ -48,7 +48,7 @@ class CircleSecurityPanel extends React.Component {
         const { circle, app } = this.props;
         if (!circle || this.state.busy) return;
         if (!window.confirm('Revoke Care Circle access for ' + member.name + ' (' + member.email + ')?')) return;
-        this.setState({ busy: true });
+        this.setState({ busy: 'revoke:' + member.id });
         try {
             await api('/circles/' + circle.id + '/members/' + member.id, 'DELETE');
             this.setState({ busy: false });
@@ -63,7 +63,7 @@ class CircleSecurityPanel extends React.Component {
     async verifyIntegrity() {
         const { circle, app } = this.props;
         if (!circle || this.state.busy) return;
-        this.setState({ busy: true });
+        this.setState({ busy: 'verify' });
         try {
             const integrity = await api('/circles/' + circle.id + '/logs/verify-integrity');
             this.setState({ integrity, busy: false });
@@ -80,7 +80,7 @@ class CircleSecurityPanel extends React.Component {
             this.setState({ auditOpen: false });
             return;
         }
-        this.setState({ busy: true });
+        this.setState({ busy: 'audit' });
         try {
             const auditLogs = await api('/circles/' + circle.id + '/audit-logs');
             this.setState({ auditLogs, auditOpen: true, busy: false });
@@ -97,7 +97,7 @@ class CircleSecurityPanel extends React.Component {
             this.setState({ alertsOpen: false });
             return;
         }
-        this.setState({ busy: true });
+        this.setState({ busy: 'alerts' });
         try {
             const alerts = await api('/circles/' + circle.id + '/security-alerts');
             this.setState({ alerts, alertsOpen: true, busy: false });
@@ -111,7 +111,7 @@ class CircleSecurityPanel extends React.Component {
         const { circle, app } = this.props;
         if (!circle || this.state.busy) return;
         if (!window.confirm('Permanently delete "' + circle.name + '" and all its tasks and care logs? This cannot be undone.')) return;
-        this.setState({ busy: true });
+        this.setState({ busy: 'delete' });
         try {
             await api('/circles/' + circle.id, 'DELETE');
             this.setState({ busy: false });
@@ -150,7 +150,7 @@ class CircleSecurityPanel extends React.Component {
                         className: 'btn btn-outline micro',
                         disabled: busy,
                         onClick: () => this.revokeMember(m),
-                    }, 'Revoke access')))),
+                    }, busy === 'revoke:' + m.id ? 'Revoking\u2026' : 'Revoke access')))),
             isOwner && h('form', { className: 'form-grid-two', style: { marginTop: '0.6rem' }, onSubmit: e => this.inviteMember(e) },
                 h(Field, { label: 'Registered account email' },
                     h('input', {
@@ -172,10 +172,10 @@ class CircleSecurityPanel extends React.Component {
                         h('option', { value: '720' }, '30 days'))),
                 h('div', { className: 'security-actions-row', style: { alignSelf: 'end' } },
                     h('button', { type: 'submit', className: 'btn btn-primary small', disabled: busy || !inviteEmail.trim() },
-                        inviteRole === 'temporary_carer' ? 'Grant time-bounded access' : 'Grant member access'))),
+                        busy === 'invite' ? 'Granting access\u2026' : inviteRole === 'temporary_carer' ? 'Grant time-bounded access' : 'Grant member access'))),
             h('div', { className: 'security-actions-row', style: { marginTop: '0.5rem' } },
                 h('button', { type: 'button', className: 'btn btn-outline small', disabled: busy, onClick: () => this.verifyIntegrity() },
-                    h(Icon, { name: 'shield', size: 15 }), ' Verify care-log hash chain'),
+                    h(Icon, { name: 'shield', size: 15 }), busy === 'verify' ? ' Verifying\u2026' : ' Verify care-log hash chain'),
                 isOwner && h('button', { type: 'button', className: 'btn btn-outline small', disabled: busy, onClick: () => this.toggleAuditLogs() },
                     auditOpen ? 'Hide security audit trail' : 'View circle security audit trail'),
                 isOwner && h('button', { type: 'button', className: 'btn btn-outline small', disabled: busy, onClick: () => this.toggleAlerts() },
@@ -183,7 +183,7 @@ class CircleSecurityPanel extends React.Component {
                 h('button', { type: 'button', className: 'btn btn-outline small', onClick: () => app.changeView('privacy') },
                     'PDPA Privacy & Data Export'),
                 isOwner && h('button', { type: 'button', className: 'btn btn-danger small', disabled: busy, onClick: () => this.deleteCircle() },
-                    'Delete circle (PDPA erasure)')),
+                    busy === 'delete' ? 'Deleting circle\u2026' : 'Delete circle (PDPA erasure)')),
             integrity && h(Notice, { kind: integrity.valid ? '' : 'warning' },
                 integrity.valid
                     ? 'Integrity verified: ' + integrity.checked_logs + ' care log(s) checked (' + integrity.encrypted_at_rest_logs + ' AES-256-GCM encrypted at rest, ' + integrity.revisions_recorded + ' audited revision(s)). Head SHA-256: ' + String(integrity.head_hash).slice(0, 16) + '...'

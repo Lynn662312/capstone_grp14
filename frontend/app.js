@@ -550,6 +550,26 @@ class AgentPanel extends React.Component {
                         result.tool !== 'conversation' && ((_c = result.items) === null || _c === void 0 ? void 0 : _c.length) === 0 && !result.draft && !result.comparison && result.tool !== 'extract' && h("p", { className: "muted" }, "No matching items found.")))));
     }
 }
+// Page URLs mirror the REST resources in docs/API_CONTRACT.md, without the
+// /api prefix, so each page can be refreshed, bookmarked and shared.
+const VIEW_PATHS = { overview: '/', agent: '/agent', resources: '/resources', navigator: '/navigation', knowledge: '/knowledge', schedule: '/schedule', circles: '/circles', logs: '/care-logs', privacy: '/privacy', admin: '/admin' };
+const VIEW_TITLES = { overview: 'Home', agent: 'Care Agent', resources: 'Find support', navigator: 'Care navigator', knowledge: 'Care guides', schedule: 'Care schedule', circles: 'Care circles', logs: 'Daily care logs', privacy: 'Privacy & security', admin: 'Admin console' };
+function routeFromPath(pathname) {
+    const parts = pathname.split('/').filter(Boolean).map(decodeURIComponent);
+    const numeric = (value) => /^[0-9]+$/.test(value || '') ? Number(value) : null;
+    if (!parts.length) return { view: 'overview' };
+    if (parts[0] === 'resources' && parts.length === 2) return { view: 'resources', resourceId: parts[1] };
+    if (parts[0] === 'circles' && parts.length === 2 && numeric(parts[1])) return { view: 'circles', circleId: numeric(parts[1]) };
+    if (parts[0] === 'circles' && parts.length === 3 && parts[2] === 'logs' && numeric(parts[1])) return { view: 'logs', circleId: numeric(parts[1]) };
+    const view = parts.length === 1 && Object.keys(VIEW_PATHS).find(key => VIEW_PATHS[key] === '/' + parts[0]);
+    return view ? { view } : { view: 'overview', unknown: true };
+}
+function pathForState(state) {
+    if (state.resourceDetail) return '/resources/' + encodeURIComponent(state.resourceDetail.id);
+    if (state.view === 'circles' && state.activeCircleId) return '/circles/' + state.activeCircleId;
+    if (state.view === 'logs' && state.activeCircleId) return '/circles/' + state.activeCircleId + '/logs';
+    return VIEW_PATHS[state.view] || '/';
+}
 class App extends React.Component {
     constructor() {
         super(...arguments);
@@ -557,7 +577,7 @@ class App extends React.Component {
             profiles: [], profileId: '', tutorialCircleId: null, useLlm: false, view: 'overview', user: null, resources: [], knowledge: [], circles: [], activeCircleId: null,
             options: { cities: [], types: [] }, busy: false, loginOpen: false, authMode: 'login', authName: '', authEmail: '', authPassword: '',
             authProviders: { google: { enabled: false } }, authError: '', authInfo: '', showPassword: false, resetToken: '', confirmPassword: '',
-            mfaRequired: false, mfaToken: '', mfaCode: '', authRestoring: false,
+            mfaRequired: false, mfaToken: '', mfaCode: '', authRestoring: false, pendingAction: '',
             publicStatus: 'loading',
             search: '', city: '', resourceType: '', stageFilter: '', resourceDetail: null,
             navStage: 'Mild', navNeed: 'General support', navResult: null,
@@ -580,6 +600,30 @@ class App extends React.Component {
         };
         this.restoreFromProvider = (e) => { if (e.persisted)
             this.setState({ busy: false }); };
+        this.applyRoute = () => {
+            const route = routeFromPath(window.location.pathname);
+            const patch = { view: route.view, resourceDetail: null };
+            if (route.circleId) patch.activeCircleId = route.circleId;
+            this.pendingResourceId = null;
+            if (route.resourceId) {
+                const resource = this.state.resources.find(r => String(r.id) === route.resourceId);
+                if (resource) patch.resourceDetail = resource;
+                else this.pendingResourceId = route.resourceId;
+            }
+            if (route.unknown) window.history.replaceState(null, '', '/' + window.location.search + window.location.hash);
+            this.applyingRoute = true;
+            this.setState(patch, () => { this.applyingRoute = false; });
+            if (route.view === 'navigator' && !this.state.navResult) this.runNavigation();
+        };
+        this.updateTitle = () => {
+            document.title = (this.state.resourceDetail ? cleanDisplayLabel(this.state.resourceDetail.name) : VIEW_TITLES[this.state.view] || 'Home') + ' \u00B7 CareBridge';
+        };
+        this.syncUrl = (replace) => {
+            const path = pathForState(this.state);
+            this.updateTitle();
+            if (path === window.location.pathname) return;
+            window.history[replace ? 'replaceState' : 'pushState'](null, '', path + window.location.search + window.location.hash);
+        };
         this.keyboardNavigation = (e) => {
             if (e.key === 'Escape') {
                 if (this.state.resourceDetail) this.setState({ resourceDetail: null });
@@ -676,17 +720,26 @@ class App extends React.Component {
         }
         if (previous.resourceDetail && !resourceDetail) this.detailFocusReturn?.focus();
         document.body.style.overflow = resourceDetail ? 'hidden' : '';
+        if (this.routeReady && (previous.view !== this.state.view || previous.activeCircleId !== this.state.activeCircleId || previous.resourceDetail !== resourceDetail)) {
+            // Choosing a page or opening details adds a history entry; the
+            // automatic choice of a circle only corrects the current one.
+            // Back/Forward already set the URL, so only the title follows.
+            if (this.applyingRoute) this.updateTitle();
+            else this.syncUrl(previous.view === this.state.view && previous.resourceDetail === resourceDetail);
+        }
         if (chatOpen && (!previous.chatOpen || previous.chatMessages !== chatMessages || previous.chatLoading !== chatLoading)) {
             const history = document.querySelector('#care-chat-panel .chat-history');
             if (history) history.scrollTop = history.scrollHeight;
         }
     }
-    componentWillUnmount() { window.removeEventListener('keydown', this.keyboardNavigation); window.removeEventListener('pageshow', this.restoreFromProvider); window.removeEventListener('hashchange', this.consumeResetFragment); document.body.style.overflow = ''; }
+    componentWillUnmount() { window.removeEventListener('popstate', this.applyRoute); window.removeEventListener('keydown', this.keyboardNavigation); window.removeEventListener('pageshow', this.restoreFromProvider); window.removeEventListener('hashchange', this.consumeResetFragment); document.body.style.overflow = ''; }
     async componentDidMount() {
         this.consumeResetFragment();
         window.addEventListener('keydown', this.keyboardNavigation);
         window.addEventListener('pageshow', this.restoreFromProvider);
         window.addEventListener('hashchange', this.consumeResetFragment);
+        window.addEventListener('popstate', this.applyRoute);
+        this.applyRoute();
         const params = new URLSearchParams(window.location.search);
         const authResult = params.get('auth'), authError = params.get('auth_error');
         if (authResult || authError) {
@@ -733,13 +786,36 @@ class App extends React.Component {
             this.setState({ chatMessages: this.loadHistory(null, null, '') });
         }
         this.setState({ authRestoring: false });
+        this.routeReady = true;
+        this.syncUrl(true);
         await publicLoad;
     }
     showToast(message, type = 'success') { this.setState({ toast: { message, type } }); }
+    // Gives immediate feedback for a save: the button shows progress at once,
+    // the result is reported as soon as the server confirms it, and the page
+    // data refreshes afterwards instead of delaying the message.
+    async runAction(key, save, successMessage) {
+        if (this.state.pendingAction) return;
+        this.setState({ pendingAction: key });
+        try {
+            const result = await save();
+            this.setState({ pendingAction: '' });
+            if (successMessage) this.showToast(successMessage);
+            this.refreshPrivate();
+            return result || true;
+        }
+        catch (err) {
+            this.setState({ pendingAction: '' });
+            this.showToast(err.message, 'error');
+        }
+    }
+    actionLabel(key, idle, busy) { return this.state.pendingAction === key ? h("span", { className: "btn-progress", role: "status" }, busy) : idle; }
     async refreshPublic() {
         try {
             const [resources, knowledge, options] = await Promise.all([api('/resources'), api('/knowledge'), api('/resources/options')]);
-            this.setState({ resources, knowledge, options, publicStatus: 'ready' });
+            const pending = this.pendingResourceId && resources.find(r => String(r.id) === this.pendingResourceId);
+            this.pendingResourceId = null;
+            this.setState(pending ? { resources, knowledge, options, publicStatus: 'ready', resourceDetail: pending } : { resources, knowledge, options, publicStatus: 'ready' });
         }
         catch (err) {
             this.setState({ publicStatus: 'error' });
@@ -950,51 +1026,39 @@ class App extends React.Component {
             this.setState({ loginOpen: true });
             return;
         }
-        try {
+        await this.runAction('circle', async () => {
             const circle = await api('/circles', 'POST', { name: this.state.newCircleName, recipient_name: this.state.recipientName, stage: this.state.circleStage });
             this.setState({ activeCircleId: circle.id, newCircleName: '', recipientName: '' });
-            await this.refreshPrivate();
-            this.showToast('Care Circle created.');
-        }
-        catch (err) {
-            this.showToast(err.message, 'error');
-        }
+        }, 'Care Circle created.');
     }
     async addMember() {
         const id = this.state.activeCircleId;
         if (!id)
             return;
-        try {
+        await this.runAction('member', async () => {
             await api('/circles/' + id + '/members', 'POST', { email: this.state.inviteEmail });
             this.setState({ inviteEmail: '' });
-            await this.refreshPrivate();
-            this.showToast('Registered member added.');
-        }
-        catch (err) {
-            this.showToast(err.message, 'error');
-        }
+        }, 'Registered member added.');
     }
     async addTask() {
         const id = this.state.activeCircleId;
         if (!id)
             return;
-        try {
+        return this.runAction('task', async () => {
             await api('/circles/' + id + '/tasks', 'POST', { title: this.state.taskName, due_date: this.state.taskDate });
             this.setState({ taskName: '', taskDate: '' });
-            await this.refreshPrivate();
-            this.showToast('Task added.');
-            return true;
-        }
-        catch (err) {
-            this.showToast(err.message, 'error');
-        }
+        }, 'Task added.');
     }
     async toggleTask(task) {
+        // Tick the box at once; the server copy replaces it on refresh.
+        const flip = (done) => this.setState(state => ({ circles: state.circles.map(c => ({ ...c, tasks: c.tasks.map(t => t.id === task.id ? { ...t, done } : t) })) }));
+        flip(!task.done);
         try {
             await api('/tasks/' + task.id, 'PATCH', { done: !task.done });
-            await this.refreshPrivate();
+            this.refreshPrivate();
         }
         catch (err) {
+            flip(task.done);
             this.showToast(err.message, 'error');
         }
     }
@@ -1002,15 +1066,10 @@ class App extends React.Component {
         const id = this.state.activeCircleId;
         if (!id)
             return;
-        try {
+        await this.runAction('log', async () => {
             await api('/circles/' + id + '/logs', 'POST', { date: this.state.logDate, mood: this.state.logMood, meals: this.state.logMeals, vitals: this.state.logVitals, behaviors: this.state.logBehaviors, activities: this.state.logActivities, notes: this.state.logNotes });
             this.setState({ logMeals: '', logVitals: '', logBehaviors: '', logActivities: '', logNotes: '' });
-            await this.refreshPrivate();
-            this.showToast('Care log saved.');
-        }
-        catch (err) {
-            this.showToast(err.message, 'error');
-        }
+        }, 'Care log saved.');
     }
     renderOverview() {
         const { resources, knowledge, user, circles } = this.state;
@@ -1386,9 +1445,9 @@ class App extends React.Component {
                         h("form", { className: "inline-task-form", onSubmit: (e) => { e.preventDefault(); this.addTask(); } },
                             h("input", { placeholder: "New task (e.g. prepare appointment notes)", value: taskName, onChange: (e) => this.setState({ taskName: e.target.value }), required: true }),
                             h("input", { type: "date", value: taskDate, onChange: (e) => this.setState({ taskDate: e.target.value }) }),
-                            h("button", { className: "btn btn-primary", type: "submit" },
+                            h("button", { className: "btn btn-primary", type: "submit", disabled: !!this.state.pendingAction, "aria-busy": this.state.pendingAction === 'task' || undefined },
                                 h(Icon, { name: "plus", size: 15 }),
-                                " Add")),
+                                this.actionLabel('task', " Add", " Adding\u2026"))),
                         h("div", { className: "task-list" }, circle.tasks.map(t => h("button", { className: 'task-row ' + (t.done ? 'done' : ''), key: t.id, onClick: () => this.toggleTask(t) },
                             h("span", { className: "check-box" }, t.done && h(Icon, { name: "check", size: 14 })),
                             h("span", null, t.title),
@@ -1405,9 +1464,9 @@ class App extends React.Component {
                                 h("select", { value: circleStage, onChange: (e) => this.setState({ circleStage: e.target.value }) },
                                     STAGES.map(v => h("option", { key: v }, v)),
                                     h("option", null, "Not specified"))),
-                            h("button", { className: "btn btn-primary wide", onClick: () => this.createCircle(), disabled: !newCircleName.trim() },
+                            h("button", { className: "btn btn-primary wide", onClick: () => this.createCircle(), disabled: !newCircleName.trim() || !!this.state.pendingAction, "aria-busy": this.state.pendingAction === 'circle' || undefined },
                                 h(Icon, { name: "plus", size: 16 }),
-                                " Create Care Circle")))),
+                                this.actionLabel('circle', " Create Care Circle", " Creating circle\u2026"))))),
                 circle && typeof CircleSecurityPanel !== 'undefined' && h(CircleSecurityPanel, { app: this, circle })),
             h(Notice, null, "Shared observations are encrypted at rest for authorized circle members. Use this workspace for family coordination alongside professional clinical care."));
     }
@@ -1436,9 +1495,9 @@ class App extends React.Component {
                             h("textarea", { rows: 2, placeholder: "Walk, games, conversation, rest...", value: logActivities, onChange: (e) => this.setState({ logActivities: e.target.value }) })),
                         h(Field, { label: "Additional notes" },
                             h("textarea", { rows: 3, placeholder: "Anything your care team should know for the next shift...", value: logNotes, onChange: (e) => this.setState({ logNotes: e.target.value }) })),
-                        h("button", { className: "btn btn-primary wide", onClick: () => this.addLog() },
+                        h("button", { className: "btn btn-primary wide", onClick: () => this.addLog(), disabled: !!this.state.pendingAction, "aria-busy": this.state.pendingAction === 'log' || undefined },
                             h(Icon, { name: "check", size: 17 }),
-                            " Save care log")),
+                            this.actionLabel('log', " Save care log", " Saving care log\u2026"))),
                     h("div", { className: "panel log-history" },
                         h(SectionTitle, { title: "Previous entries", label: circle.logs.length + ' notes in this circle' }),
                         circle.patient && h("div", { className: "agent-item" },

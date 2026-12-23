@@ -3413,6 +3413,16 @@ def homepage():
     return FileResponse(FRONTEND / 'index.html')
 
 
+# Page URLs mirror the REST resources in docs/API_CONTRACT.md without the /api
+# prefix. Serving the app shell for them lets a refresh or bookmark reopen the
+# same page; the browser app then reads the path.
+UI_PAGE_PATHS = ('/agent', '/resources', '/resources/{resource_id}', '/navigation', '/knowledge',
+                 '/schedule', '/circles', '/circles/{circle_id}', '/circles/{circle_id}/logs',
+                 '/care-logs', '/privacy', '/admin')
+for _ui_path in UI_PAGE_PATHS:
+    app.add_api_route(_ui_path, homepage, methods=['GET'], include_in_schema=False)
+
+
 # Place StaticFiles *after* API routes so API takes priority.
 register_memory(app, Base, db_session, current_user, agent_member)
 schedule_service = register_schedule(app, sys.modules[__name__])

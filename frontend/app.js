@@ -590,20 +590,34 @@ function queryForState(state) {
 const GUIDES_PER_PAGE = 12;
 const capitalise = (text) => text ? text.charAt(0).toUpperCase() + text.slice(1) : '';
 const SOURCE_TYPE_LABELS = { caregiver_guidance: 'Caregiver guidance', peer_reviewed_review: 'Peer-reviewed review', related_research: 'Related research' };
-// Care guides are the care methods the assistant answers from, plus guides an
-// administrator published. Their text is shown exactly as provided.
+const sourceHost = (url) => {
+    try {
+        return /^https:\/\//i.test(url) ? new URL(url).hostname.replace(/^www\./, '') : '';
+    }
+    catch (_e) {
+        return '';
+    }
+};
+// Care guides are every document the assistant answers from: the care methods
+// (local vector search), the tutorial library in the knowledge database (used
+// when vector search is off) and guides an administrator published. Their
+// text is shown exactly as provided.
 function careGuides(careMethods, knowledge) {
-    const published = knowledge.filter(k => !k.demo).sort((a, b) => b.id - a.id).map(k => ({
-        kind: 'published', id: k.id, title: k.title, topic: k.topic, teaser: k.body, doc: k,
+    const fromKnowledge = (k) => ({
+        kind: 'knowledge', id: k.id, title: k.title, topic: k.topic, teaser: k.body, doc: k,
         searchText: [k.title, k.topic, k.body].join(' ').toLowerCase(),
-        sourceLabel: /^https:\/\//i.test(k.source) ? 'Published guide \u00B7 with source link' : 'Published guide',
-    }));
+        sourceLabel: (k.demo ? 'Tutorial library' : 'Published guide') + (sourceHost(k.source) ? ' \u00B7 Source: ' + sourceHost(k.source) : ''),
+    });
+    const published = knowledge.filter(k => !k.demo).sort((a, b) => b.id - a.id).map(fromKnowledge);
+    // "Tutorial 05" sorts before "Tutorial 051", not between 059 and 060.
+    const library = knowledge.filter(k => k.demo)
+        .sort((a, b) => a.topic.localeCompare(b.topic) || a.title.localeCompare(b.title, undefined, { numeric: true })).map(fromKnowledge);
     const methods = careMethods.map(m => ({
         kind: 'method', id: m.id, title: m.title, topic: capitalise(m.category), teaser: m.care_steps[0] || '', doc: m,
         searchText: [m.title, m.category, m.suitable_when, ...m.symptom_tags, ...m.care_steps, m.seek_help].join(' ').toLowerCase(),
         sourceLabel: 'Source: ' + m.source.organization + (m.research.length ? ' \u00B7 ' + m.research.length + ' research paper' + (m.research.length === 1 ? '' : 's') : ''),
     }));
-    return [...published, ...methods];
+    return [...published, ...methods, ...library];
 }
 function pageNumbers(current, total) {
     const pages = new Set([1, total, current - 1, current, current + 1].filter(n => n >= 1 && n <= total));
@@ -1501,7 +1515,7 @@ class App extends React.Component {
     }
     askAboutGuide(guide) {
         this.openChat();
-        this.ask('Tell me about ' + guide.title.toLowerCase(), guide.kind === 'published' ? guide.id : undefined);
+        this.ask('Tell me about ' + guide.title.toLowerCase(), guide.kind === 'knowledge' ? guide.id : undefined);
     }
     renderKnowledge() {
         const { knowledgeArticleId, publicStatus } = this.state;
@@ -1528,7 +1542,7 @@ class App extends React.Component {
         const topicButton = (value, label) => h("button", { key: label, type: "button", className: 'guide-topic' + (knowledgeTopic === value ? ' active' : ''),
             "aria-pressed": knowledgeTopic === value, onClick: () => this.setState({ knowledgeTopic: value, knowledgePage: 1 }) }, label);
         return h("div", { className: "page care-workspace knowledge-page" },
-            h(Heading, { title: 'Care guides', subtitle: 'The care methods the assistant answers from, with links to the healthcare organisations and research behind them.' }),
+            h(Heading, { title: 'Care guides', subtitle: 'The guides the assistant answers from, with links to the healthcare organisations and research behind them.' }),
             h("div", { className: "guide-toolbar" },
                 h("label", { className: "guide-search" },
                     h(Icon, { name: "search", size: 17 }),
@@ -1587,14 +1601,17 @@ class App extends React.Component {
                 m.notes && h("p", { className: "article-note" }, h("strong", null, "Dataset note: "), m.notes)),
         ];
     }
-    // A guide an administrator published, with its body exactly as written.
-    renderPublishedBody(k) {
+    // A knowledge-database guide, with its body exactly as written.
+    renderKnowledgeBody(k) {
+        const host = sourceHost(k.source);
         return [
             h("div", { key: "body", className: "article-body" }, k.body),
             h("section", { key: "source", className: "article-source" },
                 h("h2", null, "Source"),
-                /^https:\/\//i.test(k.source)
-                    ? h("p", null, h("a", { href: k.source, target: "_blank", rel: "noopener noreferrer" }, k.source, " \u2197"))
+                host
+                    ? h("ul", { className: "article-source-list" }, h("li", null,
+                        h("small", null, host === 'pmc.ncbi.nlm.nih.gov' ? 'Published paper \u00B7 PubMed Central' : 'Source \u00B7 ' + host),
+                        h("a", { href: k.source, target: "_blank", rel: "noopener noreferrer" }, "Read the original source \u2197")))
                     : h("p", null, k.source || 'Published by a CareBridge administrator')),
         ];
     }
@@ -1608,7 +1625,7 @@ class App extends React.Component {
         const reviewed = guide.kind === 'method' ? doc.review_status !== 'not_clinically_reviewed' : doc.reviewed;
         const meta = guide.kind === 'method'
             ? ['Care method ' + doc.id, 'From ' + doc.source.organization + ' guidance', reviewed ? null : 'Not clinically reviewed']
-            : [doc.stage, 'Published guide', reviewed ? null : 'Clinical review pending'];
+            : [doc.stage, doc.demo ? 'Tutorial library' : 'Published guide', reviewed ? null : 'Clinical review pending'];
         return h("div", { className: "page care-workspace knowledge-page" },
             h("nav", { className: "guide-breadcrumb", "aria-label": "Breadcrumb" },
                 h("button", { type: "button", onClick: () => this.setState({ knowledgeArticleId: null }) }, "Care guides"),
@@ -1619,7 +1636,7 @@ class App extends React.Component {
                     h("p", { className: "guide-eyebrow" }, guide.topic),
                     h("h1", { tabIndex: -1 }, guide.title),
                     h("p", { className: "guide-meta" }, meta.filter(Boolean).join(' \u00B7 ')),
-                    guide.kind === 'method' ? this.renderMethodBody(doc) : this.renderPublishedBody(doc),
+                    guide.kind === 'method' ? this.renderMethodBody(doc) : this.renderKnowledgeBody(doc),
                     h("div", { className: "article-actions" },
                         h("button", { type: "button", className: "btn btn-primary", onClick: () => this.askAboutGuide(guide) },
                             h(Icon, { name: "chat", size: 16 }), " Ask the assistant about this"),

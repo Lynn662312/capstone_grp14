@@ -1,10 +1,192 @@
-# CareBridge — Dementia Care Digital Support & Resource Navigation Platform
+<div align="center">
+
+# CareBridge
+
+### Dementia Care Digital Support & Resource Navigation Platform
+
+*One shared space for families caring for a loved one with dementia:
+care logs, trusted guidance, local services and an AI care assistant.*
+
+[![Live Demo](https://img.shields.io/badge/Live_Demo-carebridge.lime3.dev-0F766E?style=for-the-badge&logo=googlechrome&logoColor=white)](https://carebridge.lime3.dev)
+[![Security CI](https://github.com/Lynn662312/capstone_grp14/actions/workflows/security-ci.yml/badge.svg)](https://github.com/Lynn662312/capstone_grp14/actions/workflows/security-ci.yml)
+
+![Python](https://img.shields.io/badge/Python-3.12-3776AB?style=flat-square&logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=flat-square&logo=fastapi&logoColor=white)
+![React](https://img.shields.io/badge/React-TypeScript-3178C6?style=flat-square&logo=react&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-RLS-4169E1?style=flat-square&logo=postgresql&logoColor=white)
+![OpenAI](https://img.shields.io/badge/AI-gpt--6--luna-412991?style=flat-square&logo=openai&logoColor=white)
+![Render](https://img.shields.io/badge/Hosted_on-Render-46E3B7?style=flat-square&logo=render&logoColor=black)
+![Languages](https://img.shields.io/badge/UI-EN_%7C_BM_%7C_中文-F59E0B?style=flat-square)
+![Status](https://img.shields.io/badge/Status-Academic_Demo-64748B?style=flat-square)
+
+**Capstone Project · Group 14**
+
+[Live Demo](https://carebridge.lime3.dev) ·
+[Features](#features) ·
+[Quick Start](#quick-start) ·
+[Deployment](#deployment) ·
+[Team](#team) ·
+[中文说明](#中文说明)
+
+</div>
+
+---
+
+> [!IMPORTANT]
+> **Academic demo, not a clinical system.** Patients, care logs and facilities
+> are fictional, and tutorials have not been clinically reviewed. Do not enter
+> real patient data or use CareBridge for diagnosis or treatment.
+
+## Overview
+
+Caring for someone with dementia is shared work, often spread across family
+members, clinics and community services. CareBridge brings that work into one
+place. Families keep a shared care log, learn from structured tutorials, find
+suitable care services, and ask an AI assistant that answers from the family's
+own records and the tutorial library, with sources, in English, Bahasa Melayu
+or Chinese.
+
+## Features
+
+| | Area | What it does |
+|---|---|---|
+| 🤖 | **AI care assistant** | Chooses between a direct answer, a knowledge-base lookup, tutorial retrieval or a care tool, using recent chat and long-term summaries. Falls back to offline retrieval without an API key. |
+| 👨‍👩‍👧 | **Care circles & logs** | Family members share a care circle with permission checks. Care logs and tasks can be drafted from plain language and are saved only after the family confirms. |
+| 📚 | **Tutorials & services** | Search tutorials and care services, filter by stage, bookmark and rate them. Admins curate resources. |
+| 🔐 | **Security & privacy** | Email and Google login, password reset by email, 2FA, encrypted care-log fields, tamper-evident audit log, PostgreSQL row-level security, PII redaction before any AI call. |
+| 🌏 | **Multilingual** | Interface in English, Bahasa Melayu and Chinese. |
+
+More detail: [FEATURES.md](FEATURES.md) · [AGENT_GUIDE.md](AGENT_GUIDE.md) ·
+interactive API docs at `/docs`.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    B[Browser] -->|HTTPS| F[FastAPI service<br/>website + /api]
+    F --> D[(PostgreSQL<br/>row-level security)]
+    F -->|PII redacted| L[OpenAI gpt-6-luna<br/>or DeepSeek]
+    F --> G[Google sign-in]
+    F --> R[Resend email]
+```
+
+A single FastAPI service serves both the prebuilt React frontend and the API,
+so the site runs on one origin with no separate frontend host or Node.js build.
+
+## Quick start
+
+Requires **Python 3.11+**.
+
+```bash
+git clone https://github.com/Lynn662312/capstone_grp14.git
+cd capstone_grp14
+
+python -m venv .venv
+.venv\Scripts\Activate.ps1          # Windows PowerShell
+# source .venv/bin/activate         # macOS / Linux
+
+python -m pip install -r backend/requirements.txt
+cp .env.example .env                # Windows: copy .env.example .env
+
+python -m uvicorn backend.app:app --reload --host 127.0.0.1 --port 8000
+```
+
+Open **http://127.0.0.1:8000** and sign in with the demo account
+`caregiver@demo.local` / `Demo12345!`. API docs: http://127.0.0.1:8000/docs.
+
+- Local SQLite is used by default and seeds demo data automatically.
+- PostgreSQL: [POSTGRESQL.md](POSTGRESQL.md). Fictional family accounts:
+  [FAMILY_DEMO.md](FAMILY_DEMO.md).
+- Use `127.0.0.1`, not `localhost`, so it matches `PUBLIC_BASE_URL` and the
+  Google redirect URI.
+
+## Configuration
+
+All settings live in `.env` (template: [.env.example](.env.example)). A basic
+local demo needs none of them.
+
+| Key | Needed for |
+|---|---|
+| `SESSION_SECRET`, `DATA_ENCRYPTION_KEY` | Production (random, 32+ characters) |
+| `PUBLIC_BASE_URL` | Google login, password-reset links, secure cookies |
+| `DATABASE_URL` | PostgreSQL (empty = SQLite) |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google login ([setup](docs/setup/AUTHENTICATION.md)) |
+| `RESEND_API_KEY`, `EMAIL_FROM` | Password-reset email |
+| `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL` | AI assistant |
+| `EMBEDDING_SEARCH` | BGE-M3 semantic search ([EMBEDDING.md](EMBEDDING.md)) |
+
+### AI provider
+
+The project uses **OpenAI `gpt-6-luna`**. Any OpenAI-compatible API works, so
+DeepSeek can be swapped in by changing three lines:
+
+```dotenv
+# OpenAI (default)
+LLM_BASE_URL=https://api.openai.com/v1
+LLM_MODEL=gpt-6-luna
+LLM_REASONING_EFFORT=low
+LLM_API_KEY=your-key
+
+# or DeepSeek
+LLM_BASE_URL=https://api.deepseek.com
+LLM_MODEL=deepseek-chat
+LLM_API_KEY=your-key
+```
+
+Without a key the assistant still answers with offline retrieval. Personal data
+(MyKad, phone, email, address) is redacted before any text leaves the server.
+
+## Deployment
+
+Production runs as one Render web service at
+**[carebridge.lime3.dev](https://carebridge.lime3.dev)**, deployed from the
+`main` branch. Step-by-step guide: [DEPLOY_RENDER.md](DEPLOY_RENDER.md).
+
+## Development
+
+```bash
+# Tests
+python -m pip install pytest "numpy>=1.26,<3"
+python -m pytest -q backend/tests
+
+# Rebuild the frontend after editing frontend/src/app.tsx
+tsc frontend/src/app.tsx --target ES2019 --module none --jsx react --jsxFactory h --lib es2020,dom --strict --skipLibCheck --outDir frontend
+```
+
+| Folder | Contents |
+|---|---|
+| `backend/` | FastAPI API, database models, agent tools, security |
+| `frontend/` | Website (compiled JS, CSS, vendored React) |
+| `data/` | Mock care data, evaluation sets, embeddings |
+| `scripts/` | Data import and evaluation scripts |
+| `reports/` | Sample evaluation results |
+| `docs/` | Architecture, API contract, security, milestones ([index](docs/README.md)) |
+
+## Team
+
+| Member | Role |
+|---|---|
+| **Kean Fong** | Frontend & UI Engineer |
+| **Eian** | Backend & Database Engineer |
+| **PF** | AI, RAG & Knowledge Engineer |
+| **James** | Security, Authentication & Privacy Engineer |
+| **Lynn** | Deployment, Operations & Integration Engineer |
+
+Roles and responsibilities: [docs/TEAM_ROLES_AND_RESPONSIBILITIES.md](docs/TEAM_ROLES_AND_RESPONSIBILITIES.md).
+
+<sub>Authentication, privacy and clinical review are at demo level. Use with real
+patients would require further security hardening, consent processes,
+data-correction and deletion workflows, and professional review.</sub>
+
+---
+
+## 中文说明
 
 CareBridge 是一个为失智症患者家属设计的 Capstone 项目原型。它结合护理记录、护理教程、服务机构目录和 AI 护理助手，帮助家属查找照护信息、整理日常观察及准备就医问题。前端使用 React + TypeScript，后端使用 Python FastAPI 和 SQLAlchemy，支持 SQLite 与 PostgreSQL。
 
 > 本项目仅用于教学和演示，并非临床系统。患者、护理记录及机构均为模拟数据，教程尚未经过临床专家审核；请勿输入真实患者隐私，也不要将其作为诊断或治疗依据。
 
-## AI 护理助手 Agent
+### AI 护理助手 Agent
 
 登录后，家属可以在“知识助手”直接提问。配置外部语言模型后，助手会结合当前问题、最近的对话和可用的长期摘要，选择直接回答、查询知识库、检索护理方法或使用护理工具。明确要求切换中文、英文或马来语时，助手会结合上下文处理，而不是把短句当作一个独立护理问题。
 
@@ -35,7 +217,7 @@ flowchart LR
 
 模型通过后端提供的受限工具访问数据，例如查询授权范围内的患者护理记录，而不是获得任意数据库操作权限。当前每轮最多自动执行一个工具，并非无限循环规划的自主 Agent，也不涉及多模型训练；工具结果、摘要和推荐都可能有遗漏或错误。一般护理记录默认在本地处理；明确要求翻译指定日期的记录时，所选记录的显示字段会发送给配置的外部模型。用户输入、近期聊天、摘要及检索到的教程片段也可能发送给模型服务商。详情见 [AGENT_GUIDE.md](AGENT_GUIDE.md)。
 
-## 其他功能
+### 其他功能
 
 - 登录、注册和演示角色；护理圈成员协作与权限检查。
 - 护理日志的查看和编辑、护理任务管理。
@@ -45,7 +227,7 @@ flowchart LR
 
 统一助手、照护排班与机构推荐服务可通过 FastAPI 的 `/docs` 查看和调用。网站使用主线界面，保留原有的知识助手和护理入口。这些服务的功能清单见 [FEATURES.md](FEATURES.md)。
 
-## 快速开始
+### 快速开始
 
 需要 Python 3.11+。前端已编译并附带 React 运行时，运行网站无需安装 Node.js。
 
@@ -73,7 +255,7 @@ Google 登录和邮箱密码重置配置见 [认证配置](docs/setup/AUTHENTICA
 
 项目文档入口：[docs/README.md](docs/README.md)，包含当前 API、架构、里程碑，以及上传文档与当前实现的[冲突检查](docs/reviews/ATTACHMENT_REVIEW.md)。原始规划文档单独保存在参考目录，不会被当作已实现功能。
 
-## 配置 DeepSeek 与语义检索
+### 配置 DeepSeek 与语义检索
 
 将 `.env.example` 复制为项目根目录下的 `.env`，自行填写可用的模型名称和密钥；真实密钥不要提交 Git：
 
@@ -87,7 +269,7 @@ LLM_API_KEY=你的密钥
 
 语义检索需要 PostgreSQL、pgvector、本地 BGE-M3 模型、额外依赖，以及将仓库中的向量导入本机数据库。完成 [EMBEDDING.md](EMBEDDING.md) 的步骤后，在 `.env` 中启用 `EMBEDDING_SEARCH=true`。模型权重不在仓库内，首次使用需要下载；仓库中的向量不会自动写入每个人的数据库。
 
-## 模拟数据与评测
+### 模拟数据与评测
 
 | 位置 | 内容 |
 |---|---|
@@ -98,7 +280,7 @@ LLM_API_KEY=你的密钥
 
 模拟文件不会全部自动导入网站数据库；具体导入及运行方式见 [GIT_SHARE.md](GIT_SHARE.md)、[FAMILY_DEMO.md](FAMILY_DEMO.md) 和 [EMBEDDING.md](EMBEDDING.md)。论文原文通过来源链接阅读，仓库不包含所有论文全文。
 
-## 开发与测试
+### 开发与测试
 
 ```bash
 python -m pip install pytest "numpy>=1.26,<3"

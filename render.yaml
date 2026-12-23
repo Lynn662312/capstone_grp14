@@ -9,18 +9,49 @@ services:
     buildCommand: pip install -r backend/requirements.txt "numpy>=1.26,<3"
     startCommand: uvicorn backend.app:app --host 0.0.0.0 --port $PORT
     healthCheckPath: /api/health
+    domains:
+      - carebridge.lime3.dev
     envVars:
       - key: PYTHON_VERSION
         value: "3.12.14"
+      # Core secrets: generated once by Render. Keep them stable across deploys.
       - key: SESSION_SECRET
         generateValue: true
       - key: DATA_ENCRYPTION_KEY
         generateValue: true
       - key: SESSION_TTL_HOURS
         value: "24"
+      # Exact public origin: Google callback, reset links, CSRF, Secure cookies.
+      - key: PUBLIC_BASE_URL
+        value: https://carebridge.lime3.dev
+      # Database: paste the Render PostgreSQL Internal Database URL.
+      # Left empty = temporary SQLite (data lost on restart/redeploy).
       - key: DATABASE_URL
         sync: false
       - key: DEMO_SEED
         value: "true"
+      # Google login (OIDC). Redirect URI: https://carebridge.lime3.dev/api/auth/google/callback
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      # Password-reset email via Resend.
+      - key: RESEND_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
+      # Optional LLM (OpenAI). Leave LLM_API_KEY empty for offline mode.
+      - key: LLM_API_KEY
+        sync: false
+      - key: LLM_BASE_URL
+        value: https://api.openai.com/v1
+      - key: LLM_MODEL
+        value: gpt-6-luna
+      - key: LLM_REASONING_EFFORT
+        value: low
+      - key: LLM_RATE_LIMIT_PER_WINDOW
+        value: "60"
       - key: EMBEDDING_SEARCH
         value: "false"
+      - key: SECURITY_RATE_LIMIT_ENABLED
+        value: "true"

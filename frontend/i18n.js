@@ -570,5 +570,11 @@ const mobileNavTranslations = [
     ['Leave preview: back to the admin console', 'Tinggalkan pratonton: kembali ke konsol pentadbir', '退出预览：返回管理员控制台'],
     ['Admin menu', 'Menu pentadbir', '管理菜单'],
     ['Admin navigation', 'Navigasi pentadbir', '管理导航'],
+    ['Sign out of CareBridge?', 'Log keluar daripada CareBridge?', '要退出 CareBridge 吗？'],
+    ['You will need your email and password to sign in again.', 'Anda perlu e-mel dan kata laluan untuk log masuk semula.', '再次登录时需要输入电子邮件和密码。'],
+    ['Sign out of all devices?', 'Log keluar daripada semua peranti?', '要在所有设备上退出吗？'],
+    ['Every phone and computer signed in to your account will need your email and password again.', 'Setiap telefon dan komputer yang log masuk ke akaun anda perlu e-mel dan kata laluan semula.', '所有登录您账号的手机和电脑都需要重新输入电子邮件和密码。'],
+    ['Stay signed in', 'Kekal log masuk', '保持登录'],
+    ['Sign out everywhere', 'Log keluar di semua tempat', '全部退出'],
 ];
 for (const [en, ms, zh] of mobileNavTranslations) dictionary[en] = {ms, zh};

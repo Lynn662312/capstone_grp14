@@ -234,7 +234,7 @@ function EditorialHeader({ app }) {
                         'aria-current': view === 'profile' ? 'page' : undefined, onClick: () => app.changeView('profile') },
                         h('span', { className: 'edition-avatar', 'aria-hidden': 'true' }, displayName.charAt(0).toUpperCase()),
                         h('span', { className: 'edition-user-name' }, displayName)),
-                    h('button', { type: 'button', className: 'edition-account-action edition-logout-btn', title: 'Sign out', 'aria-label': 'Sign out', onClick: () => app.logout() },
+                    h('button', { type: 'button', className: 'edition-account-action edition-logout-btn', title: 'Sign out', 'aria-label': 'Sign out', onClick: () => app.requestSignOut() },
                         h(Icon, { name: 'logout', size: 16 })))
                     : h('button', { type: 'button', className: 'edition-account-action edition-signin-btn', onClick: () => app.setState({ loginOpen: true }) },
                         'Sign in', h(Icon, { name: 'arrow', size: 14 })))));
@@ -412,7 +412,7 @@ function MobileNav({ app }) {
     const foot = adminPreview
         ? h('button', { type: 'button', className: 'mnav-item mnav-exit', onClick: () => { close(); endAdminPreview(app); } },
             h(Icon, { name: 'eye', size: 20 }), h('span', null, 'Leave preview: back to the admin console'))
-        : user && h('button', { type: 'button', className: 'mnav-item mnav-exit', onClick: () => { close(); app.logout(); } },
+        : user && h('button', { type: 'button', className: 'mnav-item mnav-exit', onClick: () => app.requestSignOut() },
             h(Icon, { name: 'logout', size: 20 }), h('span', null, 'Sign out'));
     return h(SidePanel, { open: Boolean(app.state.mobileNavOpen), onClose: close, id: 'mobile-nav', toggleId: 'mobile-nav-toggle', query: MOBILE_NAV_QUERY,
         label: 'Menu', brand: h(PanelBrand, null), foot },

@@ -1198,7 +1198,7 @@ class AdminConsole extends React.Component {
                             'aria-current': view === 'privacy' ? 'page' : undefined, onClick: () => this.openPrivacy() },
                             h('span', { className: 'edition-avatar', 'aria-hidden': 'true' }, name.charAt(0).toUpperCase()),
                             h('span', { className: 'edition-user-name' }, name)),
-                        h('button', { type: 'button', className: 'edition-account-action edition-logout-btn', title: 'Sign out', 'aria-label': 'Sign out', onClick: () => app.logout() },
+                        h('button', { type: 'button', className: 'edition-account-action edition-logout-btn', title: 'Sign out', 'aria-label': 'Sign out', onClick: () => app.requestSignOut() },
                             h(Icon, { name: 'logout', size: 16 }))))));
     }
 
@@ -1254,7 +1254,7 @@ class AdminConsole extends React.Component {
         const close = () => this.setState({ navOpen: false });
         return h(SidePanel, { open: this.state.navOpen, onClose: close, id: 'admin-nav-panel', toggleId: 'admin-nav-toggle', query: ADMIN_NAV_QUERY,
             className: 'admin-mnav', label: 'Admin menu', brand: h(PanelBrand, { tag: 'Admin' }),
-            foot: h('button', { type: 'button', className: 'mnav-item mnav-exit', onClick: () => { close(); app.logout(); } },
+            foot: h('button', { type: 'button', className: 'mnav-item mnav-exit', onClick: () => app.requestSignOut() },
                 h(Icon, { name: 'logout', size: 20 }), h('span', null, 'Sign out')) },
             h(PanelAccount, { name, detail: 'Administrator', current: app.state.view === 'privacy', onClick: () => this.openPrivacy() }),
             h('nav', { 'aria-label': 'Admin navigation' },

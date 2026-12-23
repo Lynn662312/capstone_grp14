@@ -105,15 +105,15 @@ All demo accounts use the password `Demo12345!` and contain fictional data only.
 
 | Login button | Email | Care recipient |
 |---|---|---|
-| Caregiver demo | `caregiver@demo.local` | created automatically |
-| Admin demo | `admin@demo.local` | created automatically |
+| Caregiver demo | `caregiver@demo.local` | general caregiver walkthrough |
+| Admin demo | `admin@demo.local` | resource and admin tools |
 | Sleep care family demo | `family.sleep@demo.local` | night waking, severe stage |
 | Bathing care family demo | `family.bathing@demo.local` | bathing refusal, mild stage |
 | Repetition care family demo | `family.repetition@demo.local` | repeated questions, moderate stage |
 
-The three **family** accounts are not created automatically. Run this once for
-each database (SQLite or PostgreSQL); running it again is safe and keeps
-existing records:
+The server creates the three **family** accounts at startup when `DEMO_SEED=true`
+(the default for SQLite; set it on Render). With `DEMO_SEED` off, run this once
+for the database instead; running it again is safe and keeps existing records:
 
 ```bash
 python scripts/seed_family_demos.py --recent-status

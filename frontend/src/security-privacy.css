@@ -204,3 +204,32 @@
   color: #ffb3b3;
   background: rgba(185, 55, 55, 0.22);
 }
+
+/* Match the inner spacing of the other care panels so content does not touch
+   the border, and keep the destructive action apart from routine ones. */
+.panel.security-card { padding: 24px; }
+.security-card .section-title { margin-bottom: 0; }
+.security-card .security-actions-row .btn-danger { margin-left: auto; }
+@media (max-width: 650px) {
+  .panel.security-card { padding: 14px; }
+  .security-card .security-actions-row .btn-danger { margin-left: 0; }
+}
+
+/* Immediate feedback: a pressed state on every button and a spinner while a
+   save is in progress. */
+.btn:not(:disabled):active { transform: translateY(1px) scale(0.99); }
+.btn[aria-busy="true"] { cursor: progress; opacity: 0.85; }
+.btn-progress::before {
+  content: "";
+  display: inline-block;
+  width: 0.85em;
+  height: 0.85em;
+  margin: 0 0.45em 0 0.2em;
+  vertical-align: -0.1em;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: btn-spin 0.7s linear infinite;
+}
+@keyframes btn-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .btn-progress::before { animation-duration: 2s; } }

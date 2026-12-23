@@ -25,6 +25,7 @@ care logs, trusted guidance, local services and an AI care assistant.*
 [Features](#features) ·
 [Quick Start](#quick-start) ·
 [Deployment](#deployment) ·
+[Docs](#documentation) ·
 [Team](#team) ·
 [中文说明](#中文说明)
 
@@ -50,14 +51,19 @@ or Chinese.
 
 | | Area | What it does |
 |---|---|---|
-| 🤖 | **AI care assistant** | Chooses between a direct answer, a knowledge-base lookup, tutorial retrieval or a care tool, using recent chat and long-term summaries. Falls back to offline retrieval without an API key. |
-| 👨‍👩‍👧 | **Care circles & logs** | Family members share a care circle with permission checks. Care logs and tasks can be drafted from plain language and are saved only after the family confirms. |
-| 📚 | **Tutorials & services** | Search tutorials and care services, filter by stage, bookmark and rate them. Admins curate resources. |
+| 🤖 | **Unified care assistant** | One chat panel on every page. It picks a direct answer, a knowledge-base lookup, tutorial retrieval or a care tool (logs, status, facilities, scheduling) from the page, care recipient and conversation. Falls back to offline retrieval without an API key. |
+| 👨‍👩‍👧 | **Care circles & daily logs** | Families share a care circle with permission checks, a care stage and shared tasks. Logs cover medication, incidents, meals, mood, behaviour, activities, vitals and notes; the assistant can turn a plain-language observation into an editable draft that is saved only after the family confirms. |
+| 📋 | **Patient status** | Ask about recent status, medication or incidents for a chosen person and date range; answers come with the original log entries and optional AI translation. |
+| 🗺️ | **Facility map & recommendations** | 50 simulated Malaysian care facilities on a map, filterable by area, service, budget, rating, care language, vacancies, wheelchair access and transport. The assistant extracts criteria from plain language and explains each match. |
+| 📅 | **Scheduling & handover** | Caregivers mark unavailable times in a spreadsheet-style grid or by chat; the planner builds a roster, flags gaps and conflicts, and drafts handover notes from recent logs. Circle owners publish. |
+| 📚 | **Knowledge base & RAG** | Browse or search guides by title, number or topic; answers show sources and original links. Optional BGE-M3 semantic search personalises results with the care recipient's stage and recent logs. |
+| 🧠 | **Three memory layers** | Thread memory (last three exchanges, 7 days), per-circle summaries (30 days) and user-confirmed long-term preferences, all viewable and deletable. |
 | 🔐 | **Security & privacy** | Email and Google login, password reset by email, 2FA, encrypted care-log fields, tamper-evident audit log, PostgreSQL row-level security, PII redaction before any AI call. |
-| 🌏 | **Multilingual** | Interface in English, Bahasa Melayu and Chinese. |
+| 📈 | **Observability** | JSON request logs, OpenTelemetry traces with an `X-Trace-ID` header, Prometheus metrics for admins. |
+| 🌏 | **Multilingual** | Interface and assistant in English, Bahasa Melayu and Chinese. |
 
-More detail: [FEATURES.md](FEATURES.md) · [AGENT_GUIDE.md](AGENT_GUIDE.md) ·
-interactive API docs at `/docs`.
+Full feature list: [FEATURES.md](FEATURES.md). All project documents are listed
+under [Documentation](#documentation); interactive API docs are at `/docs`.
 
 ## Architecture
 
@@ -95,10 +101,60 @@ Open **http://127.0.0.1:8000** and sign in with the demo account
 `caregiver@demo.local` / `Demo12345!`. API docs: http://127.0.0.1:8000/docs.
 
 - Local SQLite is used by default and seeds demo data automatically.
-- PostgreSQL: [POSTGRESQL.md](POSTGRESQL.md). Fictional family accounts:
-  [FAMILY_DEMO.md](FAMILY_DEMO.md).
+- PostgreSQL: [POSTGRESQL.md](POSTGRESQL.md).
 - Use `127.0.0.1`, not `localhost`, so it matches `PUBLIC_BASE_URL` and the
   Google redirect URI.
+
+### Demo accounts
+
+All demo accounts use the password `Demo12345!` and contain fictional data only.
+
+| Login button | Email | Care recipient |
+|---|---|---|
+| Caregiver demo | `caregiver@demo.local` | general caregiver walkthrough |
+| Admin demo | `admin@demo.local` | resource and admin tools |
+| Sleep care family demo | `family.sleep@demo.local` | night waking, severe stage |
+| Bathing care family demo | `family.bathing@demo.local` | bathing refusal, mild stage |
+| Repetition care family demo | `family.repetition@demo.local` | repeated questions, moderate stage |
+
+The server creates the three **family** accounts at startup when `DEMO_SEED=true`
+(the default for SQLite; set it on Render). With `DEMO_SEED` off, run this once
+for the database instead; running it again is safe and keeps existing records:
+
+```bash
+python scripts/seed_family_demos.py --recent-status
+```
+
+Details: [FAMILY_DEMO.md](FAMILY_DEMO.md).
+
+> [!TIP]
+> If a demo login still fails, check which database the server really uses:
+> open http://127.0.0.1:8000/api/health. Variables set in the terminal (for
+> example `$env:DATABASE_URL`) override `.env`, so start the server from a fresh
+> terminal or clear them with `Remove-Item Env:DATABASE_URL`.
+
+### Using PostgreSQL
+
+SQLite is fine for a quick demo; PostgreSQL adds row-level security and is
+required for semantic search. Set in `.env`:
+
+```dotenv
+DATABASE_URL=postgresql://user:password@host:5432/carebridge
+SESSION_SECRET=<random 32+ characters>   # required with PostgreSQL
+DEMO_SEED=true                           # PostgreSQL does not seed demo data unless this is set
+```
+
+Tables are created automatically on startup, with no migrations to run.
+Check the connection with `python scripts/check_database.py`.
+
+- **Cloud database** (Neon, Supabase, Render Postgres): just paste its URL.
+- **Bundled local server** (Windows): if `../.local/server/pgsql` exists,
+  `start_windows.bat` starts PostgreSQL and then the website;
+  `scripts/database.ps1 status|start|stop` controls it. Back up with `pg_dump`,
+  never by copying the data folder.
+- Database credentials stay in `.env` and `../.local/`, which Git ignores.
+
+Details: [POSTGRESQL.md](POSTGRESQL.md).
 
 ## Configuration
 
@@ -113,7 +169,7 @@ local demo needs none of them.
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google login ([setup](docs/setup/AUTHENTICATION.md)) |
 | `RESEND_API_KEY`, `EMAIL_FROM` | Password-reset email |
 | `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL` | AI assistant |
-| `EMBEDDING_SEARCH` | BGE-M3 semantic search ([EMBEDDING.md](EMBEDDING.md)) |
+| `EMBEDDING_SEARCH` | BGE-M3 semantic search ([setup](#semantic-search-optional)) |
 
 ### AI provider
 
@@ -135,6 +191,98 @@ LLM_API_KEY=your-key
 
 Without a key the assistant still answers with offline retrieval. Personal data
 (MyKad, phone, email, address) is redacted before any text leaves the server.
+
+### Semantic search (optional)
+
+General care questions work without this. **Personalized questions about a
+named care recipient** (for example "Alpha doesn't want to eat and is angry")
+need BGE-M3 vector search. Without it they fail with *"Personalized search
+requires local vector search"*.
+
+Requirements: **PostgreSQL with the pgvector extension** (SQLite cannot do
+vector search) and about **2.5 GB of disk and 2 GB of RAM** for the model.
+
+```bash
+# 1. Point .env at PostgreSQL (Neon, Supabase and Render Postgres include pgvector)
+#    DATABASE_URL=postgresql://...      EMBEDDING_SEARCH=true
+
+# 2. Install the embedding dependencies (CPU build of PyTorch)
+python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+python -m pip install -r backend/requirements-embedding.txt
+
+# 3. Enable pgvector once per database: run this SQL in your provider's
+#    SQL editor (Neon: SQL Editor) or with psql
+#    CREATE EXTENSION IF NOT EXISTS vector;
+
+# 4. Import the 50 shared tutorial vectors from data/embeddings/
+python scripts/embedding_cli.py import
+
+# 5. Test it. The first run downloads the BGE-M3 model (~2.2 GB) into .model_cache/
+python scripts/embedding_cli.py search "mother refuses to eat and gets angry"
+```
+
+Then restart the server. A local PostgreSQL install (instead of a cloud one)
+needs pgvector compiled for your PostgreSQL version; see
+[EMBEDDING.md](EMBEDDING.md) for the Windows build. The model needs more memory
+than Render's free plan offers, so the live demo runs with
+`EMBEDDING_SEARCH=false`.
+
+The vectors in `data/embeddings/bge_m3_methods.jsonl` cover 50 base care
+methods and are shared through Git. If tutorial text changes, regenerate them
+with `python scripts/embedding_cli.py generate` and import again. Details:
+[EMBEDDING.md](EMBEDDING.md).
+
+## Using the assistant
+
+1. Sign in. A **family demo** account is the best start, since each has one
+   fictional care recipient with history.
+2. Open the chatbot (available on every page) and ask, for example *"He often
+   wakes at night, how should I care for him?"* If the account has one care
+   circle, care questions use that person's stage and recent logs
+   automatically. With several, name the person.
+3. Write *"Please record: woke twice last night"*. The assistant shows a care-log
+   draft; check it, fix the date (it defaults to today) and confirm. Nothing is
+   saved before you confirm, and confirming twice does not duplicate. Drafts
+   expire after 30 minutes.
+4. Ask about recent status, for example *"What medication was recorded
+   recently?"* or *"Summarise incidents from the last three days in English."*
+5. Try facilities (*"day care in Kuala Lumpur under RM 2,000, at least 4 stars"*)
+   and scheduling (*"I'm busy Wednesday afternoon, find someone to cover"*).
+
+How it behaves:
+
+- At most **one tool per turn**. The assistant is not an autonomous agent, and
+  it can choose the wrong tool, so check the result it shows.
+- If information is missing it asks up to **three follow-up questions**, then
+  says it cannot answer reliably. Clearing a chat removes that conversation but
+  keeps summaries and care logs.
+- **What reaches the AI provider:** your message, up to six recent messages,
+  saved summaries and the retrieved tutorial text. Care logs and patient
+  background stay on the server and are used only for local retrieval and
+  tools. The exception is when you ask to translate the log for a specific date;
+  that entry's fields are then sent.
+
+Details: [AGENT_GUIDE.md](AGENT_GUIDE.md) · family walkthrough:
+[FAMILY_DEMO.md](FAMILY_DEMO.md).
+
+## Observability & evaluation
+
+| Signal | Where |
+|---|---|
+| **Logs** | JSON request events in the server output (trace id, method, route template, status, duration). Question text, query strings, care logs, tokens and prompts are not logged. |
+| **Traces** | OpenTelemetry `http.request` span per request, with `rag.retrieve` and `rag.generate` child spans. Each response carries an `X-Trace-ID` that matches the logs. Local JSON only; no Jaeger/OTLP exporter yet. |
+| **Metrics** | `GET /api/admin/metrics` (admin token) in Prometheus format: request counts, status classes, latency, retrieval and generation counts. In-process, reset on restart. |
+
+Retrieval quality is checked against 30 fictional questions (10 each in
+English, Chinese and Malay) in `data/evaluation/retrieval_cases.jsonl`:
+
+```bash
+python scripts/evaluate_retrieval.py   # needs PostgreSQL + vectors; writes reports/retrieval_evaluation.json
+```
+
+It reports category-level Hit@1, Hit@3 and MRR@5. The labels are synthetic and
+not clinically reviewed, so treat the numbers as a development baseline only.
+Details: [OBSERVABILITY.md](OBSERVABILITY.md).
 
 ## Deployment
 
@@ -161,6 +309,24 @@ tsc frontend/src/app.tsx --target ES2019 --module none --jsx react --jsxFactory 
 | `scripts/` | Data import and evaluation scripts |
 | `reports/` | Sample evaluation results |
 | `docs/` | Architecture, API contract, security, milestones ([index](docs/README.md)) |
+
+## Documentation
+
+Most guides below are written in Chinese; the sections above summarise them in
+English.
+
+| Document | What it covers |
+|---|---|
+| [FEATURES.md](FEATURES.md) | Full feature list (Chinese and English) |
+| [AGENT_GUIDE.md](AGENT_GUIDE.md) | How the care assistant works: tools, memory, follow-ups, translation, what is sent to the AI |
+| [FAMILY_DEMO.md](FAMILY_DEMO.md) | The three fictional family accounts and a step-by-step demo walkthrough |
+| [EMBEDDING.md](EMBEDDING.md) | BGE-M3 semantic search: model version, pgvector, generating and importing vectors |
+| [POSTGRESQL.md](POSTGRESQL.md) | Bundled local PostgreSQL, start/stop scripts, backups, transaction tests |
+| [OBSERVABILITY.md](OBSERVABILITY.md) | Logs, traces, metrics and the retrieval evaluation |
+| [DEPLOY_RENDER.md](DEPLOY_RENDER.md) | Deploying to Render with the carebridge.lime3.dev domain |
+| [GIT_SHARE.md](GIT_SHARE.md) | What to share through Git and how to import data on another machine |
+| [docs/setup/AUTHENTICATION.md](docs/setup/AUTHENTICATION.md) | Google login and password-reset email setup |
+| [docs/README.md](docs/README.md) | Index of architecture, API contract, security and milestone documents |
 
 ## Team
 

@@ -1,0 +1,3 @@
+# Papers downloaded by scripts/build_research_articles.py: keep the bytes exact,
+# so their checksums match on every checkout.
+data/articles/pmc/*.xml binary

@@ -37,6 +37,7 @@ docs/
   TEAM_ROLES_AND_RESPONSIBILITIES.md  Five domains and actual code ownership
   ROLE_SELECTION_AND_KICKOFF.md      Owner assignments and release decisions
   DEPLOYMENT_HANDOFF.md              Deployment gaps, owners and release checks
+  weakness_improve.md                Examiner-view weaknesses, fixes and progress log
   FILE_STRUCTURE_PLAN.md            Existing paths and additive future work
   TEAM_SHARING_PACK.md              Group handout source
   share/                            Shareable Word and PDF copies

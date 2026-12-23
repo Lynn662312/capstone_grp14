@@ -13,6 +13,7 @@ import re
 import secrets
 import sys
 import time
+from functools import lru_cache
 from types import SimpleNamespace
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -44,6 +45,7 @@ from backend.care_memory import register_memory
 from backend.care_schedule import register_schedule
 from backend.care_service_agent import register_care_service_agent
 from backend.assistant import register_assistant
+from backend.chat_history import register_chat_history
 from backend.observability import tracer, operation, requests, request_duration, metrics_payload, log
 from opentelemetry import trace
 from backend.social_auth import AccountExistsError, UnverifiedEmailError, install_social_auth
@@ -1288,6 +1290,85 @@ def resource_options(db: Session = Depends(db_session)):
 @app.get('/api/knowledge')
 def knowledge(db: Session = Depends(db_session)):
     return [doc_out(r) for r in db.scalars(select(Knowledge).where(Knowledge.deleted.is_(False)).order_by(Knowledge.topic, Knowledge.title)).all()]
+
+
+@lru_cache(maxsize=1)
+def care_methods():
+    """The care methods the assistant retrieves from, one per method_id.
+
+    tutorials.jsonl holds each method in several scenario variants that differ
+    only in their scenario text, so the variants are merged and their scenarios
+    listed. Text is returned exactly as the dataset gives it.
+    """
+    mock = ROOT / 'data/mock'
+    sources = {}
+    with (mock / 'sources.jsonl').open(encoding='utf-8-sig') as f:
+        for line in f:
+            if line.strip():
+                row = json.loads(line)
+                sources[row['source_id']] = row
+    methods = {}
+    with (mock / 'tutorials.jsonl').open(encoding='utf-8-sig') as f:
+        for line in f:
+            if not line.strip():
+                continue
+            row = json.loads(line)
+            method = methods.get(row['method_id'])
+            if method is None:
+                method = methods[row['method_id']] = {
+                    'id': row['method_id'], 'title': row['title'], 'category': row['category'],
+                    'symptom_tags': row['symptom_tags'], 'suitable_when': row['suitable_when'],
+                    'care_stage': row['care_stage'], 'care_steps': row['care_steps'], 'seek_help': row['seek_help'],
+                    'scenarios': [],
+                    'source': {'title': row['source_title'], 'organization': row['source_organization'],
+                               'url': row['source_url'], 'type': row['source_type']},
+                    'research': [{'id': rid, 'title': sources[rid]['title'], 'year': sources[rid].get('year'),
+                                  'url': sources[rid]['url'], 'type': sources[rid]['source_type']}
+                                 for rid in row['related_research_ids'] if rid in sources],
+                    'content_type': row['content_type'], 'review_status': row['review_status'], 'notes': row['notes'],
+                }
+            if row['scenario'] not in method['scenarios']:
+                method['scenarios'].append(row['scenario'])
+    return tuple(sorted(methods.values(), key=lambda m: m['id']))
+
+
+@app.get('/api/care-methods')
+def list_care_methods():
+    return list(care_methods())
+
+
+@app.get('/api/care-methods/{method_id}')
+def get_care_method(method_id: str):
+    for method in care_methods():
+        if method['id'] == method_id:
+            return method
+    raise HTTPException(404, 'Care method not found')
+
+
+@lru_cache(maxsize=1)
+def research_papers():
+    """Citation, licence and abstract of each paper the care guides cite.
+
+    Built by scripts/build_research_articles.py, which copies the text word for
+    word from Europe PMC. Read only; the chatbot's retrieval data is separate.
+    """
+    path = ROOT / 'data/articles/research_papers.json'
+    if not path.exists():
+        return {}
+    return json.loads(path.read_text(encoding='utf-8'))['papers']
+
+
+@app.get('/api/research-papers')
+def list_research_papers():
+    return list(research_papers().values())
+
+
+@app.get('/api/research-papers/{pmcid}')
+def get_research_paper(pmcid: str):
+    paper = research_papers().get(pmcid.upper())
+    if paper is None:
+        raise HTTPException(404, 'Research paper not found')
+    return paper
 
 
 def tokenize(text: str):
@@ -2913,6 +2994,14 @@ def export_personal_data(request: Request, db: Session = Depends(db_session), us
         })
     memories = db.scalars(select(AgentMemory).where(AgentMemory.user_id == user.id)).all()
     favorites = db.scalars(select(AgentFavorite).where(AgentFavorite.user_id == user.id)).all()
+    chat_rows = db.execute(select(chat_sessions_table).where(chat_sessions_table.c.user_id == user.id)
+                           .order_by(chat_sessions_table.c.created_at.asc())).all()
+    chat_history = []
+    for chat in chat_rows:
+        turns = db.execute(select(chat_messages_table.c.role, chat_messages_table.c.content, chat_messages_table.c.created_at)
+                           .where(chat_messages_table.c.session_id == chat.id).order_by(chat_messages_table.c.id.asc())).all()
+        chat_history.append({'id': chat.id, 'title': chat.title, 'created_at': chat.created_at.isoformat(),
+                             'messages': [{'role': t.role, 'content': t.content, 'created_at': t.created_at.isoformat()} for t in turns]})
     bundle = {
         'schema': 'carebridge.pdpa.portability.v1',
         'exported_at': datetime.now(timezone.utc).isoformat(),
@@ -2929,6 +3018,7 @@ def export_personal_data(request: Request, db: Session = Depends(db_session), us
         ],
         'saved_summaries': [{'scope': m.scope, 'summary': m.summary, 'updated_at': m.updated_at.isoformat()} for m in memories],
         'favorites': [{'kind': f.kind, 'item_id': f.item_id, 'created_at': f.created_at.isoformat()} for f in favorites],
+        'chat_history': chat_history,
         'circles': exported_circles,
     }
     digest = hashlib.sha256(json.dumps(bundle, sort_keys=True, ensure_ascii=False).encode('utf-8')).hexdigest()
@@ -2986,6 +3076,8 @@ def delete_own_account(
         db.execute(delete(AccountSecurity).where(AccountSecurity.user_id == uid))
         db.execute(delete(DemoFamilySeed).where(DemoFamilySeed.user_id == uid))
         for extra_table in (
+            'chat_messages',
+            'chat_sessions',
             'assistant_availability_workflows',
             'circle_schedule_availability',
             'care_assistant_turns',
@@ -3431,11 +3523,23 @@ def homepage():
     return FileResponse(FRONTEND / 'index.html')
 
 
+# Page URLs mirror the REST resources in docs/API_CONTRACT.md without the /api
+# prefix. Serving the app shell for them lets a refresh or bookmark reopen the
+# same page; the browser app then reads the path.
+UI_PAGE_PATHS = ('/agent', '/resources', '/resources/{resource_id}', '/navigation', '/knowledge',
+                 '/knowledge/{knowledge_id}',
+                 '/schedule', '/circles', '/circles/{circle_id}', '/circles/{circle_id}/logs',
+                 '/care-logs', '/privacy', '/admin', '/profile', '/chat', '/chat/{session_id}')
+for _ui_path in UI_PAGE_PATHS:
+    app.add_api_route(_ui_path, homepage, methods=['GET'], include_in_schema=False)
+
+
 # Place StaticFiles *after* API routes so API takes priority.
 register_memory(app, Base, db_session, current_user, agent_member)
 schedule_service = register_schedule(app, sys.modules[__name__])
 register_care_service_agent(app, sys.modules[__name__])
 register_assistant(app, sys.modules[__name__], schedule_service)
+chat_sessions_table, chat_messages_table = register_chat_history(app, Base, db_session, current_user, ClarificationState)
 app.mount('/static', StaticFiles(directory=str(FRONTEND)), name='static')
 
 

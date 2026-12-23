@@ -92,9 +92,18 @@ Refresh it with `python scripts/export_openapi.py` when API routes/models change
 | POST | `/api/auth/register` |
 | POST | `/api/auth/reset-password` |
 | POST | `/api/auth/social/session` |
+| GET | `/api/chat/sessions` |
+| DELETE | `/api/chat/sessions/{session_id}` |
+| GET | `/api/chat/sessions/{session_id}` |
+| PATCH | `/api/chat/sessions/{session_id}` |
+| POST | `/api/chat/sessions/{session_id}/messages` |
 | GET | `/api/auth/{provider}/callback` |
 | GET | `/api/auth/{provider}/start` |
 | PATCH | `/api/care-logs/{log_id}` |
+| GET | `/api/care-methods` |
+| GET | `/api/care-methods/{method_id}` |
+| GET | `/api/research-papers` |
+| GET | `/api/research-papers/{pmcid}` |
 | GET | `/api/circles` |
 | POST | `/api/circles` |
 | DELETE | `/api/circles/{circle_id}` |
@@ -124,6 +133,66 @@ Refresh it with `python scripts/export_openapi.py` when API routes/models change
 `GET /api/admin/metrics` is also available to admins but intentionally omitted
 from OpenAPI. The UI is served at `/`, with assets under `/static` and API
 documentation at `/docs`.
+
+## Chat history
+
+Signed-in users' chats are saved per session. `{session_id}` is the same
+32-character lowercase hex `conversation_id` sent to `/api/knowledge/ask`.
+Titles and messages are AES-256-GCM encrypted at rest and included in the
+PDPA export (`chat_history`) and account erasure.
+
+| Route | Behavior |
+| --- | --- |
+| `GET /api/chat/sessions` | The user's chats, newest first: `id`, `title`, `created_at`, `updated_at`, `message_count`. |
+| `GET /api/chat/sessions/{session_id}` | One chat with `messages` (`role`, `content`, `data`, `created_at`). |
+| `POST /api/chat/sessions/{session_id}/messages` | `{messages: [{role, content, data?}]}` (1–4). The first save creates the chat and titles it from the first user message. 201. |
+| `PATCH /api/chat/sessions/{session_id}` | `{title}` (1–80 characters). |
+| `DELETE /api/chat/sessions/{session_id}` | Deletes the chat and its follow-up state. 204. |
+
+Another user's chat returns 404. Limits: 200 chats per user, 400 messages per
+chat, 8,000 characters per message, about 60 KB of `data` per message.
+
+## Care guides
+
+`GET /api/care-methods` lists the care methods the assistant retrieves from
+(`data/mock/tutorials.jsonl`), one per `method_id`, and
+`GET /api/care-methods/{method_id}` returns one (404 if unknown). Both are
+public and read-only. Text fields are returned exactly as the dataset gives
+them: `title`, `category`, `symptom_tags`, `suitable_when`, `care_stage`,
+`care_steps`, `seek_help`, `scenarios` (the method's scenario variants),
+`content_type`, `review_status` and `notes`. `source` is the healthcare
+organisation's guidance (`title`, `organization`, `url`, `type`) and `research`
+lists the related papers from `data/mock/sources.jsonl` (`id`, `title`, `year`,
+`url`, `type`).
+
+### Research papers
+
+`GET /api/research-papers` lists the open-access papers the care guides cite,
+and `GET /api/research-papers/{pmcid}` returns one (404 if unknown). Both are
+public and read-only. Each paper gives `pmcid`, `pmid`, `doi`, `title`,
+`authors`, `journal`, `year`, `volume`, `issue`, `pages`, `url` (PubMed
+Central), `licence` (`label`, `url`, `statement`, `copyright`), `keywords` and
+`sections`. Each section has a `heading` and `group` as the paper gives them, a
+`kind` (`highlights`, `conclusion` or `abstract`) and `blocks` of `paragraph` or
+`item` text.
+
+The text is the paper's abstract and highlights copied word for word from
+Europe PMC by `scripts/build_research_articles.py` into
+`data/articles/research_papers.json`, with the downloaded XML kept in
+`data/articles/pmc/`. Nothing is generated or summarised;
+`backend/tests/test_research_papers.py` checks every quote against that XML and
+checks that the chatbot's data in `data/mock/` and `backend/mock_data.py` is
+unchanged.
+
+## Page URLs
+
+Browser page URLs mirror these resources without `/api`, and the server returns
+the app for them so a refresh or bookmark reopens the same page: `/`,
+`/resources`, `/resources/{id}`, `/navigation`, `/knowledge` (list; `?topic=`,
+`?q=` and `?page=` keep its filter and page), `/knowledge/{id}` (a care method
+such as `METHOD-006`, or the number of an administrator-published guide), `/chat`,
+`/chat/{session_id}`, `/schedule`, `/circles`, `/circles/{id}`,
+`/circles/{id}/logs`, `/care-logs`, `/agent`, `/profile`, `/privacy`, `/admin`.
 
 ## Existing domain shapes
 

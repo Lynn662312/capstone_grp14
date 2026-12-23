@@ -100,6 +100,8 @@ Refresh it with `python scripts/export_openapi.py` when API routes/models change
 | GET | `/api/auth/{provider}/callback` |
 | GET | `/api/auth/{provider}/start` |
 | PATCH | `/api/care-logs/{log_id}` |
+| GET | `/api/care-methods` |
+| GET | `/api/care-methods/{method_id}` |
 | GET | `/api/circles` |
 | POST | `/api/circles` |
 | DELETE | `/api/circles/{circle_id}` |
@@ -148,12 +150,26 @@ PDPA export (`chat_history`) and account erasure.
 Another user's chat returns 404. Limits: 200 chats per user, 400 messages per
 chat, 8,000 characters per message, about 60 KB of `data` per message.
 
+## Care guides
+
+`GET /api/care-methods` lists the care methods the assistant retrieves from
+(`data/mock/tutorials.jsonl`), one per `method_id`, and
+`GET /api/care-methods/{method_id}` returns one (404 if unknown). Both are
+public and read-only. Text fields are returned exactly as the dataset gives
+them: `title`, `category`, `symptom_tags`, `suitable_when`, `care_stage`,
+`care_steps`, `seek_help`, `scenarios` (the method's scenario variants),
+`content_type`, `review_status` and `notes`. `source` is the healthcare
+organisation's guidance (`title`, `organization`, `url`, `type`) and `research`
+lists the related papers from `data/mock/sources.jsonl` (`id`, `title`, `year`,
+`url`, `type`).
+
 ## Page URLs
 
 Browser page URLs mirror these resources without `/api`, and the server returns
 the app for them so a refresh or bookmark reopens the same page: `/`,
 `/resources`, `/resources/{id}`, `/navigation`, `/knowledge` (list; `?topic=`,
-`?q=` and `?page=` keep its filter and page), `/knowledge/{id}`, `/chat`,
+`?q=` and `?page=` keep its filter and page), `/knowledge/{id}` (a care method
+such as `METHOD-006`, or the number of an administrator-published guide), `/chat`,
 `/chat/{session_id}`, `/schedule`, `/circles`, `/circles/{id}`,
 `/circles/{id}/logs`, `/care-logs`, `/agent`, `/profile`, `/privacy`, `/admin`.
 

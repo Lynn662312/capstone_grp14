@@ -564,7 +564,7 @@ function routeFromPath(pathname) {
     if (parts[0] === 'circles' && parts.length === 2 && numeric(parts[1])) return { view: 'circles', circleId: numeric(parts[1]) };
     if (parts[0] === 'circles' && parts.length === 3 && parts[2] === 'logs' && numeric(parts[1])) return { view: 'logs', circleId: numeric(parts[1]) };
     if (parts[0] === 'chat' && parts.length === 2 && /^[a-f0-9]{32}$/.test(parts[1])) return { view: 'chat', chatId: parts[1] };
-    if (parts[0] === 'knowledge' && parts.length === 2 && numeric(parts[1])) return { view: 'knowledge', articleId: numeric(parts[1]) };
+    if (parts[0] === 'knowledge' && parts.length === 2 && (numeric(parts[1]) || /^METHOD-\d{3}$/.test(parts[1]))) return { view: 'knowledge', articleId: numeric(parts[1]) || parts[1] };
     const view = parts.length === 1 && Object.keys(VIEW_PATHS).find(key => VIEW_PATHS[key] === '/' + parts[0]);
     return view ? { view } : { view: 'overview', unknown: true };
 }
@@ -588,40 +588,23 @@ function queryForState(state) {
     return query ? '?' + query : '';
 }
 const GUIDES_PER_PAGE = 12;
-const SOURCE_NAMES = { 'pmc.ncbi.nlm.nih.gov': 'PubMed Central', 'www.ncbi.nlm.nih.gov': 'PubMed', 'pubmed.ncbi.nlm.nih.gov': 'PubMed', 'www.nia.nih.gov': 'National Institute on Aging', 'www.alz.org': "Alzheimer's Association" };
-// Turns a short guide body into article parts: a summary, body paragraphs,
-// do/don't lists, a practice prompt and the cautions that go with it.
-function articleParts(guide) {
-    const body = String(guide.body || '').replace(/\s+/g, ' ').trim();
-    const sentences = (body.match(/[^.!?]+(?:[.!?]+|$)/g) || []).map(text => text.trim()).filter(Boolean);
-    const caution = (text) => /not a (finding|claim)|educational summary|not the original|read the (original|linked)|consult a qualified|qualified (professional|clinician|healthcare)|seek (professional|medical|urgent|advice)|emergency|contact a/i.test(text);
-    const prompt = (text) => /prompt:/i.test(text);
-    const parts = { summary: '', paragraphs: [], dos: [], donts: [], prompts: [], cautions: [] };
-    sentences.forEach((text, index) => {
-        const capital = (rest) => rest.charAt(0).toUpperCase() + rest.slice(1);
-        if (/^DO NOT\b/.test(text)) parts.donts.push(capital(text.replace(/^DO NOT\s*/, '')));
-        else if (/^DO\b/.test(text)) parts.dos.push(capital(text.replace(/^DO\s*/, '')));
-        else if (prompt(text)) parts.prompts.push(text.replace(/^.*?prompt:\s*/i, ''));
-        else if (caution(text)) parts.cautions.push(text);
-        else if (!parts.summary && index < 2) parts.summary = text;
-        else parts.paragraphs.push(text);
-    });
-    if (!parts.summary) parts.summary = parts.dos[0] ? 'Practical do\u2019s and don\u2019ts for ' + guide.title.toLowerCase() + '.' : sentences[0] || '';
-    // Many tutorials open with the same context sentence, so cards lead with
-    // what is specific to each one: its prompt, when it has one.
-    parts.teaser = parts.prompts[0] || parts.summary;
-    parts.minutes = Math.max(1, Math.round(body.split(' ').length / 200));
-    try {
-        const host = /^https:\/\//i.test(guide.source) ? new URL(guide.source).hostname : '';
-        parts.sourceName = host ? SOURCE_NAMES[host] || host : '';
-    }
-    catch (_e) {
-        parts.sourceName = '';
-    }
-    return parts;
+const capitalise = (text) => text ? text.charAt(0).toUpperCase() + text.slice(1) : '';
+const SOURCE_TYPE_LABELS = { caregiver_guidance: 'Caregiver guidance', peer_reviewed_review: 'Peer-reviewed review', related_research: 'Related research' };
+// Care guides are the care methods the assistant answers from, plus guides an
+// administrator published. Their text is shown exactly as provided.
+function careGuides(careMethods, knowledge) {
+    const published = knowledge.filter(k => !k.demo).sort((a, b) => b.id - a.id).map(k => ({
+        kind: 'published', id: k.id, title: k.title, topic: k.topic, teaser: k.body, doc: k,
+        searchText: [k.title, k.topic, k.body].join(' ').toLowerCase(),
+        sourceLabel: /^https:\/\//i.test(k.source) ? 'Published guide \u00B7 with source link' : 'Published guide',
+    }));
+    const methods = careMethods.map(m => ({
+        kind: 'method', id: m.id, title: m.title, topic: capitalise(m.category), teaser: m.care_steps[0] || '', doc: m,
+        searchText: [m.title, m.category, m.suitable_when, ...m.symptom_tags, ...m.care_steps, m.seek_help].join(' ').toLowerCase(),
+        sourceLabel: 'Source: ' + m.source.organization + (m.research.length ? ' \u00B7 ' + m.research.length + ' research paper' + (m.research.length === 1 ? '' : 's') : ''),
+    }));
+    return [...published, ...methods];
 }
-// "Tutorial 05" sorts before "Tutorial 051", not between 059 and 060.
-const byTopicAndTitle = (a, b) => a.topic.localeCompare(b.topic) || a.title.localeCompare(b.title, undefined, { numeric: true });
 function pageNumbers(current, total) {
     const pages = new Set([1, total, current - 1, current, current + 1].filter(n => n >= 1 && n <= total));
     const sorted = [...pages].sort((a, b) => a - b);
@@ -639,7 +622,7 @@ class App extends React.Component {
             profileSecurity: null,
             publicStatus: 'loading',
             search: '', city: '', resourceType: '', stageFilter: '', resourceDetail: null,
-            knowledgeArticleId: null, knowledgePage: 1, knowledgeTopic: '', knowledgeQuery: '',
+            knowledgeArticleId: null, knowledgePage: 1, knowledgeTopic: '', knowledgeQuery: '', careMethods: [],
             navStage: 'Mild', navNeed: 'General support', navResult: null,
             chatOpen: false, chatQuestion: '', chatMessages: [{ who: 'assistant', text: 'Hello! I can help you find relevant information from the caregiving knowledge base. Ask about daily routines, home safety, communication or caregiver support.' }], chatLoading: false, clearChatConfirm: false,
             newCircleName: '', recipientName: '', circleStage: 'Mild', inviteEmail: '',
@@ -686,7 +669,7 @@ class App extends React.Component {
             if (route.view === 'navigator' && !this.state.navResult) this.runNavigation();
         };
         this.updateTitle = () => {
-            const article = this.state.view === 'knowledge' && this.state.knowledgeArticleId && this.state.knowledge.find(g => g.id === this.state.knowledgeArticleId);
+            const article = this.state.view === 'knowledge' && this.state.knowledgeArticleId && this.findGuide(this.state.knowledgeArticleId);
             document.title = (this.state.resourceDetail ? cleanDisplayLabel(this.state.resourceDetail.name) : article ? article.title : VIEW_TITLES[this.state.view] || 'Home') + ' \u00B7 CareBridge';
         };
         this.syncUrl = (replace) => {
@@ -807,7 +790,7 @@ class App extends React.Component {
             if (pageHistory) pageHistory.scrollTop = pageHistory.scrollHeight;
         }
         const guideMoved = previous.knowledgeArticleId !== this.state.knowledgeArticleId || previous.knowledgePage !== this.state.knowledgePage || previous.knowledgeTopic !== this.state.knowledgeTopic;
-        if (this.routeReady && !this.applyingRoute && previous.knowledge !== this.state.knowledge && this.state.knowledgeArticleId) this.updateTitle();
+        if (this.routeReady && !this.applyingRoute && (previous.knowledge !== this.state.knowledge || previous.careMethods !== this.state.careMethods) && this.state.knowledgeArticleId) this.updateTitle();
         if (this.routeReady && !this.applyingRoute && previous.knowledgeQuery !== this.state.knowledgeQuery && !guideMoved && previous.view === this.state.view) this.syncUrl(true);
         if (this.routeReady && (guideMoved || previous.view !== this.state.view || previous.activeCircleId !== this.state.activeCircleId || previous.resourceDetail !== resourceDetail || previous.activeChatId !== this.state.activeChatId)) {
             // Choosing a page or opening details adds a history entry; the
@@ -905,10 +888,10 @@ class App extends React.Component {
     actionLabel(key, idle, busy) { return this.state.pendingAction === key ? h("span", { className: "btn-progress", role: "status" }, busy) : idle; }
     async refreshPublic() {
         try {
-            const [resources, knowledge, options] = await Promise.all([api('/resources'), api('/knowledge'), api('/resources/options')]);
+            const [resources, knowledge, options, careMethods] = await Promise.all([api('/resources'), api('/knowledge'), api('/resources/options'), api('/care-methods')]);
             const pending = this.pendingResourceId && resources.find(r => String(r.id) === this.pendingResourceId);
             this.pendingResourceId = null;
-            this.setState(pending ? { resources, knowledge, options, publicStatus: 'ready', resourceDetail: pending } : { resources, knowledge, options, publicStatus: 'ready' });
+            this.setState(pending ? { resources, knowledge, options, careMethods, publicStatus: 'ready', resourceDetail: pending } : { resources, knowledge, options, careMethods, publicStatus: 'ready' });
         }
         catch (err) {
             this.setState({ publicStatus: 'error' });
@@ -1104,9 +1087,11 @@ class App extends React.Component {
     async saveUnsavedChat() {
         // A conversation kept only in this browser tab (for example one started
         // before chat history existed) is saved once so it appears in the list.
-        const { user, chatMessages, chatLoading, chatSessions } = this.state;
-        const id = this.state.activeChatId || this.storedChatId();
-        if (!user || chatLoading || this.savingChats || this.backfilledChat === id || !id || chatSessions.some(c => c.id === id)) return;
+        const { user, chatMessages, chatLoading, chatSessions, chatSessionLoading, activeChatId } = this.state;
+        // Only this tab's own conversation: a chat opened from a URL that no
+        // longer exists (for example deleted on another device) is not re-saved.
+        const id = this.storedChatId();
+        if (!user || chatLoading || chatSessionLoading || this.savingChats || this.backfilledChat === id || !id || (activeChatId && activeChatId !== id) || chatSessions.some(c => c.id === id)) return;
         const turns = chatMessages.filter(m => (m.who === 'user' || m.who === 'assistant') && String(m.text || '').trim())
             .map(m => {
                 const { who, text, ...data } = m;
@@ -1489,11 +1474,24 @@ class App extends React.Component {
                                 h(Icon, { name: "chevron", size: 17 })))) : h("p", { className: "muted" }, "No care services matched these filters.")) : h(Empty, { icon: "compass", title: "Your path starts here", detail: "Choose your needs on the left and select Find recommended resources." }))),
             h(Notice, null, "This is guided browsing, not diagnosis, clinical staging or emergency triage. Care stages are based on professional evaluation."));
     }
+    guides() {
+        if (this.guideCache && this.guideCache.methods === this.state.careMethods && this.guideCache.knowledge === this.state.knowledge) return this.guideCache.list;
+        const list = careGuides(this.state.careMethods, this.state.knowledge);
+        this.guideCache = { methods: this.state.careMethods, knowledge: this.state.knowledge, list };
+        return list;
+    }
+    findGuide(id) {
+        return this.guides().find(g => g.id === id);
+    }
     openGuide(id) {
         this.setState({ knowledgeArticleId: id }, () => {
             window.scrollTo({ top: 0, behavior: 'instant' });
             document.querySelector('.knowledge-article h1')?.focus({ preventScroll: true });
         });
+    }
+    openGuideFromChat(id) {
+        if (this.state.view !== 'chat' && this.state.chatOpen) this.closeChat();
+        this.setState({ view: 'knowledge', resourceDetail: null }, () => this.openGuide(id));
     }
     setGuidePage(knowledgePage) {
         this.setState({ knowledgePage }, () => {
@@ -1503,12 +1501,12 @@ class App extends React.Component {
     }
     askAboutGuide(guide) {
         this.openChat();
-        this.ask('Tell me about ' + guide.title.toLowerCase(), guide.id);
+        this.ask('Tell me about ' + guide.title.toLowerCase(), guide.kind === 'published' ? guide.id : undefined);
     }
     renderKnowledge() {
-        const { knowledge, knowledgeArticleId, publicStatus } = this.state;
+        const { knowledgeArticleId, publicStatus } = this.state;
         if (knowledgeArticleId) {
-            const guide = knowledge.find(g => g.id === knowledgeArticleId);
+            const guide = this.findGuide(knowledgeArticleId);
             if (guide) return this.renderGuideArticle(guide);
             if (publicStatus === 'loading') return h("div", { className: "page care-workspace knowledge-page" }, h("p", { role: "status" }, "Loading article\u2026"));
             return h("div", { className: "page care-workspace knowledge-page" },
@@ -1518,13 +1516,11 @@ class App extends React.Component {
         return this.renderGuideList();
     }
     renderGuideList() {
-        const { knowledge, knowledgePage, knowledgeTopic, knowledgeQuery, publicStatus } = this.state;
-        // Newly published guides first, then the library in topic order.
-        const guides = [...knowledge.filter(g => !g.demo).sort((a, b) => b.id - a.id), ...knowledge.filter(g => g.demo).sort(byTopicAndTitle)];
+        const { knowledgePage, knowledgeTopic, knowledgeQuery, publicStatus } = this.state;
+        const guides = this.guides();
         const topics = [...new Set(guides.map(g => g.topic))].sort();
         const query = knowledgeQuery.trim().toLowerCase();
-        const matches = guides.filter(g => (!knowledgeTopic || g.topic === knowledgeTopic)
-            && (!query || (g.title + ' ' + g.topic + ' ' + g.body).toLowerCase().includes(query)));
+        const matches = guides.filter(g => (!knowledgeTopic || g.topic === knowledgeTopic) && (!query || g.searchText.includes(query)));
         const totalPages = Math.max(1, Math.ceil(matches.length / GUIDES_PER_PAGE));
         const page = Math.min(Math.max(1, knowledgePage), totalPages);
         const shown = matches.slice((page - 1) * GUIDES_PER_PAGE, page * GUIDES_PER_PAGE);
@@ -1532,7 +1528,7 @@ class App extends React.Component {
         const topicButton = (value, label) => h("button", { key: label, type: "button", className: 'guide-topic' + (knowledgeTopic === value ? ' active' : ''),
             "aria-pressed": knowledgeTopic === value, onClick: () => this.setState({ knowledgeTopic: value, knowledgePage: 1 }) }, label);
         return h("div", { className: "page care-workspace knowledge-page" },
-            h(Heading, { title: 'Care guides', subtitle: 'Short, practical articles for everyday dementia care. Each one links to the research it is based on.' }),
+            h(Heading, { title: 'Care guides', subtitle: 'The care methods the assistant answers from, with links to the healthcare organisations and research behind them.' }),
             h("div", { className: "guide-toolbar" },
                 h("label", { className: "guide-search" },
                     h(Icon, { name: "search", size: 17 }),
@@ -1541,21 +1537,15 @@ class App extends React.Component {
                 h("div", { className: "guide-topics", role: "group", "aria-label": "Filter by topic" },
                     topicButton('', 'All topics'), topics.map(t => topicButton(t, t)))),
             h("p", { id: "guide-results", className: "guide-count", tabIndex: -1, "aria-live": "polite" },
-                publicStatus === 'loading' ? 'Loading guides\u2026' : matches.length ? 'Showing ' + first + '\u2013' + (first + shown.length - 1) + ' of ' + matches.length + (matches.length === 1 ? ' article' : ' articles') : 'No articles match your search.'),
+                publicStatus === 'loading' ? 'Loading guides\u2026' : matches.length ? 'Showing ' + first + '\u2013' + (first + shown.length - 1) + ' of ' + matches.length + (matches.length === 1 ? ' guide' : ' guides') : 'No guides match your search.'),
             matches.length === 0 && publicStatus !== 'loading' && h("button", { type: "button", className: "btn btn-outline small",
                 onClick: () => this.setState({ knowledgeQuery: '', knowledgeTopic: '', knowledgePage: 1 }) }, "Clear search and topic"),
-            h("ol", { className: "guide-grid", start: first || undefined }, shown.map(g => {
-                const parts = articleParts(g);
-                return h("li", { key: g.id },
-                    h("article", { className: "guide-card" },
-                        h("p", { className: "guide-eyebrow" }, g.topic, g.stage && g.stage !== 'All stages' ? ' \u00B7 ' + g.stage : ''),
-                        h("h2", null, h("button", { type: "button", className: "guide-card-link", onClick: () => this.openGuide(g.id) }, g.title)),
-                        h("p", { className: "guide-summary" }, parts.teaser),
-                        h("p", { className: "guide-meta" },
-                            parts.minutes + ' min read',
-                            parts.sourceName ? ' \u00B7 Based on ' + parts.sourceName : ' \u00B7 Practice guide',
-                            !g.demo ? ' \u00B7 New' : '')));
-            })),
+            h("ol", { className: "guide-grid", start: first || undefined }, shown.map(g => h("li", { key: g.id },
+                h("article", { className: "guide-card" },
+                    h("p", { className: "guide-eyebrow" }, g.topic),
+                    h("h2", null, h("button", { type: "button", className: "guide-card-link", onClick: () => this.openGuide(g.id) }, g.title)),
+                    h("p", { className: "guide-summary" }, g.teaser),
+                    h("p", { className: "guide-meta" }, g.sourceLabel))))),
             totalPages > 1 && h("nav", { className: "guide-pagination", "aria-label": "Care guide pages" },
                 h("button", { type: "button", className: "btn btn-outline small", disabled: page === 1, onClick: () => this.setGuidePage(page - 1) }, "\u2190 Previous"),
                 h("ol", null, pageNumbers(page, totalPages).map(n => typeof n === 'string'
@@ -1567,14 +1557,58 @@ class App extends React.Component {
                 h(Icon, { name: "shield", size: 17 }),
                 h("span", null, "Educational caregiving library \u00B7 Consult a qualified healthcare professional for clinical decisions.")));
     }
+    // A care method, with its text exactly as the dataset gives it.
+    renderMethodBody(m) {
+        const link = (url, text) => h("a", { href: url, target: "_blank", rel: "noopener noreferrer" }, text, " \u2197");
+        return [
+            h("section", { key: "when", className: "article-section" },
+                h("h2", null, "When this may help"),
+                h("p", null, m.suitable_when),
+                m.symptom_tags.some(t => t !== m.suitable_when) && h("ul", { className: "article-tags", "aria-label": "Related needs" },
+                    m.symptom_tags.filter(t => t !== m.suitable_when).map(t => h("li", { key: t }, t)))),
+            h("section", { key: "steps", className: "article-section" },
+                h("h2", null, "What to do"),
+                h("ol", { className: "article-steps" }, m.care_steps.map((step, i) => h("li", { key: i }, step)))),
+            h("aside", { key: "help", className: "article-callout caution" },
+                h("h2", null, h(Icon, { name: "info", size: 16 }), " When to seek help"),
+                h("p", null, m.seek_help)),
+            m.scenarios.length > 0 && h("section", { key: "scenarios", className: "article-section" },
+                h("h2", null, "Example situations"),
+                h("ul", null, m.scenarios.map(text => h("li", { key: text }, text)))),
+            h("section", { key: "sources", className: "article-source" },
+                h("h2", null, "Sources"),
+                h("ul", { className: "article-source-list" },
+                    h("li", null,
+                        h("small", null, (SOURCE_TYPE_LABELS[m.source.type] || m.source.type) + ' \u00B7 ' + m.source.organization),
+                        link(m.source.url, m.source.title)),
+                    m.research.map(r => h("li", { key: r.id },
+                        h("small", null, (SOURCE_TYPE_LABELS[r.type] || r.type) + (r.year ? ' \u00B7 ' + r.year : '')),
+                        link(r.url, r.title)))),
+                m.notes && h("p", { className: "article-note" }, h("strong", null, "Dataset note: "), m.notes)),
+        ];
+    }
+    // A guide an administrator published, with its body exactly as written.
+    renderPublishedBody(k) {
+        return [
+            h("div", { key: "body", className: "article-body" }, k.body),
+            h("section", { key: "source", className: "article-source" },
+                h("h2", null, "Source"),
+                /^https:\/\//i.test(k.source)
+                    ? h("p", null, h("a", { href: k.source, target: "_blank", rel: "noopener noreferrer" }, k.source, " \u2197"))
+                    : h("p", null, k.source || 'Published by a CareBridge administrator')),
+        ];
+    }
     renderGuideArticle(guide) {
-        const { knowledge } = this.state;
-        const parts = articleParts(guide);
-        const sameTopic = knowledge.filter(g => g.topic === guide.topic).sort(byTopicAndTitle);
+        const sameTopic = this.guides().filter(g => g.topic === guide.topic);
         const index = sameTopic.findIndex(g => g.id === guide.id);
         const previous = sameTopic[index - 1], next = sameTopic[index + 1];
-        const related = sameTopic.filter(g => g.id !== guide.id).slice(Math.max(0, index - 1), Math.max(0, index - 1) + 3);
+        const related = sameTopic.filter(g => g.id !== guide.id).slice(0, 4);
         const backToTopic = () => this.setState({ knowledgeArticleId: null, knowledgeTopic: guide.topic, knowledgeQuery: '', knowledgePage: 1 });
+        const doc = guide.doc;
+        const reviewed = guide.kind === 'method' ? doc.review_status !== 'not_clinically_reviewed' : doc.reviewed;
+        const meta = guide.kind === 'method'
+            ? ['Care method ' + doc.id, 'From ' + doc.source.organization + ' guidance', reviewed ? null : 'Not clinically reviewed']
+            : [doc.stage, 'Published guide', reviewed ? null : 'Clinical review pending'];
         return h("div", { className: "page care-workspace knowledge-page" },
             h("nav", { className: "guide-breadcrumb", "aria-label": "Breadcrumb" },
                 h("button", { type: "button", onClick: () => this.setState({ knowledgeArticleId: null }) }, "Care guides"),
@@ -1582,28 +1616,10 @@ class App extends React.Component {
                 h("button", { type: "button", onClick: backToTopic }, guide.topic)),
             h("div", { className: "guide-article-layout" },
                 h("article", { className: "knowledge-article" },
-                    h("p", { className: "guide-eyebrow" }, guide.topic, guide.stage ? ' \u00B7 ' + guide.stage : ''),
+                    h("p", { className: "guide-eyebrow" }, guide.topic),
                     h("h1", { tabIndex: -1 }, guide.title),
-                    h("p", { className: "guide-meta" }, parts.minutes + ' min read',
-                        parts.sourceName ? ' \u00B7 Based on research from ' + parts.sourceName : ' \u00B7 Practice guide',
-                        !guide.reviewed ? ' \u00B7 Clinical review pending' : ''),
-                    h("p", { className: "article-lead" }, parts.summary),
-                    parts.paragraphs.map((text, i) => h("p", { key: 'p' + i }, text)),
-                    (parts.dos.length > 0 || parts.donts.length > 0) && h("div", { className: "article-dos" },
-                        parts.dos.length > 0 && h("section", { className: "article-do" }, h("h2", null, "Do"),
-                            h("ul", null, parts.dos.map((text, i) => h("li", { key: i }, text)))),
-                        parts.donts.length > 0 && h("section", { className: "article-dont" }, h("h2", null, "Don\u2019t"),
-                            h("ul", null, parts.donts.map((text, i) => h("li", { key: i }, text))))),
-                    parts.prompts.length > 0 && h("aside", { className: "article-callout try-this" },
-                        h("h2", null, "Try this"), parts.prompts.map((text, i) => h("p", { key: i }, text))),
-                    parts.cautions.length > 0 && h("aside", { className: "article-callout caution" },
-                        h("h2", null, h(Icon, { name: "info", size: 16 }), " Before you use this"), parts.cautions.map((text, i) => h("p", { key: i }, text))),
-                    h("section", { className: "article-source" },
-                        h("h2", null, "Source"),
-                        /^https:\/\//i.test(guide.source)
-                            ? h("p", null, "This guide is an educational summary of a published paper. ",
-                                h("a", { href: guide.source, target: "_blank", rel: "noopener noreferrer" }, "Read the original paper on " + parts.sourceName + " \u2197"))
-                            : h("p", null, guide.source || 'CareBridge practice guide')),
+                    h("p", { className: "guide-meta" }, meta.filter(Boolean).join(' \u00B7 ')),
+                    guide.kind === 'method' ? this.renderMethodBody(doc) : this.renderPublishedBody(doc),
                     h("div", { className: "article-actions" },
                         h("button", { type: "button", className: "btn btn-primary", onClick: () => this.askAboutGuide(guide) },
                             h(Icon, { name: "chat", size: 16 }), " Ask the assistant about this"),
@@ -1615,7 +1631,7 @@ class App extends React.Component {
                     h("h2", { id: "related-title" }, "More on " + guide.topic),
                     h("ul", null, related.map(g => h("li", { key: g.id },
                         h("button", { type: "button", onClick: () => this.openGuide(g.id) },
-                            h("strong", null, g.title), h("small", null, articleParts(g).teaser))))),
+                            h("strong", null, g.title), h("small", null, g.teaser))))),
                     h("button", { type: "button", className: "text-link", onClick: backToTopic }, "See all " + guide.topic + " guides \u2192"))));
     }
     openChat() {
@@ -1667,71 +1683,73 @@ class App extends React.Component {
                         h('button', { type: 'button', className: 'btn btn-outline micro', onClick: () => this.setState({ clearChatConfirm: false }) }, 'Cancel')))),
             ...this.renderConversation());
     }
-    renderConversation() {
-        const { chatMessages, chatQuestion, chatLoading } = this.state;
-        const patient = this.activeCircle()?.patient;
-        const familyQuestion = patient && SUGGESTED_CARE_QUESTIONS[patient.needs];
-        return [
-            h("div", { className: "chat-history", role: "log", tabIndex: 0, "aria-label": "Conversation" },
-                !chatMessages.length && h("p", { className: "widget-intro" }, "Ask questions about everyday dementia care."),
-                chatMessages.map((m, i) => { var _a; return h("div", { key: i, className: 'chat-row ' + m.who },
-                    h("div", { className: "chat-speaker" }, m.who === 'assistant' ? h(BrandLogo, { size: 20 }) : ((_a = this.state.user) === null || _a === void 0 ? void 0 : cleanDisplayLabel(_a.name).charAt(0)) || 'U'),
-                    h("div", { className: "chat-bubble" },
-                        h("div", { className: "chat-text" }, m.text),
-                        m.who === 'user' && this.state.user && h("button", { className: "btn btn-outline micro", onClick: () => this.draftFromMessage(m.text) }, "Prepare care record"),
-                        m.log_draft && h(CareLogDraftCard, { draft: m.log_draft, onRefresh: () => this.refreshPrivate() }),
-                        m.tool_result && h(ChatToolResult, { result: m.tool_result, language: m.tool_language || this.state.language, onRefresh: () => this.refreshPrivate() }),
-                        m.documents && m.documents.length > 0 && h("details", { className: "knowledge-documents" },
-                            h("summary", null, "View knowledge document text"),
-                            m.documents.map(d => h("div", { key: d.id, className: "knowledge-document" },
-                                h("strong", null, d.title),
-                                !d.reviewed && h("p", { className: "muted" }, "Educational reference \u00B7 For informational guidance only."),
-                                h("p", null, d.body)))),
-                        m.mode === 'clarification' && m.clarification_step && h("div", { className: "retrieval-note" },
-                            h("span", null, "Follow-up"),
-                            " ",
-                            m.clarification_step,
-                            "/3"),
-                        m.translated_previous && h("div", { className: "retrieval-note" }, "Translated from the previous answer; sources shown are carried over."),
-                        m.memory_saved === true && h("div", { className: "retrieval-note" }, "Long-term summary saved"),
-                        m.memory_saved === false && h("div", { className: "retrieval-note" }, "Could not save long-term summary"),
-                        m.context && h("div", { className: "retrieval-note" },
-                            m.context.recipient_name && h("span", null,
-                                m.context.recipient_name,
-                                " \u00B7 "),
-                            "Care stage: ",
-                            m.context.stage,
-                            " \u00B7 ",
-                            h("span", null, "Recent logs used:"),
-                            " ",
-                            m.context.log_count,
-                            " ",
-                            m.context.log_dates.join(', ')),
-                        m.citations && m.citations.length > 0 && h("div", { className: "citation-list" },
-                            h("div", { className: "citation-title" }, "RETRIEVED SOURCES"),
-                            m.citations.map(c => h("span", { className: "citation-chip", key: c.id },
-                                h(Icon, { name: "book", size: 12 }),
-                                " [",
-                                c.id,
-                                "] ",
-                                c.title,
-                                /^https:\/\//.test(c.source) && h("a", { href: c.source, target: "_blank", rel: "noopener noreferrer" }, " Read original source"))),
-                            h("span", { className: "retrieval-note" }, m.mode === 'translation_llm' ? 'Sources from the previous answer' : m.mode === 'knowledge_search_llm' ? 'LLM generated from knowledge database documents' : m.mode === 'knowledge_search' ? 'Knowledge database document text' : m.mode === 'rag_llm' ? 'LLM generated with retrieved context' : m.mode === 'embedding_retrieval' ? 'Local BGE-M3 semantic retrieval' : 'Offline retrieval excerpts (LLM not configured)')))); }),
-                chatLoading && h("div", { className: "chat-row assistant" },
-                    h("div", { className: "chat-speaker" },
-                        h(Icon, { name: "sparkles", size: 16 })),
-                    h("div", { className: "chat-bubble thinking" },
-                        "Thinking ",
-                        h("span", { className: "dots" }, "\u25CF \u25CF \u25CF")))),
-            h("div", { className: "chat-quick" },
-                familyQuestion && h("button", { type: "button", onClick: () => this.ask(familyQuestion), disabled: chatLoading }, "Try the family care question"),
-                ['How can I improve home safety?', 'Tips for repeated questions', 'How can caregivers avoid burnout?'].map(q => h("button", { key: q, onClick: () => this.ask(q), disabled: chatLoading }, q))),
-            h("form", { className: "chat-compose", onSubmit: (e) => { e.preventDefault(); this.ask(); } },
-                h("input", { "aria-label": "Caregiving question", placeholder: "Ask a caregiving question...", value: chatQuestion, onChange: (e) => this.setState({ chatQuestion: e.target.value }) }),
-                h("button", { type: "submit", disabled: chatLoading || !chatQuestion.trim(), "aria-label": "Send" },
-                    h(Icon, { name: "arrow", size: 19 }))),
-            h("div", { className: "chat-disclaimer" }, "Information only \u00B7 No diagnosis or prescriptions \u00B7 Seek professional help for urgent concerns")];
-    }
+    renderConversation() {
+        const { chatMessages, chatQuestion, chatLoading } = this.state;
+        const patient = this.activeCircle()?.patient;
+        const familyQuestion = patient && SUGGESTED_CARE_QUESTIONS[patient.needs];
+        return [
+            h("div", { className: "chat-history", role: "log", tabIndex: 0, "aria-label": "Conversation" },
+                !chatMessages.length && h("p", { className: "widget-intro" }, "Ask questions about everyday dementia care."),
+                chatMessages.map((m, i) => { var _a; return h("div", { key: i, className: 'chat-row ' + m.who },
+                    h("div", { className: "chat-speaker" }, m.who === 'assistant' ? h(BrandLogo, { size: 20 }) : ((_a = this.state.user) === null || _a === void 0 ? void 0 : cleanDisplayLabel(_a.name).charAt(0)) || 'U'),
+                    h("div", { className: "chat-bubble" },
+                        h("div", { className: "chat-text" }, m.text),
+                        m.who === 'user' && this.state.user && h("button", { className: "btn btn-outline micro", onClick: () => this.draftFromMessage(m.text) }, "Prepare care record"),
+                        m.log_draft && h(CareLogDraftCard, { draft: m.log_draft, onRefresh: () => this.refreshPrivate() }),
+                        m.tool_result && h(ChatToolResult, { result: m.tool_result, language: m.tool_language || this.state.language, onRefresh: () => this.refreshPrivate() }),
+                        m.documents && m.documents.length > 0 && h("details", { className: "knowledge-documents" },
+                            h("summary", null, "View knowledge document text"),
+                            m.documents.map(d => h("div", { key: d.id, className: "knowledge-document" },
+                                h("strong", null, d.title),
+                                !d.reviewed && h("p", { className: "muted" }, "Educational reference \u00B7 For informational guidance only."),
+                                h("p", null, d.body)))),
+                        m.mode === 'clarification' && m.clarification_step && h("div", { className: "retrieval-note" },
+                            h("span", null, "Follow-up"),
+                            " ",
+                            m.clarification_step,
+                            "/3"),
+                        m.translated_previous && h("div", { className: "retrieval-note" }, "Translated from the previous answer; sources shown are carried over."),
+                        m.memory_saved === true && h("div", { className: "retrieval-note" }, "Long-term summary saved"),
+                        m.memory_saved === false && h("div", { className: "retrieval-note" }, "Could not save long-term summary"),
+                        m.context && h("div", { className: "retrieval-note" },
+                            m.context.recipient_name && h("span", null,
+                                m.context.recipient_name,
+                                " \u00B7 "),
+                            "Care stage: ",
+                            m.context.stage,
+                            " \u00B7 ",
+                            h("span", null, "Recent logs used:"),
+                            " ",
+                            m.context.log_count,
+                            " ",
+                            m.context.log_dates.join(', ')),
+                        m.citations && m.citations.length > 0 && h("div", { className: "citation-list" },
+                            h("div", { className: "citation-title" }, "RETRIEVED SOURCES"),
+                            m.citations.map(c => h("span", { className: "citation-chip", key: c.id },
+                                h(Icon, { name: "book", size: 12 }),
+                                " [",
+                                c.id,
+                                "] ",
+                                this.findGuide(c.id)
+                                    ? h("button", { type: "button", className: "citation-guide-link", title: "Read the full care guide", onClick: () => this.openGuideFromChat(c.id) }, c.title)
+                                    : c.title,
+                                /^https:\/\//.test(c.source) && h("a", { href: c.source, target: "_blank", rel: "noopener noreferrer" }, " Read original source"))),
+                            h("span", { className: "retrieval-note" }, m.mode === 'translation_llm' ? 'Sources from the previous answer' : m.mode === 'knowledge_search_llm' ? 'LLM generated from knowledge database documents' : m.mode === 'knowledge_search' ? 'Knowledge database document text' : m.mode === 'rag_llm' ? 'LLM generated with retrieved context' : m.mode === 'embedding_retrieval' ? 'Local BGE-M3 semantic retrieval' : 'Offline retrieval excerpts (LLM not configured)')))); }),
+                chatLoading && h("div", { className: "chat-row assistant" },
+                    h("div", { className: "chat-speaker" },
+                        h(Icon, { name: "sparkles", size: 16 })),
+                    h("div", { className: "chat-bubble thinking" },
+                        "Thinking ",
+                        h("span", { className: "dots" }, "\u25CF \u25CF \u25CF")))),
+            h("div", { className: "chat-quick" },
+                familyQuestion && h("button", { type: "button", onClick: () => this.ask(familyQuestion), disabled: chatLoading }, "Try the family care question"),
+                ['How can I improve home safety?', 'Tips for repeated questions', 'How can caregivers avoid burnout?'].map(q => h("button", { key: q, onClick: () => this.ask(q), disabled: chatLoading }, q))),
+            h("form", { className: "chat-compose", onSubmit: (e) => { e.preventDefault(); this.ask(); } },
+                h("input", { "aria-label": "Caregiving question", placeholder: "Ask a caregiving question...", value: chatQuestion, onChange: (e) => this.setState({ chatQuestion: e.target.value }) }),
+                h("button", { type: "submit", disabled: chatLoading || !chatQuestion.trim(), "aria-label": "Send" },
+                    h(Icon, { name: "arrow", size: 19 }))),
+            h("div", { className: "chat-disclaimer" }, "Information only \u00B7 No diagnosis or prescriptions \u00B7 Seek professional help for urgent concerns")];
+    }
     renderChatSessionList() {
         const { user, chatSessions, chatSessionsStatus, activeChatId, chatSessionLoading, renamingChatId, renameTitle } = this.state;
         if (!user) return h('div', { className: 'chat-sessions-empty' },

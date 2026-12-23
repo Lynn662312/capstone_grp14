@@ -12,6 +12,7 @@ import re
 import secrets
 import sys
 import time
+from functools import lru_cache
 from types import SimpleNamespace
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -1288,6 +1289,59 @@ def resource_options(db: Session = Depends(db_session)):
 @app.get('/api/knowledge')
 def knowledge(db: Session = Depends(db_session)):
     return [doc_out(r) for r in db.scalars(select(Knowledge).where(Knowledge.deleted.is_(False)).order_by(Knowledge.topic, Knowledge.title)).all()]
+
+
+@lru_cache(maxsize=1)
+def care_methods():
+    """The care methods the assistant retrieves from, one per method_id.
+
+    tutorials.jsonl holds each method in several scenario variants that differ
+    only in their scenario text, so the variants are merged and their scenarios
+    listed. Text is returned exactly as the dataset gives it.
+    """
+    mock = ROOT / 'data/mock'
+    sources = {}
+    with (mock / 'sources.jsonl').open(encoding='utf-8-sig') as f:
+        for line in f:
+            if line.strip():
+                row = json.loads(line)
+                sources[row['source_id']] = row
+    methods = {}
+    with (mock / 'tutorials.jsonl').open(encoding='utf-8-sig') as f:
+        for line in f:
+            if not line.strip():
+                continue
+            row = json.loads(line)
+            method = methods.get(row['method_id'])
+            if method is None:
+                method = methods[row['method_id']] = {
+                    'id': row['method_id'], 'title': row['title'], 'category': row['category'],
+                    'symptom_tags': row['symptom_tags'], 'suitable_when': row['suitable_when'],
+                    'care_stage': row['care_stage'], 'care_steps': row['care_steps'], 'seek_help': row['seek_help'],
+                    'scenarios': [],
+                    'source': {'title': row['source_title'], 'organization': row['source_organization'],
+                               'url': row['source_url'], 'type': row['source_type']},
+                    'research': [{'id': rid, 'title': sources[rid]['title'], 'year': sources[rid].get('year'),
+                                  'url': sources[rid]['url'], 'type': sources[rid]['source_type']}
+                                 for rid in row['related_research_ids'] if rid in sources],
+                    'content_type': row['content_type'], 'review_status': row['review_status'], 'notes': row['notes'],
+                }
+            if row['scenario'] not in method['scenarios']:
+                method['scenarios'].append(row['scenario'])
+    return tuple(sorted(methods.values(), key=lambda m: m['id']))
+
+
+@app.get('/api/care-methods')
+def list_care_methods():
+    return list(care_methods())
+
+
+@app.get('/api/care-methods/{method_id}')
+def get_care_method(method_id: str):
+    for method in care_methods():
+        if method['id'] == method_id:
+            return method
+    raise HTTPException(404, 'Care method not found')
 
 
 def tokenize(text: str):

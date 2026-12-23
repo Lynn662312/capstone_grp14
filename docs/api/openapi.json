@@ -3687,6 +3687,59 @@
         "summary": "Update Care Log"
       }
     },
+    "/api/care-methods": {
+      "get": {
+        "operationId": "list_care_methods_api_care_methods_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Care Methods"
+      }
+    },
+    "/api/care-methods/{method_id}": {
+      "get": {
+        "operationId": "get_care_method_api_care_methods__method_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "method_id",
+            "required": true,
+            "schema": {
+              "title": "Method Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Care Method"
+      }
+    },
     "/api/care-services/recommend": {
       "post": {
         "operationId": "recommend_endpoint_api_care_services_recommend_post",

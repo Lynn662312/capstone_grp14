@@ -29,30 +29,43 @@
     font-weight: 750;
 }
 
-/* Dark mode: the console swaps the caregiver site's warm brown for a cool
-   slate with a mint accent taken from the CareBridge logo. Only the console
-   changes; the caregiver site (and the preview of it) keeps its own colours. */
+/* Dark mode: the console swaps the caregiver site's warm brown for navy blue.
+   Text is at least 5.9:1 against every surface it sits on (WCAG AA is 4.5:1),
+   and input boxes and buttons have a 3.4:1 outline so they are easy to find.
+   Only the console changes; the caregiver site and its preview keep their
+   own colours. */
 :root[data-theme="dark"] .editorial-app.admin-app {
-    --edition-paper: #11161c;
-    --edition-sheet: #19212a;
-    --edition-ink: #eef3f6;
-    --edition-copy: #b3c0c9;
-    --edition-line: #36444f;
-    --edition-keyline: #8fa1ad;
-    --edition-oxide: #7fd4b8;
-    --edition-action-text: #0b1c16;
-    --edition-wash: #1f2a33;
-    --edition-tag: #213a38;
-    --edition-verified: #1f3a32;
-    --edition-focus: #9dc9ef;
-    --edition-shadow: #050709;
-    --edition-elev: 0 10px 30px rgba(0, 0, 0, 0.35);
-    --edition-elev-hover: 0 16px 38px rgba(0, 0, 0, 0.45);
+    --edition-paper: #0e1a2c;
+    --edition-sheet: #15253b;
+    --edition-ink: #ecf3fc;
+    --edition-copy: #b9c8dc;
+    --edition-line: #304b70;
+    --edition-keyline: #9db3cf;
+    --edition-oxide: #86bdff;
+    --edition-action-text: #07162a;
+    --edition-wash: #1c2f4a;
+    --edition-tag: #203a5c;
+    --edition-verified: #1d3b3a;
+    --edition-focus: #ffd479;
+    --edition-shadow: #03080f;
+    --edition-elev: 0 10px 30px rgba(0, 0, 0, 0.4);
+    --edition-elev-hover: 0 16px 38px rgba(0, 0, 0, 0.5);
     background: var(--edition-paper);
     color-scheme: dark;
 }
-:root[data-theme="dark"] .editorial-app.admin-app .home-stat .home-stat-icon { background: #213a38; color: #9ee3cb; }
-:root[data-theme="dark"] .editorial-app.admin-app ::selection { background: #7fd4b8; color: #0b1c16; }
+:root[data-theme="dark"] .editorial-app.admin-app :is(input, select, textarea, .guide-search, .btn-outline, .admin-switch, .admin-menu-btn, .guide-topic:not(.active)) { border-color: #5677a3; }
+:root[data-theme="dark"] .editorial-app.admin-app :is(input, select, textarea):not([type="checkbox"]):not([type="radio"]) { background-color: #0f1e33; color: var(--edition-ink); }
+:root[data-theme="dark"] .editorial-app.admin-app select option { background: #0f1e33; color: var(--edition-ink); }
+:root[data-theme="dark"] .editorial-app.admin-app .btn-outline.danger { border-color: #b06a62; color: #f7aea5; }
+/* The status dropdowns keep their own colours: amber to review, green done. */
+:root[data-theme="dark"] .editorial-app.admin-app .admin-console select.admin-status-select.status-review:not([type="checkbox"]):not([type="radio"]) { background-color: #4a3a1c; border-color: #a5813a; color: #f6d79b; }
+:root[data-theme="dark"] .editorial-app.admin-app .admin-console select.admin-status-select.status-done:not([type="checkbox"]):not([type="radio"]) { background-color: #1d3b3a; border-color: #5e9a86; color: #c8efd9; }
+:root[data-theme="dark"] .editorial-app.admin-app .admin-console select.admin-status-select.status-removed:not([type="checkbox"]):not([type="radio"]) { background-color: var(--edition-wash); color: var(--edition-copy); }
+:root[data-theme="dark"] .editorial-app.admin-app :is(input, textarea)::placeholder { color: #9fb2cb; opacity: 1; }
+:root[data-theme="dark"] .editorial-app.admin-app .home-stat .home-stat-icon { background: #203a5c; color: #9ccbff; }
+:root[data-theme="dark"] .editorial-app.admin-app .admin-nav-count { background: #86bdff; color: #07162a; }
+:root[data-theme="dark"] .editorial-app.admin-app ::selection { background: #86bdff; color: #07162a; }
+:root[data-theme="dark"] .editorial-app.admin-app :focus-visible { outline-color: #ffd479; }
 
 /* Shell: the caregiver header on top, a sidebar on the left */
 .admin-shell { min-block-size: 100vh; }

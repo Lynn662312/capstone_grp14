@@ -307,22 +307,22 @@ def crisis_escalation_message(kind: str, language: str | None = 'en') -> str:
                 '• 吉隆坡心灵扶助会 Befrienders KL（24 小时免费保密倾诉）：03-7627 2929\n'
                 '• 马来西亚紧急救援服务 MERS（若有即时生命危险）：999\n'
                 '• 马来西亚阿尔茨海默病基金会 ADFM 照护者专线：03-7931 5850\n'
-                '本学术演示系统无法提供危机干预或紧急医疗评估。'
+                '本平台无法提供危机干预或紧急医疗评估。'
             ),
         }[lang]
     return {
         'en': (
             'This may be urgent. Contact Malaysia Emergency Response Services (MERS 999) or local emergency services '
             'immediately when there is immediate physical danger, breathing/choking distress, or a missing person with dementia. '
-            'For non-emergency caregiver guidance, ADFM can be reached at 03-7931 5850. This demo cannot assess emergencies.'
+            'For non-emergency caregiver guidance, ADFM can be reached at 03-7931 5850. This platform cannot assess emergencies.'
         ),
         'ms': (
             'Keadaan ini mungkin kecemasan. Hubungi MERS 999 atau perkhidmatan kecemasan setempat dengan segera jika terdapat '
-            'bahaya fizikal, tercekik/sukar bernafas, atau warga emas demensia yang hilang. Platform demo ini tidak dapat menilai kecemasan.'
+            'bahaya fizikal, tercekik/sukar bernafas, atau warga emas demensia yang hilang. Platform ini tidak dapat menilai kecemasan.'
         ),
         'zh': (
             '这可能属于紧急情况。若出现窒息、呼吸困难、意识不清或失智长者走失，请立即拨打马来西亚紧急救援热线 MERS 999 '
-            '或联系当地紧急服务。本演示平台无法评估或处理紧急医疗状况。'
+            '或联系当地紧急服务。本平台无法评估或处理紧急医疗状况。'
         ),
     }[lang]
 

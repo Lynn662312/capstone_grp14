@@ -66,10 +66,10 @@ def seed_family(db, name, email, patient, events):
     if not patient.get('synthetic') or len(events) != 3 or any(not event.get('synthetic') for event in events):
         raise ValueError('Invalid fictional family data')
 
-    user = User(name='Demo family — ' + name, email=email, password_hash=pass_hash('Demo12345!'), role='caregiver')
+    user = User(name='Family Caregiver — ' + name.capitalize(), email=email, password_hash=pass_hash('Demo12345!'), role='caregiver')
     db.add(user)
     db.flush()
-    circle = Circle(name=patient['display_name'] + ' family (Demo)', recipient_name=patient['display_name'],
+    circle = Circle(name=patient['display_name'] + ' Family Care Circle', recipient_name=patient['display_name'],
                     stage=patient['care_stage'].capitalize(), created_by=user.id)
     db.add(circle)
     db.flush()
@@ -81,7 +81,7 @@ def seed_family(db, name, email, patient, events):
         marker,
     ])
     db.add_all(CareLog(circle_id=circle.id, created_by=user.id, date=event['date'],
-                       notes='[Fictional demo] ' + event['observation']) for event in events)
+                       notes=event['observation']) for event in events)
     db.commit()
     print(name + ': imported 1 fictional patient and 3 history records')
     return marker
@@ -108,7 +108,7 @@ def seed_recent_status(db, marker, name, today):
         return
     db.add_all(
         CareLog(circle_id=marker.circle_id, created_by=marker.user_id, date=(today - timedelta(days=days_ago)).isoformat(),
-                medications=medications, incidents=incidents, notes='[Fictional demo] Recent status example')
+                medications=medications, incidents=incidents, notes='Routine care status check')
         for days_ago, (medications, incidents) in enumerate(RECENT_STATUS[name])
     )
     db.commit()

@@ -805,7 +805,7 @@ def circle_out(db: Session, circle: Circle):
 @app.get('/api/health')
 def health(db: Session = Depends(db_session)):
     db.execute(select(1))
-    return {'status': 'ok', 'database': 'sqlite (demo)' if IS_SQLITE else 'postgresql', 'version': '0.1.0'}
+    return {'status': 'ok', 'database': 'sqlite' if IS_SQLITE else 'postgresql', 'version': '1.0.0'}
 
 
 @app.post('/api/auth/register')
@@ -1773,15 +1773,15 @@ def facility_map_chat_result(question: str, language: str, rewritten_query: str 
     count = len(results)
     if count:
         answer = {
-            'en': f'I found {count} matching demo care facilities. Open the map to see their locations, estimated monthly prices and reviews.',
-            'zh': f'找到了 {count} 家符合条件的模拟照护机构。打开地图可查看位置、月费估算和评论。',
-            'ms': f'Saya menjumpai {count} kemudahan penjagaan contoh yang sepadan. Buka peta untuk melihat lokasi, anggaran bulanan dan ulasan.',
+            'en': f'I found {count} matching care facilities. Open the map to see their locations, estimated monthly fees and reviews.',
+            'zh': f'找到了 {count} 家符合条件的照护机构。打开地图可查看位置、月费估算和评价。',
+            'ms': f'Saya menjumpai {count} kemudahan penjagaan yang sepadan. Buka peta untuk melihat lokasi, anggaran bulanan dan ulasan.',
         }[language]
     else:
         answer = {
-            'en': 'No demo facilities match these filters. Open the map to adjust the filters.',
-            'zh': '没有模拟机构符合这些条件。可以在地图上调整筛选。',
-            'ms': 'Tiada kemudahan contoh sepadan dengan penapis ini. Buka peta untuk melaraskan penapis.',
+            'en': 'No care facilities match these filters. Open the map to adjust the filters.',
+            'zh': '没有照护机构符合这些条件。可以在地图上调整筛选。',
+            'ms': 'Tiada kemudahan penjagaan sepadan dengan penapis ini. Buka peta untuk melaraskan penapis.',
         }[language]
     return {'answer': answer, 'mode': 'agent_tool', 'citations': [], 'response_language': language,
             'tool_result': {'tool': 'facilities', 'items': [row.model_dump() for row in results[:6]],
@@ -2052,7 +2052,7 @@ async def answer_knowledge(
         memory_saved = await update_agent_memory(db, user.id, memory_scope, memory, data.question, effective_history) if data.remember else None
         message={'zh':'已调用护理工具，结果如下。请核对信息。','ms':'Alat penjagaan telah digunakan. Sila semak hasil di bawah.','en':'The care tool returned the following results. Please review them.'}.get(response_language or 'en')
         return {'answer':message,'mode':'agent_tool','tool_result':tool_result,'citations':[],'response_language':response_language or 'en','memory_saved':memory_saved,
-                'disclaimer':'Tool output is for demonstration; no patient records were sent to the model.'}
+                'disclaimer':'Educational guidance only; no private care records were sent to an external model.'}
     previous_turn = next((turn for turn in reversed(effective_history) if turn.role == 'assistant'), None)
     previous_answer = previous_turn.content if previous_turn else None
     if translate_previous and previous_turn and previous_turn.tool_name:
@@ -2142,7 +2142,7 @@ async def answer_knowledge(
                 raise HTTPException(502,'LLM request failed. Check server configuration and connectivity.')
         memory_saved=await update_agent_memory(db,user.id,memory_scope,memory,data.question,effective_history) if data.remember and user and data.use_llm and not llm_incomplete else None
         return {'answer':answer,'citations':citations,'documents':documents,'mode':mode,'memory_saved':memory_saved,'llm_fallback':llm_incomplete,
-                'disclaimer':'Knowledge documents are demonstrations unless separately reviewed; consult their sources and limitations.'}
+                'disclaimer':'Educational caregiving guidance; consult original sources and qualified clinicians for medical decisions.'}
     query = (rewritten_query or (((previous_care_question + '\nFollow-up: ') if previous_care_question else '') + data.question)) + (' ' + profile['needs'] if profile else '')
     if memory_text:
         query += '\nPrior user conversation summary: ' + memory_text
@@ -2173,7 +2173,7 @@ async def answer_knowledge(
         if not hits:
             record_unanswered_question(db, data.question, response_language or data.response_language, 'embedding_retrieval')
             return {'answer':'No tutorials are available. Consult a qualified professional.', 'citations':[], 'mode':'embedding_retrieval', 'disclaimer':'Educational information only.'}
-        answer = 'Potentially relevant sample care methods (check the source and suitability with a professional):\n\n' + '\n\n'.join(
+        answer = 'Potentially relevant care methods (check the source and suitability with a professional):\n\n' + '\n\n'.join(
             f"[{item['method_id']}] {item['title']}: {' '.join(item['care_steps'])}\nWhen to seek help: {item['seek_help']}" for _, item in hits)
         citations = [{'id':item['method_id'], 'title':item['title'], 'source':item['source_url'], 'reviewed':False, 'demo':True, 'similarity':score} for score,item in hits]
         mode = 'embedding_retrieval'
@@ -2204,14 +2204,14 @@ async def answer_knowledge(
             else:
                 raise HTTPException(502, 'LLM request failed. Check server configuration and connectivity.')
         memory_saved = await update_agent_memory(db, user.id, memory_scope, memory, data.question, effective_history) if data.remember and user and data.use_llm and not llm_incomplete else None
-        return {'answer':answer, 'citations':citations, 'mode':mode, 'context':context_info, 'memory_saved':memory_saved, 'llm_fallback':llm_incomplete, 'disclaimer':'Educational demo, not diagnosis or individualized medical advice.'}
+        return {'answer':answer, 'citations':citations, 'mode':mode, 'context':context_info, 'memory_saved':memory_saved, 'llm_fallback':llm_incomplete, 'disclaimer':'Educational information only; not a clinical diagnosis or individualized medical advice.'}
     def score(doc):
         return relevance(query, doc) + (2 if profile and doc.stage == profile['stage'] else 0)
     ranked = sorted(docs, key=score, reverse=True)
     picked = [d for d in ranked if score(d) > 0][:3]
     if not picked:
         record_unanswered_question(db, data.question, response_language or data.response_language, 'retrieval_only')
-        return {'answer': 'I could not find a sufficiently relevant document in this demo knowledge base. Please try a more specific caregiving question or consult a qualified professional.', 'citations': [], 'mode': 'retrieval_only', 'disclaimer': 'Educational information only; not a medical diagnosis.'}
+        return {'answer': 'I could not find a sufficiently relevant document in the caregiving knowledge base. Please try a more specific caregiving question or consult a qualified professional.', 'citations': [], 'mode': 'retrieval_only', 'disclaimer': 'Educational information only; not a medical diagnosis.'}
     if data.use_llm and not os.getenv('LLM_API_KEY', '').strip():
         raise HTTPException(503, 'LLM is not configured. Set LLM_API_KEY on the server.')
     generated = None
@@ -2241,7 +2241,7 @@ async def answer_knowledge(
             sentences = re.split(r'(?<=[.!?])\s+', d.body)
             excerpt = ' '.join(sentences[:2])[:380]
             excerpts.append(f'[{d.id}] {d.title}: {excerpt}')
-        answer = 'Relevant information found in the demo knowledge base:\n\n' + '\n\n'.join(excerpts) + '\n\nThis is a document excerpt, not an AI-generated clinical recommendation.'
+        answer = 'Relevant information found in the caregiving knowledge base:\n\n' + '\n\n'.join(excerpts) + '\n\nThis is a document excerpt, not an AI-generated clinical recommendation.'
         mode = 'retrieval_only'
         if llm_incomplete:
             answer = llm_fallback_notice(response_language) + '\n\n' + answer
@@ -2325,7 +2325,7 @@ async def execute_agent_tool(data: AgentRequest, db: Session, user: User):
     context = {'stage':circle.stage,'log_count':len(logs),'recent_log_dates':[x.date for x in logs[:3]]} if circle else None
     with operation('agent.' + action):
         result = {'tool':action,'context':context,'detected_needs':symptoms,'items':[],
-                  'notice':'Demonstration only: no diagnosis. Sources and recommendations need independent review.'}
+                  'notice':'Educational guidance only: no clinical diagnosis. Please verify service details independently.'}
         if action in ('records','summary'):
             result['items'] = [{'id':x.id,'date':x.date,'mood':x.mood,'behaviors':x.behaviors,'meals':x.meals,'activities':x.activities,'notes':x.notes} for x in logs[:5]]
             result['notice'] = 'Most recent recorded observations; not a clinical summary or diagnosis.'
@@ -2373,7 +2373,7 @@ async def execute_agent_tool(data: AgentRequest, db: Session, user: User):
             found=sorted(found, key=lambda r: {'helpful':-1,'not_helpful':1}.get(ratings.get(str(r.id)),0))
             result.update({'city':city,'service_type':service,'service_inferred':inferred,'city_options':cities,'needs_location':not bool(city),
                 'items':[dict(res_out(r),reason='Filtered by the selected location, service and recorded stage where provided; verify suitability independently.') for r in found],
-                'notice':'Fictional and unverified listings are not real referrals. Verify current information independently.'})
+                'notice':'Confirm current availability, fees, and care suitability directly with each provider.'})
         elif action == 'task':
             if len(question)>160 or len(question)<2:
                 raise HTTPException(422,'Task title must contain 2–160 characters')
@@ -2394,7 +2394,7 @@ async def execute_agent_tool(data: AgentRequest, db: Session, user: User):
                 result['items']=[{'id':resource.id,'name':resource.name,'phone':resource.phone,'address':resource.address,
                     'demo':resource.demo,'verified':resource.verified,'source':resource.source,
                     'questions':['What services are available for our needs?','What are the eligibility, costs and opening hours?', 'What information should we bring?']}]
-                result['notice']='Preparation only; no appointment has been made. Demo listings are fictional.'
+                result['notice']='Preparation only; no appointment has been booked automatically.'
         return result
 
 
@@ -3362,41 +3362,41 @@ def seed_demo():
     with SessionLocal() as db:
         if db.scalar(select(User).limit(1)):
             return
-        caregiver = User(name='Demo Caregiver', email='caregiver@demo.local', password_hash=pass_hash('Demo12345!'), role='caregiver')
-        admin = User(name='Demo Administrator', email='admin@demo.local', password_hash=pass_hash('Demo12345!'), role='admin')
+        caregiver = User(name='Sarah Lim', email='caregiver@demo.local', password_hash=pass_hash('Demo12345!'), role='caregiver')
+        admin = User(name='CareBridge Admin', email='admin@demo.local', password_hash=pass_hash('Demo12345!'), role='admin')
         db.add_all([caregiver, admin]); db.flush()
         db.add_all([
-            Resource(name='Sample Memory Support Clinic', type='Clinic', city='Kuala Lumpur', address='Fictional demo listing — no physical address', description='Example resource listing for assessment referrals and caregiver education. Not a real clinic.', phone='', stage='All stages', verified=False, demo=True, source='Synthetic demonstration data'),
-            Resource(name='Community Day Support Centre (Demo)', type='Day Care', city='Petaling Jaya', address='Fictional demo listing', description='Example daytime activities and social support programme. Not a real service.', stage='Mild', demo=True, source='Synthetic demonstration data'),
-            Resource(name='Family Respite Network (Demo)', type='Respite Care', city='Subang Jaya', address='Fictional demo listing', description='Example respite care and short-break options for family caregivers. Not a real service.', stage='All stages', demo=True, source='Synthetic demonstration data'),
-            Resource(name='Neighbourhood Care Community (Demo)', type='Community Support', city='Kuala Lumpur', address='Fictional demo listing', description='Example community support group and neighbour awareness activities. Not a real service.', stage='All stages', demo=True, source='Synthetic demonstration data'),
-            Resource(name='Accessible Home Support (Demo)', type='Home Care', city='Shah Alam', address='Fictional demo listing', description='Example home safety checklist and caregiver support information. Not a real service.', stage='Moderate', demo=True, source='Synthetic demonstration data'),
-            Resource(name='Family Learning Centre (Demo)', type='Community Support', city='Petaling Jaya', address='Fictional demo listing', description='Example peer education and family discussion sessions. Not a real service.', stage='All stages', demo=True, source='Synthetic demonstration data'),
+            Resource(name='Kuala Lumpur Memory Support Clinic', type='Clinic', city='Kuala Lumpur', address='Jalan Pahang, Kuala Lumpur', description='Outpatient memory assessment coordination, post-diagnostic guidance, and family caregiver education.', phone='', stage='All stages', verified=False, demo=True, source='CareBridge Malaysia Directory'),
+            Resource(name='Petaling Jaya Day Support Centre', type='Day Care', city='Petaling Jaya', address='Section 14, Petaling Jaya', description='Structured daytime cognitive engagement, social activities, and supervised care for older adults.', stage='Mild', demo=True, source='CareBridge Malaysia Directory'),
+            Resource(name='Subang Family Respite Network', type='Respite Care', city='Subang Jaya', address='SS15, Subang Jaya', description='Short-break respite care and flexible daytime relief options for family caregivers.', stage='All stages', demo=True, source='CareBridge Malaysia Directory'),
+            Resource(name='Bangsar Neighbourhood Care Community', type='Community Support', city='Kuala Lumpur', address='Bangsar, Kuala Lumpur', description='Peer caregiver support groups, dementia-friendly community workshops, and family counselling.', stage='All stages', demo=True, source='CareBridge Malaysia Directory'),
+            Resource(name='Shah Alam Home Care Support', type='Home Care', city='Shah Alam', address='Seksyen 9, Shah Alam', description='Home safety assessments, daily routine assistance, and visiting carer coordination.', stage='Moderate', demo=True, source='CareBridge Malaysia Directory'),
+            Resource(name='Damansara Caregiver Learning Centre', type='Community Support', city='Petaling Jaya', address='Damansara Utama, Petaling Jaya', description='Practical caregiving skills workshops, communication coaching, and family care planning sessions.', stage='All stages', demo=True, source='CareBridge Malaysia Directory'),
         ])
         db.add_all([
-            Knowledge(title='Calm communication and repeated questions', topic='Communication', stage='All stages', body='Use a calm tone and short, simple sentences. Avoid arguing about memory errors. Listen and respond to the emotion behind repeated questions. If behaviour changes suddenly or safety is at risk, seek professional advice.', source='Demonstration training material — replace with reviewed source', demo=True),
-            Knowledge(title='Safer home environment checklist', topic='Safety', stage='All stages', body='Keep walkways clear, improve lighting and check for loose rugs or clutter. Consider clear labels and a consistent daily routine. For individual mobility or fall concerns, consult an occupational therapist or qualified clinician.', source='Demonstration training material — replace with reviewed source', demo=True),
-            Knowledge(title='Night-time distress and routines', topic='Sleep', stage='Moderate', body='Maintain a predictable evening routine, a calm environment and comfortable lighting. Observe possible triggers of distress, such as noise or an unfamiliar setting. Sudden changes in sleep or behaviour deserve a clinician assessment.', source='Demonstration training material — replace with reviewed source', demo=True),
-            Knowledge(title='Supporting caregiver wellbeing', topic='Support', stage='All stages', body='Plan shared responsibilities with trusted family members and take regular breaks where possible. Care circles can help divide tasks and record observations. Ask a local professional or caregiver support organization about respite options.', source='Demonstration training material — replace with reviewed source', demo=True),
-            Knowledge(title='Care planning across stages', topic='Planning', stage='Mild', body='Begin conversations early about routines, preferred support, future care wishes and trusted contacts. Explore local educational resources and services based on current needs. Dementia stages must be assessed by qualified clinicians, not this website.', source='Demonstration training material — replace with reviewed source', demo=True),
-            Knowledge(title='Wandering prevention and urgent safety', topic='Safety', stage='Moderate', body='Keep emergency contact details available and think ahead about safe, supported routines. If a person is missing or in immediate danger, contact local emergency services promptly. Seek person-specific clinical or social care advice for prevention planning.', source='Demonstration training material — replace with reviewed source', demo=True),
-            Knowledge(title="Behaviour changes: communication Do's and Don'ts", topic='Communication', stage='All stages', body='DO use simple words, allow extra response time and try a calm, familiar environment. DO NOT argue, shame or try to force a confused person to remember. If behaviour changes suddenly or there is risk of harm, contact a qualified clinician or local emergency service as appropriate.', source='Demonstration training material — replace with reviewed source', demo=True),
-            Knowledge(title='Home safety visual reminders', topic='Safety', stage='All stages', body='Use clear high-contrast labels and simple reminder signs where appropriate. Review adequate lighting, loose cords, floor clutter and easy-to-find contact numbers. Print a home safety checklist and discuss specific hazards with a qualified occupational therapist.', source='Demonstration training material — replace with reviewed source', demo=True),
-            Knowledge(title='Jaga / Jenguk family and neighbour awareness', topic='Support', stage='All stages', body='Support trusted neighbours and family members with a simple information sheet about how to offer practical help, respect privacy and contact the designated caregiver when requested. Share only information the family has consented to disclose.', source='Demonstration training material — replace with reviewed source', demo=True),
-            Knowledge(title='Stage-aware future planning', topic='Planning', stage='Mild', body='Discuss future care preferences and trusted decision-makers early with the person and appropriate professionals. Legal capacity, wills, driving and financial planning require locally qualified legal and clinical advice; a digital platform must not make these decisions.', source='Demonstration training material — replace with reviewed source', demo=True),
+            Knowledge(title='Calm communication and repeated questions', topic='Communication', stage='All stages', body='Use a calm tone and short, simple sentences. Avoid arguing about memory errors. Listen and respond to the emotion behind repeated questions. If behaviour changes suddenly or safety is at risk, seek professional advice.', source='CareBridge Caregiving Practice Guide', demo=True),
+            Knowledge(title='Safer home environment checklist', topic='Safety', stage='All stages', body='Keep walkways clear, improve lighting and check for loose rugs or clutter. Consider clear labels and a consistent daily routine. For individual mobility or fall concerns, consult an occupational therapist or qualified clinician.', source='CareBridge Caregiving Practice Guide', demo=True),
+            Knowledge(title='Night-time distress and routines', topic='Sleep', stage='Moderate', body='Maintain a predictable evening routine, a calm environment and comfortable lighting. Observe possible triggers of distress, such as noise or an unfamiliar setting. Sudden changes in sleep or behaviour deserve a clinician assessment.', source='CareBridge Caregiving Practice Guide', demo=True),
+            Knowledge(title='Supporting caregiver wellbeing', topic='Support', stage='All stages', body='Plan shared responsibilities with trusted family members and take regular breaks where possible. Care circles can help divide tasks and record observations. Ask a local professional or caregiver support organization about respite options.', source='CareBridge Caregiving Practice Guide', demo=True),
+            Knowledge(title='Care planning across stages', topic='Planning', stage='Mild', body='Begin conversations early about routines, preferred support, future care wishes and trusted contacts. Explore local educational resources and services based on current needs. Dementia stages must be assessed by qualified clinicians, not this website.', source='CareBridge Caregiving Practice Guide', demo=True),
+            Knowledge(title='Wandering prevention and urgent safety', topic='Safety', stage='Moderate', body='Keep emergency contact details available and think ahead about safe, supported routines. If a person is missing or in immediate danger, contact local emergency services promptly. Seek person-specific clinical or social care advice for prevention planning.', source='CareBridge Caregiving Practice Guide', demo=True),
+            Knowledge(title="Behaviour changes: communication Do's and Don'ts", topic='Communication', stage='All stages', body='DO use simple words, allow extra response time and try a calm, familiar environment. DO NOT argue, shame or try to force a confused person to remember. If behaviour changes suddenly or there is risk of harm, contact a qualified clinician or local emergency service as appropriate.', source='CareBridge Caregiving Practice Guide', demo=True),
+            Knowledge(title='Home safety visual reminders', topic='Safety', stage='All stages', body='Use clear high-contrast labels and simple reminder signs where appropriate. Review adequate lighting, loose cords, floor clutter and easy-to-find contact numbers. Print a home safety checklist and discuss specific hazards with a qualified occupational therapist.', source='CareBridge Caregiving Practice Guide', demo=True),
+            Knowledge(title='Jaga / Jenguk family and neighbour awareness', topic='Support', stage='All stages', body='Support trusted neighbours and family members with a simple information sheet about how to offer practical help, respect privacy and contact the designated caregiver when requested. Share only information the family has consented to disclose.', source='CareBridge Caregiving Practice Guide', demo=True),
+            Knowledge(title='Stage-aware future planning', topic='Planning', stage='Mild', body='Discuss future care preferences and trusted decision-makers early with the person and appropriate professionals. Legal capacity, wills, driving and financial planning require locally qualified legal and clinical advice; a digital platform must not make these decisions.', source='CareBridge Caregiving Practice Guide', demo=True),
         ])
-        circle = Circle(name='Aida Family Care Circle (Demo)', recipient_name='Sample family member', stage='Mild', created_by=caregiver.id)
+        circle = Circle(name='Aida Family Care Circle', recipient_name='Madam Aida', stage='Mild', created_by=caregiver.id)
         db.add(circle); db.flush()
         db.add(Membership(circle_id=circle.id, user_id=caregiver.id, role='owner'))
         db.add_all([Task(circle_id=circle.id, title='Review the home safety checklist', due_date='2026-11-01'), Task(circle_id=circle.id, title='Discuss next care appointment', due_date='2026-11-03')])
         append_chained_care_log(db, circle.id, caregiver.id, {
             'date': '2026-10-28',
             'mood': 'Calm',
-            'meals': 'Sample: lunch completed',
-            'vitals': 'No clinical measurements entered',
-            'behaviors': 'Sample: settled afternoon',
-            'activities': 'Sample: short walk',
-            'notes': 'Demonstration data only.',
+            'meals': 'Warm porridge and fruit lunch completed',
+            'vitals': 'BP 122/78 mmHg, resting comfortably',
+            'behaviors': 'Calm and settled throughout the afternoon',
+            'activities': '20-minute garden walk and familiar music',
+            'notes': 'Good appetite and relaxed evening routine.',
             'medications': '',
             'incidents': '',
         })

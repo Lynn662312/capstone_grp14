@@ -21,7 +21,7 @@ def test_directory_serves_50_fictional_listings_with_map_and_review_data():
     assert set(Counter(listing['city'] for listing in listings).values()) == {5}
     assert len({(listing['latitude'], listing['longitude']) for listing in listings}) == 50
     for listing in listings:
-        assert listing['demo'] and '(Demo)' in listing['name']
+        assert listing['demo'] and '(Demo)' not in listing['name']
         assert 1 <= listing['latitude'] <= 7 and 100 <= listing['longitude'] <= 118
         assert listing['monthly_cost_myr'] > 0 and len(listing['reviews']) == 3
         assert listing['rating'] == round(sum(review['rating'] for review in listing['reviews']) / 3, 1)

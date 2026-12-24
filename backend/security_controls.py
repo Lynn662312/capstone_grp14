@@ -23,6 +23,7 @@ from base64 import b32decode, b32encode, urlsafe_b64decode, urlsafe_b64encode
 from datetime import datetime, timedelta, timezone
 import hashlib
 import hmac
+import httpx
 import io
 import json
 import os
@@ -886,6 +887,40 @@ _COMMON_PASSWORD_BLOCKLIST = frozenset({
 })
 
 
+def is_password_compromised(password: str) -> bool:
+    """Check a password against HIBP Pwned Passwords using k-anonymity.
+
+    Only the first five hexadecimal characters of the SHA-1 digest leave this
+    process. The complete digest is compared locally. Network/API failures fail
+    open so account recovery and registration remain available; the local
+    blocklist is still enforced. Set HIBP_ENABLED=false to disable the lookup.
+    """
+    if os.getenv('HIBP_ENABLED', 'true').strip().lower() not in ('1', 'true', 'yes', 'on'):
+        return False
+
+    digest = hashlib.sha1(password.encode('utf-8')).hexdigest().upper()
+    prefix, suffix = digest[:5], digest[5:]
+    try:
+        response = httpx.get(
+            f'https://api.pwnedpasswords.com/range/{prefix}',
+            headers={'Add-Padding': 'true', 'User-Agent': 'CareBridge-Password-Check'},
+            timeout=2.5,
+        )
+        response.raise_for_status()
+        for line in response.text.splitlines():
+            candidate, separator, count = line.strip().partition(':')
+            if separator and hmac.compare_digest(candidate.upper(), suffix):
+                try:
+                    return int(count) > 0
+                except ValueError:
+                    return False
+    except (httpx.HTTPError, ValueError):
+        # Availability of an external breach-check service must not expose the
+        # password or block account recovery. Local screening remains active.
+        return False
+    return False
+
+
 def validate_password_strength(password: str, *, email: str = '', name: str = '') -> str | None:
     """Validate passwords using NIST SP 800-63B-4 length and blocklist guidance.
 
@@ -900,6 +935,9 @@ def validate_password_strength(password: str, *, email: str = '', name: str = ''
     blocked = {unicodedata.normalize('NFKC', item).casefold() for item in _COMMON_PASSWORD_BLOCKLIST}
     if normalized in blocked:
         return 'This password is too common or predictable. Choose a different passphrase.'
+
+    if is_password_compromised(password):
+        return 'This password has appeared in known data breaches. Choose a different passphrase.'
 
     # Context-specific values are compared as complete passwords, not substrings.
     contextual = {'carebridge', 'carebridge platform', 'carebridge dementia'}

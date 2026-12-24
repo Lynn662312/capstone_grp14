@@ -1,4 +1,38 @@
-# 克隆后运行与共享数据
+# Running After Cloning and Sharing Data / 克隆后运行与共享数据
+
+[English](#english) · [中文](#中文)
+
+## English
+
+This repository contains the application code, mock tutorials, fictional
+patients, evaluation sets, evaluation reports and pre-generated BGE-M3 tutorial
+vectors. Databases, the model cache, virtual environments and `.env` are **not**
+shared through Git. Git does not sync anyone's PostgreSQL data or care logs
+added on the website.
+
+1. After cloning, create the Python virtual environment and install the
+   dependencies as described in `README.md`. Copy `.env.example` to `.env` and
+   set your own keys and database connection. Never commit `.env`.
+2. SQLite is enough for a basic demo. For PostgreSQL, follow `POSTGRESQL.md`.
+   Each computer creates its own database.
+3. `data/mock/` holds 500 tutorial scenarios (built from 50 care methods) and
+   50 fictional patients; `data/evaluation/` holds the fictional patients'
+   histories and evaluation questions. See the README in each folder.
+4. To load the demo family accounts and their care logs, run the demo seeding
+   script described in `FAMILY_DEMO.md`.
+5. To use the shared vectors, first install pgvector, BGE-M3 and the extra
+   dependencies as described in `EMBEDDING.md`, then run
+   `scripts/embedding_cli.py import` to load
+   `data/embeddings/bge_m3_methods.jsonl` into your PostgreSQL. The model files
+   are not in the repository and are downloaded on first use.
+
+All patient data and tutorials are demo data that have not been clinically
+reviewed. Never commit real patient records, database backups, API keys or
+account passwords.
+
+---
+
+## 中文
 
 此仓库包含应用源码、模拟教程、虚构患者、测评集、评测报告和预生成的 BGE-M3 教程向量。数据库、模型缓存、虚拟环境和 `.env` 不会随 Git 共享。Git 不会自动同步每个人电脑上的 PostgreSQL 数据或网站里新增的护理记录。
 

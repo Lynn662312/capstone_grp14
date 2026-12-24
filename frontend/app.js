@@ -642,7 +642,7 @@ class App extends React.Component {
             publicStatus: 'loading',
             search: '', city: '', resourceType: '', stageFilter: '', resourceDetail: null,
             knowledgeArticleId: null, knowledgePage: 1, knowledgeTopic: '', knowledgeQuery: '', careMethods: [], researchPapers: {}, researchStatus: 'idle', adminSection: 'overview', adminPreview: typeof readAdminPreview === 'function' ? readAdminPreview() : null,
-            navStage: 'Mild', navNeed: 'General support', navResult: null,
+            navStage: 'Mild', navNeed: 'General support', navResult: null, navLoading: false,
             chatOpen: false, chatQuestion: '', chatMessages: [{ who: 'assistant', text: 'Hello! I can help you find relevant information from the caregiving knowledge base. Ask about daily routines, home safety, communication or caregiver support.' }], chatLoading: false, clearChatConfirm: false, signOutConfirm: null,
             newCircleName: '', recipientName: '', circleStage: 'Mild', inviteEmail: '',
             taskName: '', taskDate: '', logDate: TODAY, logMood: 'Calm', logMeals: '', logVitals: '', logBehaviors: '', logActivities: '', logNotes: '',
@@ -893,7 +893,9 @@ class App extends React.Component {
         this.routeReady = true;
         this.enforceAdminView();
         if (this.pendingChatId && this.state.user) { const pending = this.pendingChatId; this.pendingChatId = null; this.openChatSession(pending); }
-        this.syncUrl(true);
+        // Signed out, nothing above waits, so the page read from the URL may not be
+        // in state yet; syncing now would rewrite /navigation to /. Sync once it is.
+        this.setState({}, () => this.syncUrl(true));
         await publicLoad;
     }
     showToast(message, type = 'success') { this.setState({ toast: { message, type } }); }
@@ -1110,19 +1112,29 @@ class App extends React.Component {
                     h('button', { type: 'button', className: 'btn btn-primary', onClick: () => this.confirmSignOut() },
                         h(Icon, { name: 'logout', size: 16 }), all ? 'Sign out everywhere' : 'Sign out'))));
     }
-    async runNavigation() {
-        this.setState({ busy: true });
+    // Suggestions follow the choices straight away, so what is shown always
+    // matches what is selected. A slower earlier answer never replaces a newer one.
+    async runNavigation(stage = this.state.navStage, need = this.state.navNeed) {
+        this.setState({ navStage: stage, navNeed: need, navLoading: true });
+        const current = () => this.state.navStage === stage && this.state.navNeed === need;
         try {
-            const query = '?stage=' + encodeURIComponent(this.state.navStage) + '&need=' + encodeURIComponent(this.state.navNeed);
-            const navResult = await api('/navigation' + query);
-            this.setState({ navResult });
+            const navResult = await api('/navigation?stage=' + encodeURIComponent(stage) + '&need=' + encodeURIComponent(need));
+            if (current()) this.setState({ navResult });
         }
         catch (err) {
             this.showToast(err.message, 'error');
         }
         finally {
-            this.setState({ busy: false });
+            if (current()) this.setState({ navLoading: false });
         }
+    }
+    // On a phone the suggestions sit below the questions; move between them and
+    // put keyboard and screen reader focus where the eyes go.
+    scrollNavigatorTo(id) {
+        const target = document.getElementById(id);
+        if (!target) return;
+        target.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+        target.focus({ preventScroll: true });
     }
     storedChatId() {
         const key = this.historyKey(this.state.user, this.state.tutorialCircleId, this.state.profileId) + ':conversation';
@@ -1522,74 +1534,76 @@ class App extends React.Component {
                 h("p", null, h("strong", null, "In an emergency, call MERS 999."), " CareBridge offers educational guidance and service discovery. It does not diagnose, prescribe or respond to emergencies.")));
     }
     renderNavigator() {
-        const { navStage, navNeed, navResult, busy } = this.state;
-        return h("div", { className: "page" },
-            h(Heading, { eyebrow: "PERSONALIZED DISCOVERY", title: "Care needs navigator", subtitle: "Choose a care stage and support need to explore relevant resources and guides." }),
-            h("div", { className: "navigator-layout" },
-                h("div", { className: "panel navigator-form" },
-                    h("div", { className: "step-label" },
-                        "STEP 01 ",
-                        h("span", null, "Care stage")),
-                    h("h3", null, "What stage has a clinician identified?"),
-                    h("p", { className: "muted" }, "Use an existing clinical assessment. The website cannot determine a dementia stage."),
-                    h("div", { className: "stage-options" }, STAGES.map((v, i) => h("button", { key: v, className: 'stage-option ' + (navStage === v ? 'active' : ''), onClick: () => this.setState({ navStage: v }) },
-                        h("span", { className: "stage-dot" },
-                            "0",
-                            i + 1),
-                        h("strong", null, v),
-                        h("small", null, ['Early-stage support', 'Increasing daily assistance', 'High-support care needs'][i])))),
-                    h("div", { className: "soft-divider" }),
-                    h("div", { className: "step-label" },
-                        "STEP 02 ",
-                        h("span", null, "Your priorities")),
-                    h("h3", null, "What kind of support would help?"),
-                    h("div", { className: "need-options" }, NEEDS.map(v => h("button", { key: v, className: 'need-chip ' + (navNeed === v ? 'selected' : ''), onClick: () => this.setState({ navNeed: v }) },
-                        navNeed === v && h(Icon, { name: "check", size: 15 }),
-                        " ",
-                        v))),
-                    h("button", { className: "btn btn-primary wide", onClick: () => this.runNavigation(), disabled: busy },
-                        busy ? 'Finding support...' : 'Find recommended resources',
-                        " ",
-                        h(Icon, { name: "arrow", size: 17 }))),
-                h("div", { className: "panel navigator-results" },
-                    h("div", { className: "navigator-heading" },
-                        h("div", { className: "quick-icon mint" },
-                            h(Icon, { name: "compass", size: 22 })),
+        const { navStage, navNeed, navResult, navLoading, language } = this.state;
+        const stageHints = { Mild: 'Early-stage support', Moderate: 'Increasing daily assistance', Severe: 'High-support care needs' };
+        const needHints = {
+            'General support': 'Everyday talking, repeated questions and restlessness',
+            'Finding services': 'Clinics, day care and other help nearby',
+            'Daily care': 'Bathing, meals, the toilet and sleep',
+            'Safety at home': 'Falls, getting lost and risks at home',
+            'Caregiver wellbeing': 'Rest, support and time for yourself',
+        };
+        const dateText = (day) => new Intl.DateTimeFormat({ en: 'en-MY', ms: 'ms-MY', zh: 'zh-MY' }[language] || 'en-MY',
+            { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(day + 'T00:00:00'));
+        const why = (reasons) => reasons && reasons.length > 0 && h("div", { className: "nav-why" },
+            h("p", { className: "nav-why-label" }, "Why this is suggested"),
+            h("ul", null, reasons.map(reason => h("li", { key: reason }, h(Icon, { name: "check", size: 15 }), h("span", null, reason)))));
+        const option = (group, value, title, hint, checked, onPick) => h("label", { key: value, className: 'nav-option' + (checked ? ' selected' : '') },
+            h("input", { type: "radio", name: group, value, checked, onChange: onPick }),
+            h("span", { className: "nav-option-mark", "aria-hidden": "true" }, checked && h(Icon, { name: "check", size: 14 })),
+            h("span", { className: "nav-option-text" }, h("strong", null, title), h("small", null, hint)));
+        const guides = navResult ? navResult.guides : [];
+        const services = navResult ? navResult.resources : [];
+        return h("div", { className: "page navigator-page" },
+            h(Heading, { eyebrow: "CARE NAVIGATOR", title: "Find the right support", subtitle: "Answer two questions. We suggest a few guides and services, and say why each one fits." }),
+            h("div", { className: "nav-layout" },
+                h("form", { className: "panel nav-form", id: "nav-form", tabIndex: -1, "aria-label": "Your choices",
+                        onSubmit: (event) => { event.preventDefault(); this.scrollNavigatorTo('nav-results'); } },
+                    h("fieldset", { className: "nav-step" },
+                        h("legend", null, h("span", { className: "nav-step-count" }, "Step 1 of 2"), h("span", { className: "nav-step-question" }, "What stage has a clinician identified?")),
+                        h("p", { className: "nav-hint" }, "Use an existing clinical assessment. The website cannot determine a dementia stage."),
+                        h("div", { className: "nav-options nav-stage-options" }, STAGES.map(stage =>
+                            option('nav-stage', stage, stage, stageHints[stage], navStage === stage, () => this.runNavigation(stage, navNeed))))),
+                    h("fieldset", { className: "nav-step" },
+                        h("legend", null, h("span", { className: "nav-step-count" }, "Step 2 of 2"), h("span", { className: "nav-step-question" }, "What would help most right now?")),
+                        h("div", { className: "nav-options" }, NEEDS.map(need =>
+                            option('nav-need', need, need, needHints[need], navNeed === need, () => this.runNavigation(navStage, need))))),
+                    h("button", { type: "submit", className: "btn btn-primary wide nav-show" }, "Show my suggestions", h(Icon, { name: "down", size: 17 }))),
+                h("section", { className: "panel nav-results", id: "nav-results", tabIndex: -1, "aria-labelledby": "nav-results-title", "aria-busy": navLoading },
+                    h("div", { className: "nav-results-head" },
                         h("div", null,
-                            h("h3", null, "Your support pathway"),
-                            h("p", null, "Recommended guides and care services"))),
-                    navResult ? h("div", null,
-                        h("div", { className: "selection-summary" },
-                            h(Badge, { variant: "verified" },
-                                navResult.stage,
-                                " stage"),
-                            h(Badge, { variant: "neutral" }, navResult.need)),
-                        h("h4", null, "Relevant care guides"),
-                        navResult.guides.length ? navResult.guides.map(g => {
-                            const content = [
-                                h("div", { className: "guide-mini-icon", key: "icon" },
-                                    h(Icon, { name: "file", size: 17 })),
-                                h("div", { className: "guide-row-text", key: "text" },
-                                    h("strong", null, g.title),
-                                    h("p", null,
-                                        g.body.slice(0, 118),
-                                        "..."))];
-                            return this.findGuide(g.id)
-                                ? h("button", { type: "button", className: "guide-row guide-row-link", key: g.id, onClick: () => this.goToGuide(g.id) },
-                                    ...content,
-                                    h("span", { className: "guide-row-cta" }, "Read guide", h(Icon, { name: "chevron", size: 15 })))
-                                : h("div", { className: "guide-row", key: g.id }, ...content);
-                        }) : h("p", { className: "muted" }, "No documents for this selection."),
-                        h("h4", null, "Possible resources"),
-                        navResult.resources.length ? navResult.resources.map(r => h("div", { className: "resource-line", key: r.id },
-                            h("span", null,
-                                cleanDisplayLabel(r.name),
-                                h("small", null,
-                                    r.city,
-                                    " \u00B7 ",
-                                    r.type)),
-                            h("button", { className: "icon-btn", onClick: () => this.setState({ resourceDetail: r }) },
-                                h(Icon, { name: "chevron", size: 17 })))) : h("p", { className: "muted" }, "No care services matched these filters.")) : h(Empty, { icon: "compass", title: "Your path starts here", detail: "Choose your needs on the left and select Find recommended resources." }))),
+                            h("h2", { id: "nav-results-title" }, "Your suggestions"),
+                            h("div", { className: "nav-chosen" },
+                                h("span", { className: "nav-chosen-chip" }, navStage + ' stage'),
+                                h("span", { className: "nav-chosen-chip" }, navNeed))),
+                        h("button", { type: "button", className: "btn btn-outline small nav-change", onClick: () => this.scrollNavigatorTo('nav-form') },
+                            h(Icon, { name: "edit", size: 15 }), "Change choices")),
+                    h("p", { className: "nav-status", role: "status" }, navLoading ? 'Updating suggestions\u2026' : navResult ? 'Each suggestion says why it fits your choices.' : ''),
+                    !navResult ? h(Empty, { icon: "compass", title: "Your suggestions will appear here", detail: "Choose a stage and what would help." }) : h("div", { className: "nav-results-body" },
+                        h("h3", { className: "nav-section-title" }, h(Icon, { name: "book", size: 18 }), "Guides to read first"),
+                        guides.length ? h("ul", { className: "nav-list" }, guides.map(g => h("li", { key: g.kind + g.id, className: "nav-card" },
+                            h("span", { className: "nav-topic" }, g.topic),
+                            h("h4", null, g.title),
+                            why(g.reasons),
+                            this.findGuide(g.id) && h("button", { type: "button", className: "btn btn-outline small nav-action", onClick: () => this.goToGuide(g.id) },
+                                "Read guide", h(Icon, { name: "chevron", size: 15 })))))
+                            : h("p", { className: "nav-empty" }, "No guides match these choices yet."),
+                        h("h3", { className: "nav-section-title" }, h(Icon, { name: "building", size: 18 }), "Services to contact"),
+                        services.length ? h("ul", { className: "nav-list" }, services.map(r => h("li", { key: r.id, className: "nav-card" },
+                            h("span", { className: "nav-topic" }, r.type),
+                            h("h4", null, cleanDisplayLabel(r.name)),
+                            h("p", { className: "nav-meta" }, h(Icon, { name: "pin", size: 14 }), h("span", null, r.city)),
+                            why(r.reasons),
+                            r.verified_on && h("p", { className: "nav-checked" }, h(Icon, { name: "shield", size: 14 }),
+                                h("span", null, 'Checked by CareBridge on', ' ', dateText(r.verified_on))),
+                            h("button", { type: "button", className: "btn btn-outline small nav-action", onClick: () => this.setState({ resourceDetail: r }) },
+                                "View details", h(Icon, { name: "chevron", size: 15 })))))
+                            : h("p", { className: "nav-empty" }, "No verified services match these choices yet."),
+                        h("div", { className: "nav-more" },
+                            navResult.more_resources > 0 && h("p", null, navResult.more_resources === 1 ? 'One more service also fits.' : 'More services also fit.'),
+                            h("div", { className: "nav-more-links" },
+                                h("button", { type: "button", className: "text-link", onClick: () => this.changeView('resources') }, h(Icon, { name: "map", size: 15 }), "Browse all services"),
+                                h("button", { type: "button", className: "text-link", onClick: () => this.changeView('knowledge') }, h(Icon, { name: "book", size: 15 }), "Browse all guides")))))),
             h(Notice, null, "This is guided browsing, not diagnosis, clinical staging or emergency triage. Care stages are based on professional evaluation."));
     }
     guides() {

@@ -163,6 +163,31 @@ PDPA export (`chat_history`) and account erasure.
 Another user's chat returns 404. Limits: 200 chats per user, 400 messages per
 chat, 8,000 characters per message, about 60 KB of `data` per message.
 
+## Care navigator
+
+`GET /api/navigation?stage=Mild|Moderate|Severe&need=General support|Finding
+services|Daily care|Safety at home|Caregiver wellbeing` (422 for any other
+value) returns `{stage, need, guides, resources, more_resources, notice}`.
+It is a fixed rule set in `backend/navigator.py`, with no scoring model, so the
+same choice always gives the same answer.
+
+- `guides`: up to 3 items `{kind: "method"|"knowledge", id, title, topic,
+  teaser, reasons}`. Care methods come from the need's guide categories, with
+  the categories common at the chosen stage first. For caregiver wellbeing,
+  a published guide on the `Support` topic comes first.
+- `resources`: up to 3 verified public listings (the usual listing fields plus
+  `reasons`) of the service types that suit the need, in the need's order of
+  preference, then by name. Only listings that accept the stage, accept all
+  stages, or do not say are included. `more_resources` counts the other
+  matching listings.
+- `reasons` are fixed English sentences: what the guide or kind of service
+  helps with, then how it fits the stage. For example, "Accepts every stage."
+  or "Does not publish which stages it accepts, so call to check." The page
+  translates them.
+
+`backend/tests/test_navigator.py` checks 10 scenarios, each with its exact
+guides, services, order and reasons, plus every stage and need on the API.
+
 ## Questions no guide answers
 
 A question is only sent to the CareBridge team when the asker reads why and

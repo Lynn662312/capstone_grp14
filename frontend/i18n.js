@@ -1,5 +1,9 @@
 const translations = [
 ['Password guidance','Panduan kata laluan','密码指南'],
+['Guessability estimate','Anggaran kebolehtekaan','可猜测性评估'],
+['Strength checker unavailable','Pemeriksa kekuatan tidak tersedia','强度检查器暂不可用'],
+['Very weak','Sangat lemah','非常弱'],['Weak','Lemah','弱'],['Fair','Sederhana','一般'],['Strong','Kuat','强'],['Very strong','Sangat kuat','非常强'],
+['Try a longer, less predictable passphrase','Cuba frasa laluan yang lebih panjang dan sukar dijangka','尝试使用更长且更难预测的密码短语'],
 ['Use a passphrase of at least 15 characters','Gunakan frasa laluan sekurang-kurangnya 15 aksara','请使用至少 15 个字符的密码短语'],
 ['At least 15 characters','Sekurang-kurangnya 15 aksara','至少 15 个字符'],
 ['Spaces and long passphrases are allowed','Ruang dan frasa laluan yang panjang dibenarkan','允许使用空格和较长的密码短语'],

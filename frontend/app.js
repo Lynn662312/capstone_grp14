@@ -2368,7 +2368,7 @@ class App extends React.Component {
                             h("button", { type: "button", className: "icon-btn", "aria-label": showPassword ? 'Hide password' : 'Show password', "aria-pressed": showPassword, onClick: () => this.setState({ showPassword: !showPassword }) },
                                 h(Icon, { name: "eye", size: 18 })))),
                     (authMode === 'register' || authMode === 'reset') && h("div", { className: "password-guidance", "aria-live": "polite" },
-                        h("strong", null, "Password guidance"),
+                        h("strong", null, window.carebridgeTranslate("Password guidance")),
                         h("ul", null,
                             h("li", { className: Array.from(authPassword).length >= 15 ? 'is-valid' : '' }, (Array.from(authPassword).length >= 15 ? '✓' : '○') + ' ' + window.carebridgeTranslate('At least 15 characters') + ' (' + Array.from(authPassword).length + '/15)'),
                             h("li", null, '✓ ' + window.carebridgeTranslate('Spaces and long passphrases are allowed')),

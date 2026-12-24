@@ -827,3 +827,67 @@ def test_nist_sp800_63b_password_screening_register_and_reset(sec_app):
     strong_reset = client.post('/api/auth/reset-password', json={'token': token, 'password': 'Evening Tea In Subang 2026!'})
     assert strong_reset.status_code == 200
     assert client.post('/api/auth/login', json={'email': 'john.tan@example.test', 'password': 'Evening Tea In Subang 2026!'}).status_code == 200
+
+
+
+def test_hibp_k_anonymity_rejects_compromised_password(monkeypatch):
+    import backend.security_controls as controls
+
+    password = 'BlueRiverMorningCloud'
+    digest = hashlib.sha1(password.encode('utf-8')).hexdigest().upper()
+    captured = {}
+
+    def fake_get(url, **kwargs):
+        captured['url'] = url
+        captured['kwargs'] = kwargs
+        return httpx.Response(
+            200,
+            text=f'{digest[5:]}:42\\r\\n0000000000000000000000000000000000000000:1',
+            request=httpx.Request('GET', url),
+        )
+
+    monkeypatch.setenv('HIBP_ENABLED', 'true')
+    monkeypatch.setattr(controls.httpx, 'get', fake_get)
+
+    assert controls.is_password_compromised(password) is True
+    assert captured['url'].endswith('/' + digest[:5])
+    assert captured['kwargs']['headers']['Add-Padding'] == 'true'
+    assert digest not in captured['url']
+
+
+def test_hibp_k_anonymity_does_not_reject_unlisted_password(monkeypatch):
+    import backend.security_controls as controls
+
+    password = 'QuietForestWalkAtSunrise'
+    digest = hashlib.sha1(password.encode('utf-8')).hexdigest().upper()
+    def fake_get(url, **kwargs):
+        return httpx.Response(
+            200,
+            text='A' * 35 + ':7\\r\\n',
+            request=httpx.Request('GET', url),
+        )
+
+    monkeypatch.setenv('HIBP_ENABLED', 'true')
+    monkeypatch.setattr(controls.httpx, 'get', fake_get)
+    assert controls.is_password_compromised(password) is False
+
+
+def test_hibp_failure_falls_back_without_exposing_password(monkeypatch):
+    import backend.security_controls as controls
+
+    monkeypatch.setenv('HIBP_ENABLED', 'true')
+    def failed_get(url, **kwargs):
+        raise httpx.TimeoutException('simulated timeout')
+    monkeypatch.setattr(controls.httpx, 'get', failed_get)
+
+    assert controls.is_password_compromised('PrivatePassphraseForTesting') is False
+
+
+def test_hibp_can_be_disabled(monkeypatch):
+    import backend.security_controls as controls
+
+    monkeypatch.setenv('HIBP_ENABLED', 'false')
+    def unexpected_get(*args, **kwargs):
+        raise AssertionError('HIBP should not be called when disabled')
+    monkeypatch.setattr(controls.httpx, 'get', unexpected_get)
+    assert controls.is_password_compromised('PrivatePassphraseForTesting') is False

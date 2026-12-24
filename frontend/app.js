@@ -12,6 +12,11 @@ const h = (type, props, ...children) => {
     }
     return React.createElement(type, props, ...children);
 };
+function passwordStrengthScore(password, name, email) {
+    if (!password || typeof window.zxcvbn !== 'function') return null;
+    const inputs = [name, email, email.split('@')[0]].map(value => value.trim()).filter(Boolean);
+    try { return window.zxcvbn(password, inputs).score; } catch (_error) { return null; }
+}
 const READABLE_TOOLS = ['records', 'summary', 'facilities', 'compare', 'extract', 'translate_record'];
 function associatedReadableTool(messages, index) {
     const current = messages[index];
@@ -2369,6 +2374,13 @@ class App extends React.Component {
                                 h(Icon, { name: "eye", size: 18 })))),
                     (authMode === 'register' || authMode === 'reset') && h("div", { className: "password-guidance", "aria-live": "polite" },
                         h("strong", null, window.carebridgeTranslate("Password guidance")),
+                        h("ul", null,
+                            h("li", { className: Array.from(authPassword).length >= 15 ? 'is-valid' : '' }, (Array.from(authPassword).length >= 15 ? '✓' : '○') + ' ' + window.carebridgeTranslate('At least 15 characters') + ' (' + Array.from(authPassword).length + '/15)'),
+                            h("li", null, '✓ ' + window.carebridgeTranslate('Spaces and long passphrases are allowed')),
+                            h("li", null, '✓ ' + window.carebridgeTranslate('No uppercase, number or symbol combinations are required')),
+                            h("li", null, window.carebridgeTranslate('Common and compromised passwords are checked against local and breach-derived blocklists when available')),
+                            authPassword.length > 0 && h("li", { className: "password-strength" }, window.carebridgeTranslate('Guessability estimate') + ': ' + (passwordStrengthScore(authPassword, authName, authEmail) === null ? window.carebridgeTranslate('Strength checker unavailable') : window.carebridgeTranslate(['Very weak', 'Weak', 'Fair', 'Strong', 'Very strong'][passwordStrengthScore(authPassword, authName, authEmail)]) + ' (' + passwordStrengthScore(authPassword, authName, authEmail) + '/4)')),
+                            authPassword.length > 0 && passwordStrengthScore(authPassword, authName, authEmail) !== null && passwordStrengthScore(authPassword, authName, authEmail) < 3 && h("li", null, window.carebridgeTranslate('Try a longer, less predictable passphrase')))),
                         h("ul", null,
                             h("li", { className: Array.from(authPassword).length >= 15 ? 'is-valid' : '' }, (Array.from(authPassword).length >= 15 ? '✓' : '○') + ' ' + window.carebridgeTranslate('At least 15 characters') + ' (' + Array.from(authPassword).length + '/15)'),
                             h("li", null, '✓ ' + window.carebridgeTranslate('Spaces and long passphrases are allowed')),

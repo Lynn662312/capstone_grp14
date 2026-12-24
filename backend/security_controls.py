@@ -863,7 +863,7 @@ def verify_audit_chain(db: Session, AuditModel) -> dict[str, Any]:
 # 9. NIST SP 800-63B Weak / Breached / Contextual Password Screening
 # ---------------------------------------------------------------------------
 
-_COMMON_BREACHED_PASSWORDS = frozenset({
+_COMMON_PASSWORD_BLOCKLIST = frozenset({
     'password', 'password1', 'password12', 'password123', 'password1234', 'passw0rd', 'p@ssword',
     'p@ssw0rd', 'p@ssw0rd1', '12345678', '123456789', '1234567890', '01234567', '012345678',
     '0123456789', '87654321', '987654321', '11111111', '00000000', '22222222', '66666666',
@@ -899,7 +899,7 @@ def validate_password_strength(password: str, *, email: str = '', name: str = ''
     normalized = unicodedata.normalize('NFKC', password).casefold()
     blocked = {unicodedata.normalize('NFKC', item).casefold() for item in _COMMON_BREACHED_PASSWORDS}
     if normalized in blocked:
-        return 'This password is too common or appears in known breaches. Choose a different passphrase.'
+        return 'This password is too common or predictable. Choose a different passphrase.'
 
     # Context-specific values are compared as complete passwords, not substrings.
     contextual = {'carebridge', 'carebridge platform', 'carebridge dementia'}

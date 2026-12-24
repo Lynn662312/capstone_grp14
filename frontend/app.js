@@ -2370,7 +2370,7 @@ class App extends React.Component {
                     (authMode === 'register' || authMode === 'reset') && h("div", { className: "password-guidance", "aria-live": "polite" },
                         h("strong", null, "Password guidance"),
                         h("ul", null,
-                            h("li", { className: authPassword.length >= 15 ? 'is-valid' : '' }, (authPassword.length >= 15 ? '✓' : '○') + ' At least 15 characters (' + authPassword.length + '/15)'),
+                            h("li", { className: authPassword.length >= 15 ? 'is-valid' : '' }, (authPassword.length >= 15 ? '✓' : '○') + ' ' + window.carebridgeTranslate('At least 15 characters') + ' (' + authPassword.length + '/15)'),
                             h("li", null, '✓ Spaces and long passphrases are allowed'),
                             h("li", null, '✓ No uppercase, number or symbol combinations are required'),
                             h("li", null, 'Common or compromised passwords are checked when submitted'))),

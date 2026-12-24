@@ -3,8 +3,14 @@ import hashlib
 import time
 from urllib.parse import parse_qs, urlsplit
 
-import httpx
 import jwt
+
+# Newer Authlib (1.9+) sends provider requests through the httpx2 package when
+# it is installed, so the mocked provider must answer with that package's types.
+try:
+    import httpx2 as httpx
+except ImportError:
+    import httpx
 import pytest
 from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi import FastAPI, HTTPException

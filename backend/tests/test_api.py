@@ -763,6 +763,8 @@ def test_language_switch_with_new_care_question_still_retrieves(client,monkeypat
 def test_truncated_translation_is_an_error_not_a_partial_answer(client,monkeypatch):
     import httpx
     import backend.app as module
+    # Pin a non-reasoning model so a local .env model name cannot change the request shape.
+    monkeypatch.setenv('LLM_MODEL','test-chat-model')
     monkeypatch.setenv('LLM_API_KEY','fake-key')
     async def route(question,history,memory,default_language):return {'needs_retrieval':False,'search_query':'','response_language':'zh','translate_previous':True}
     monkeypatch.setattr(module,'decide_retrieval',route)
@@ -1010,6 +1012,8 @@ def test_empty_generated_rag_answer_keeps_retrieved_sources_visible(client,monke
 def test_llm_increases_budget_after_reasoning_exhausts_it(client,monkeypatch):
     import httpx,asyncio,json
     import backend.app as module
+    # Pin a non-reasoning model so a local .env model name cannot change the request shape.
+    monkeypatch.setenv('LLM_MODEL','test-chat-model')
     monkeypatch.setenv('LLM_API_KEY','fake-only')
     real_client=httpx.AsyncClient;sent=[]
     def handler(request):

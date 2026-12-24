@@ -885,8 +885,6 @@ _COMMON_BREACHED_PASSWORDS = frozenset({
     'correct horse battery staple', 'carebridge123456',
 })
 
-_CONTEXT_FORBIDDEN_WORDS = ('carebridge', 'dementia', 'alzheimer')
-
 
 def validate_password_strength(password: str, *, email: str = '', name: str = '') -> str | None:
     """Validate passwords using NIST SP 800-63B-4 length and blocklist guidance.

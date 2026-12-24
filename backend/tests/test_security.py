@@ -26,6 +26,7 @@ def sec_app(tmp_path, monkeypatch):
     monkeypatch.setenv('DATA_ENCRYPTION_KEY', 'role4-automated-test-field-encryption-key-32-bytes')
     monkeypatch.setenv('PUBLIC_BASE_URL', 'https://carebridge.example')
     monkeypatch.setenv('EMBEDDING_SEARCH', 'false')
+    monkeypatch.setenv('HIBP_ENABLED', 'false')
 
     import backend.app as module
     engine = create_engine('sqlite:///' + str(db_path), connect_args={'check_same_thread': False})

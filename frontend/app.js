@@ -823,6 +823,10 @@ class App extends React.Component {
             this.showToast('Enter your email and password.', 'error');
             return;
         }
+        if (isRegister && secret !== this.state.confirmPassword) {
+            this.setState({ authError: 'Passwords do not match.' });
+            return;
+        }
         if (this.state.busy)
             return;
         this.setState({ busy: true, authError: '' });
@@ -1534,8 +1538,8 @@ class App extends React.Component {
                             h("input", { id: "auth-password", required: true, type: showPassword ? 'text' : 'password', autoComplete: authMode === 'register' || authMode === 'reset' ? 'new-password' : 'current-password', value: authPassword, onChange: (e) => this.setState({ authPassword: e.target.value }), placeholder: authMode === 'login' ? 'Enter password' : 'At least 8 characters', minLength: authMode === 'login' ? 1 : 8, maxLength: authMode === 'reset' ? 128 : undefined }),
                             h("button", { type: "button", className: "icon-btn", "aria-label": showPassword ? 'Hide password' : 'Show password', "aria-pressed": showPassword, onClick: () => this.setState({ showPassword: !showPassword }) },
                                 h(Icon, { name: "eye", size: 18 })))),
-                    authMode === 'reset' && h(Field, { label: "Confirm new password" },
-                        h("input", { required: true, id: "auth-confirm-password", type: showPassword ? 'text' : 'password', autoComplete: "new-password", minLength: 8, maxLength: 128, value: confirmPassword, onChange: (e) => this.setState({ confirmPassword: e.target.value }), placeholder: "Enter your new password again" })),
+                    (authMode === 'register' || authMode === 'reset') && h(Field, { label: authMode === 'register' ? "Confirm password" : "Confirm new password" },
+                        h("input", { required: true, id: "auth-confirm-password", type: showPassword ? 'text' : 'password', autoComplete: "new-password", minLength: 8, maxLength: 128, value: confirmPassword, onChange: (e) => this.setState({ confirmPassword: e.target.value, authError: '' }), placeholder: "Enter your password again" })),
                     authMode === 'login' && h("button", { type: "button", className: "forgot-password-link", disabled: busy, onClick: () => this.setState({ authMode: 'forgot', authPassword: '', authError: '', authInfo: '' }) }, "Forgot password?"),
                     h("button", { className: "btn btn-primary wide auth-submit", type: "submit", disabled: busy || (authMode === 'reset' && !resetToken) },
                         busy ? 'Please wait...' : authMode === 'forgot' ? 'Send reset link' : authMode === 'reset' ? 'Reset password' : authMode === 'login' ? 'Sign in' : 'Create account',

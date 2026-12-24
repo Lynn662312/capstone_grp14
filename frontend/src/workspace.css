@@ -111,6 +111,10 @@
 
 .journal-page .logs-layout { grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 25px; }
 .journal-page .log-history :is(.timeline-item,.log-item,.agent-item,.log-entry) { border-radius: 12px; border-color: var(--edition-line); background: var(--edition-wash); }
+/* The care recipient profile sits above the entries as a card of its own: same
+   inner space, border and gap as an entry, so its text no longer touches the edge. */
+.journal-page .log-history .agent-item { padding: 17px; margin-bottom: 12px; border: 1px solid var(--edition-line); }
+.journal-page .log-history .agent-item p:last-child { margin-bottom: 0; }
 .guide-layout .topic-list { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; border-top: 0; }
 .guide-layout .topic-item { border: 1px solid var(--edition-line); border-radius: 12px; padding: 12px 14px; background: var(--edition-paper); }
 

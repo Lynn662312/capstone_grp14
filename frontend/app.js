@@ -2373,7 +2373,7 @@ class App extends React.Component {
                             h("li", { className: authPassword.length >= 15 ? 'is-valid' : '' }, (authPassword.length >= 15 ? '✓' : '○') + ' ' + window.carebridgeTranslate('At least 15 characters') + ' (' + authPassword.length + '/15)'),
                             h("li", null, '✓ Spaces and long passphrases are allowed'),
                             h("li", null, '✓ No uppercase, number or symbol combinations are required'),
-                            h("li", null, 'Common or compromised passwords are checked when submitted'))),
+                            h("li", null, 'Common passwords are checked against a local blocklist when submitted'))),
                     (authMode === 'register' || authMode === 'reset') && h(Field, { label: authMode === 'register' ? "Confirm password" : "Confirm new password" },
                         h("input", { required: true, id: "auth-confirm-password", type: showPassword ? 'text' : 'password', autoComplete: "new-password", minLength: 15, maxLength: 128, value: confirmPassword, onChange: (e) => this.setState({ confirmPassword: e.target.value, authError: '' }), placeholder: "Enter your password again" })),
                     authMode === 'login' && h("button", { type: "button", className: "forgot-password-link", disabled: busy, onClick: () => this.setState({ authMode: 'forgot', authPassword: '', authError: '', authInfo: '' }) }, "Forgot password?"),

@@ -92,6 +92,7 @@ SecurityAuditLog = _SECURITY_MODELS['SecurityAuditLog']
 CareLogRevision = _SECURITY_MODELS['CareLogRevision']
 ConsentRecord = _SECURITY_MODELS['ConsentRecord']
 UnansweredQuestion = _SECURITY_MODELS['UnansweredQuestion']
+UnansweredReceipt = _SECURITY_MODELS['UnansweredReceipt']
 UserTotp = _SECURITY_MODELS['UserTotp']
 SecurityAlert = _SECURITY_MODELS['SecurityAlert']
 
@@ -446,6 +447,30 @@ class ConsentIn(BaseModel):
 
 class AccountDeleteIn(BaseModel):
     confirm: Literal['DELETE']
+
+
+class QuestionShareSource(BaseModel):
+    question: str = Field(min_length=1, max_length=1000)
+    language: Literal['en', 'zh', 'ms'] = 'en'
+    source: Literal['knowledge_search_empty', 'embedding_retrieval', 'retrieval_only', 'guide_search', 'user_flagged']
+
+    @field_validator('question')
+    @classmethod
+    def question_must_not_be_blank(cls, value):
+        value = value.strip()
+        if not value:
+            raise ValueError('Question cannot be blank')
+        return value
+
+
+class QuestionShareIn(QuestionShareSource):
+    # The asker's own choice after reading the notice. Sending without it is refused.
+    consent: bool
+    notice_version: str = Field(min_length=1, max_length=32)
+
+
+class QuestionWithdrawIn(BaseModel):
+    receipt: str = Field(min_length=20, max_length=64, pattern=r'^[A-Za-z0-9_-]+$')
 
 
 class UnansweredResolveIn(BaseModel):
@@ -1766,27 +1791,87 @@ def question_fingerprint(text_value: str) -> str:
     return hashlib.sha256(' '.join(re.findall(r'[\w\[\]]+', text_value.lower())).encode()).hexdigest()
 
 
-def record_unanswered_question(db: Session, question: str, language: str | None, source_mode: str, user: User | None = None) -> None:
-    """Persist a zero-identity, PII-scrubbed retrieval miss for admin curation.
+# ---- Questions the guides could not answer -----------------------------------------
+# Nothing is saved unless the asker reads the notice and chooses to send the question
+# (PDPA 2010 General and Notice and Choice principles). What is saved has no account,
+# care circle, IP address or exact time, and personal details are removed first.
+UNANSWERED_NOTICE_VERSION = 'uq-2026-12'
+UNANSWERED_RETENTION_DAYS = 365
+UNANSWERED_RECEIPT_SECONDS = 24 * 3600
+UNANSWERED_SHARE_SOURCES = ('knowledge_search_empty', 'embedding_retrieval', 'retrieval_only', 'guide_search', 'user_flagged')
+UNANSWERED_REPLY = {
+    'en': 'No CareBridge guide answers this yet. For an urgent or medical concern, please contact a qualified professional.',
+    'ms': 'Belum ada panduan CareBridge yang menjawab soalan ini. Untuk kebimbangan segera atau perubatan, sila hubungi profesional yang bertauliah.',
+    'zh': 'CareBridge 目前还没有能回答这个问题的指南。如有紧急或医疗方面的担忧，请联系合格的专业人员。',
+}
 
-    No account, circle, IP or session is stored. Dates are kept to the day, and
-    a repeat of an open question adds to its count instead of a new row.
+
+def embedding_min_similarity() -> float:
+    """Below this cosine similarity the closest guide is treated as no answer.
+
+    0.53 comes from the evaluation sets: all 178 covered questions matched at 0.534
+    or above, while questions the guides do not cover scored at most 0.535.
+    """
+    try:
+        return float(os.getenv('EMBEDDING_MIN_SIMILARITY', '0.53'))
+    except ValueError:
+        return 0.53
+
+
+def share_offer(db: Session, question: str, language: str | None, source_mode: str, user: User | None = None) -> dict | None:
+    """What the asker is shown before anything is sent: the question with personal
+    details removed. Nothing is stored here."""
+    scrubbed, redacted = anonymise_question(db, question, user)
+    scrubbed = scrubbed.strip()[:1000]
+    if len(scrubbed) < 3:
+        return None
+    return {'question': scrubbed, 'redacted': redacted, 'source': source_mode,
+            'language': (language or 'en')[:8], 'notice_version': UNANSWERED_NOTICE_VERSION}
+
+
+def unanswered_reply(db: Session, question: str, language: str | None, source_mode: str, mode: str,
+                     user: User | None = None, answer: str | None = None) -> dict:
+    """The answer for a question no guide covers, with the offer to send it."""
+    lang = language if language in UNANSWERED_REPLY else 'en'
+    return {'answer': answer or UNANSWERED_REPLY[lang], 'citations': [], 'documents': [], 'mode': mode, 'unanswered': True,
+            'share': share_offer(db, question, lang, source_mode, user),
+            'disclaimer': 'No guide was used. Nothing has been sent to the CareBridge team.'}
+
+
+def prune_unanswered_questions(db: Session) -> None:
+    """Retention: delete questions not asked for a year, and expired receipts."""
+    cutoff = datetime.combine(date.today() - timedelta(days=UNANSWERED_RETENTION_DAYS), datetime.min.time())
+    old_ids = select(UnansweredQuestion.id).where(func.coalesce(UnansweredQuestion.last_asked_at, UnansweredQuestion.created_at) < cutoff)
+    db.execute(delete(UnansweredReceipt).where(UnansweredReceipt.question_id.in_(old_ids)))
+    db.execute(delete(UnansweredQuestion).where(UnansweredQuestion.id.in_(old_ids)))
+    db.execute(delete(UnansweredReceipt).where(UnansweredReceipt.expires_at < int(time.time())))
+
+
+def store_shared_question(db: Session, question: str, language: str | None, source_mode: str,
+                          user: User | None = None, notice_version: str = UNANSWERED_NOTICE_VERSION):
+    """Save a question the asker chose to send. Returns the row, or None if nothing was saved.
+
+    The signed-in account is used only to remove the names the asker is known by;
+    it is never stored. Dates are kept to the day, and a repeat of an open question
+    adds to its count instead of a new row.
     """
     if is_preview_account(user):
-        return  # administrators testing the site, not real caregivers
+        return None  # administrators testing the site, not real caregivers
     scrubbed, redacted = anonymise_question(db, question, user)
-    if not scrubbed:
-        return
-    scrubbed = scrubbed[:1000]
+    scrubbed = scrubbed.strip()[:1000]
+    if len(scrubbed) < 3:
+        return None
     today = datetime.combine(date.today(), datetime.min.time())
     fingerprint = question_fingerprint(scrubbed)
-    existing = db.scalar(select(UnansweredQuestion).where(
+    row = db.scalar(select(UnansweredQuestion).where(
         UnansweredQuestion.question_hash == fingerprint, UnansweredQuestion.status == 'review').limit(1))
-    if existing:
-        existing.times_asked = (existing.times_asked or 1) + 1
-        existing.last_asked_at = today
+    if row:
+        row.times_asked = (row.times_asked or 1) + 1
+        row.last_asked_at = today
+        row.pii_redacted = row.pii_redacted or redacted
+        row.consent_notice = notice_version
     else:
-        db.add(UnansweredQuestion(
+        row = UnansweredQuestion(
             redacted_question=scrubbed,
             language=(language or 'en')[:8],
             source_mode=source_mode[:32],
@@ -1797,8 +1882,11 @@ def record_unanswered_question(db: Session, question: str, language: str | None,
             times_asked=1,
             last_asked_at=today,
             status='review',
-        ))
+            consent_notice=notice_version,
+        )
+        db.add(row)
     db.flush()
+    return row
 
 
 def prepare_care_log_draft(db: Session, user: User, circle_id: int, text_value: str):
@@ -2019,6 +2107,69 @@ async def ask(
         return await answer_knowledge(data, db, credentials, request)
 
 
+def question_share_user(request: Request, credentials: HTTPAuthorizationCredentials | None, db: Session) -> User | None:
+    """The signed-in account, used only to remove the names the asker is known by."""
+    try:
+        return optional_current_user(credentials, db, request)
+    except HTTPException:
+        return None
+
+
+@app.post('/api/unanswered-questions/preview')
+def preview_question_share(data: QuestionShareSource, request: Request, db: Session = Depends(db_session),
+                           credentials: HTTPAuthorizationCredentials | None = Depends(security)):
+    """Show what would be sent, with personal details removed. Nothing is stored."""
+    offer = share_offer(db, data.question, data.language, data.source, question_share_user(request, credentials, db))
+    if not offer:
+        raise HTTPException(422, 'There is nothing left to send once personal details are removed.')
+    return offer
+
+
+@app.post('/api/unanswered-questions', status_code=201)
+def share_unanswered_question(data: QuestionShareIn, request: Request, db: Session = Depends(db_session),
+                              credentials: HTTPAuthorizationCredentials | None = Depends(security)):
+    """Save a question the asker chose to send, without who they are."""
+    if data.consent is not True:
+        raise HTTPException(422, 'A question is only sent when you choose to send it.')
+    if data.notice_version != UNANSWERED_NOTICE_VERSION:
+        raise HTTPException(409, 'The notice about sending questions has changed. Please read it again before sending.')
+    # A scrambled network code, kept only until the hour ends, stops floods. It is
+    # never stored with the question.
+    check_rate_limit(db, SecurityRateLimit, SESSION_SECRET, 'question_share',
+                     [('ip', hash_client_ip(request, SESSION_SECRET), 10)], window_seconds=3600,
+                     detail='Too many questions sent from this connection. Please try again in an hour.')
+    user = question_share_user(request, credentials, db)
+    with write_transaction(db):
+        prune_unanswered_questions(db)
+        row = store_shared_question(db, data.question, data.language, data.source, user)
+        if row is None:
+            if is_preview_account(user):
+                return {'saved': False, 'preview': True}
+            raise HTTPException(422, 'There is nothing left to send once personal details are removed.')
+        receipt = secrets.token_urlsafe(24)
+        db.add(UnansweredReceipt(token_hash=hashlib.sha256(receipt.encode()).hexdigest(), question_id=row.id,
+                                 expires_at=int(time.time()) + UNANSWERED_RECEIPT_SECONDS))
+        return {'saved': True, 'receipt': receipt, 'question': row.redacted_question}
+
+
+@app.post('/api/unanswered-questions/withdraw')
+def withdraw_unanswered_question(data: QuestionWithdrawIn, db: Session = Depends(db_session)):
+    """Take back a question with the receipt given when it was sent."""
+    with write_transaction(db):
+        receipt = db.get(UnansweredReceipt, hashlib.sha256(data.receipt.encode()).hexdigest())
+        if receipt is None or receipt.expires_at < int(time.time()):
+            raise HTTPException(404, 'This question can no longer be taken back from here.')
+        row = db.get(UnansweredQuestion, receipt.question_id)
+        if row is not None:
+            if (row.times_asked or 1) > 1:
+                row.times_asked = row.times_asked - 1
+            else:
+                db.execute(delete(UnansweredReceipt).where(UnansweredReceipt.question_id == row.id))
+                db.delete(row)
+        db.execute(delete(UnansweredReceipt).where(UnansweredReceipt.token_hash == receipt.token_hash))
+        return {'withdrawn': True}
+
+
 async def answer_knowledge(
     data: AskInput,
     db: Session,
@@ -2161,6 +2312,16 @@ async def answer_knowledge(
         # Offline fallback: use existing local retrieval without invoking a provider.
         care_question = bool(has_care_terms(data.question) or previous_care_question)
         route_to_chat = data.conversation_mode == 'chat' or (data.conversation_mode == 'auto' and not care_question)
+        if route_to_chat and data.conversation_mode == 'auto' and not selected_guide and os.getenv('EMBEDDING_SEARCH', 'false').lower() == 'true':
+            # The care keywords miss many everyday care questions ("How should I talk when
+            # instructions are confusing?"), so ask the guides: a close match makes it a care question.
+            try:
+                from backend.embedding import search
+                with operation('rag.route_probe'):
+                    probe = await run_in_threadpool(search, data.question, 1)
+                route_to_chat = not (probe and probe[0][0] >= embedding_min_similarity())
+            except Exception:
+                pass
         if selected_guide:
             route_to_chat=False
     if data.use_llm and decision.get('needs_clarification'):
@@ -2322,9 +2483,9 @@ async def answer_knowledge(
         with operation('knowledge.search'):
             found=[selected_guide] if selected_guide else search_knowledge_database(db,rewritten_query or data.question)
         if not found:
-            record_unanswered_question(db, data.question, response_language or data.response_language, 'knowledge_search_empty', user)
             answer={'zh':'知识库中没有找到匹配的文档。请换个标题、编号或关键词再试。','ms':'Tiada dokumen sepadan ditemui. Cuba tajuk, nombor atau kata kunci lain.','en':'No matching document was found. Try another title, number or keyword.'}.get(response_language or 'en')
-            return {'answer':answer,'citations':[],'documents':[],'mode':'knowledge_search_empty'}
+            return unanswered_reply(db, previous_care_question or data.question, response_language or data.response_language,
+                                    'knowledge_search_empty', 'knowledge_search_empty', user, answer)
         citations=[{'id':doc.id,'title':doc.title,'source':doc.source,'reviewed':doc.reviewed,'demo':doc.demo} for doc in found]
         documents=[doc_out(doc) for doc in found]
         answer='\n\n'.join('['+str(doc.id)+'] '+doc.title+'\n'+doc.body for doc in found)
@@ -2381,9 +2542,19 @@ async def answer_knowledge(
                 hits = await run_in_threadpool(search, query, 3)
         except Exception:
             raise HTTPException(503, 'Vector search unavailable. Check the embedding setup and database.')
-        if not hits:
-            record_unanswered_question(db, data.question, response_language or data.response_language, 'embedding_retrieval', user)
-            return {'answer':'No tutorials are available. Consult a qualified professional.', 'citations':[], 'mode':'embedding_retrieval', 'disclaimer':'Educational information only.'}
+        asked = previous_care_question or data.question
+        cut = embedding_min_similarity()
+        best = max((score for score, _ in hits), default=0.0)
+        if best < cut and query.strip() != asked.strip():
+            # Care context added to the query can lower the score; judge the question itself too.
+            try:
+                with operation('rag.retrieve'):
+                    best = max([best] + [score for score, _ in await run_in_threadpool(search, asked, 3)])
+            except Exception:
+                pass
+        if best < cut:
+            return unanswered_reply(db, asked, response_language or data.response_language, 'embedding_retrieval', 'embedding_retrieval', user)
+        hits = [hit for hit in hits if hit[0] >= cut] or hits[:1]
         answer = 'Potentially relevant care methods (check the source and suitability with a professional):\n\n' + '\n\n'.join(
             f"[{item['method_id']}] {item['title']}: {' '.join(item['care_steps'])}\nWhen to seek help: {item['seek_help']}" for _, item in hits)
         citations = [{'id':item['method_id'], 'title':item['title'], 'source':item['source_url'], 'reviewed':False, 'demo':True, 'similarity':score} for score,item in hits]
@@ -2421,8 +2592,8 @@ async def answer_knowledge(
     ranked = sorted(docs, key=score, reverse=True)
     picked = [d for d in ranked if score(d) > 0][:3]
     if not picked:
-        record_unanswered_question(db, data.question, response_language or data.response_language, 'retrieval_only', user)
-        return {'answer': 'I could not find a sufficiently relevant document in the caregiving knowledge base. Please try a more specific caregiving question or consult a qualified professional.', 'citations': [], 'mode': 'retrieval_only', 'disclaimer': 'Educational information only; not a medical diagnosis.'}
+        return unanswered_reply(db, previous_care_question or data.question, response_language or data.response_language,
+                                'retrieval_only', 'retrieval_only', user)
     if data.use_llm and not os.getenv('LLM_API_KEY', '').strip():
         raise HTTPException(503, 'LLM is not configured. Set LLM_API_KEY on the server.')
     generated = None
@@ -3376,6 +3547,7 @@ UNANSWERED_SOURCES = {
     'knowledge_search_empty': 'Guide search found nothing',
     'embedding_retrieval': 'No matching care method',
     'user_flagged': 'Asker said the answer did not help',
+    'guide_search': 'No guide matched a search on Care guides',
 }
 
 
@@ -3403,6 +3575,7 @@ def unanswered_out(row) -> dict:
         'status': status,
         'remark': row.remark or '',
         'knowledge_id': row.knowledge_id,
+        'consented': bool(row.consent_notice),
         'resolved': status != 'review',
         # Day only: exact times could be matched against other records.
         'created_at': row.created_at.date().isoformat(),
@@ -3418,6 +3591,8 @@ def admin_list_unanswered_questions(
     user: User = Depends(admin_user),
 ):
     """Anonymous questions the guides could not answer, most asked first."""
+    with write_transaction(db):
+        prune_unanswered_questions(db)
     stmt = select(UnansweredQuestion)
     if status_filter in QUESTION_STATUSES:
         stmt = stmt.where(UnansweredQuestion.status == status_filter)
@@ -3538,6 +3713,7 @@ def admin_delete_unanswered_question(question_id: int, db: Session = Depends(db_
     if not row:
         raise HTTPException(404, 'Unanswered question entry not found')
     status = question_status(row)
+    db.execute(delete(UnansweredReceipt).where(UnansweredReceipt.question_id == question_id))
     db.delete(row)
     record_audit_event(db, SecurityAuditLog, event_type='question.deleted', actor_user_id=user.id,
                        target_type='unanswered_question', target_id=question_id, details={'status': status})
@@ -3554,6 +3730,8 @@ def admin_delete_removed_questions(
     if status_filter != 'removed':
         raise HTTPException(422, 'Only removed questions can be deleted together. Delete other questions one at a time.')
     count = db.scalar(select(func.count(UnansweredQuestion.id)).where(UnansweredQuestion.status == 'removed')) or 0
+    db.execute(delete(UnansweredReceipt).where(UnansweredReceipt.question_id.in_(
+        select(UnansweredQuestion.id).where(UnansweredQuestion.status == 'removed'))))
     db.execute(delete(UnansweredQuestion).where(UnansweredQuestion.status == 'removed'))
     record_audit_event(db, SecurityAuditLog, event_type='question.bulk_deleted', actor_user_id=user.id,
                        target_type='unanswered_question', target_id='removed', details={'count': count})
@@ -3898,6 +4076,7 @@ def initialize_schema():
             'status': "VARCHAR(16) NOT NULL DEFAULT 'review'",
             'knowledge_id': 'INTEGER',
             'remark': "VARCHAR(500) NOT NULL DEFAULT ''",
+            'consent_notice': "VARCHAR(32) NOT NULL DEFAULT ''",
         },
     }
     with engine.begin() as connection:

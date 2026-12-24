@@ -652,6 +652,20 @@ def define_security_models(Base):
         status: Mapped[str] = mapped_column(String(16), default='review')
         knowledge_id: Mapped[int | None] = mapped_column(Integer, nullable=True, default=None)
         remark: Mapped[str] = mapped_column(String(500), default='')
+        # Version of the notice the asker read before choosing to send it. Empty means the
+        # question was recorded before CareBridge asked permission.
+        consent_notice: Mapped[str] = mapped_column(String(32), default='')
+
+    class UnansweredReceipt(Base):
+        """Lets the asker take back a question they sent, without an account.
+
+        The client keeps a random receipt; only its SHA-256 is stored here, beside the
+        question it belongs to. Nothing links a receipt to a person, and receipts expire.
+        """
+        __tablename__ = 'unanswered_receipts'
+        token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+        question_id: Mapped[int] = mapped_column(Integer, index=True)
+        expires_at: Mapped[int] = mapped_column(Integer, index=True)
 
     class UserTotp(Base):
         """Optional RFC 6238 TOTP two-factor state with AES-256-GCM encrypted secret."""
@@ -687,6 +701,7 @@ def define_security_models(Base):
         'CareLogRevision': CareLogRevision,
         'ConsentRecord': ConsentRecord,
         'UnansweredQuestion': UnansweredQuestion,
+        'UnansweredReceipt': UnansweredReceipt,
         'UserTotp': UserTotp,
         'SecurityAlert': SecurityAlert,
     }

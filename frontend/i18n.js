@@ -578,3 +578,62 @@ const mobileNavTranslations = [
     ['Sign out everywhere', 'Log keluar di semua tempat', '全部退出'],
 ];
 for (const [en, ms, zh] of mobileNavTranslations) dictionary[en] = {ms, zh};
+
+// Sending a question no guide answers to the CareBridge team (unanswered.js).
+const unansweredTranslations = [
+    ['Send this question to the CareBridge team?', 'Hantar soalan ini kepada pasukan CareBridge?', '要把这个问题发送给 CareBridge 团队吗？'],
+    ['No guide answers it yet. If you agree, we will send the question below to the team without your name or account, so they can:', 'Belum ada panduan yang menjawabnya. Jika anda bersetuju, kami akan menghantar soalan di bawah kepada pasukan tanpa nama atau akaun anda, supaya mereka boleh:', '目前还没有指南能回答这个问题。如果您同意，我们会把下面的问题发送给团队，不附带您的姓名或账号，以便团队：'],
+    ['Write a guide that answers it', 'Menulis panduan yang menjawabnya', '编写能回答它的指南'],
+    ['Help the assistant answer similar questions from other families', 'Membantu pembantu menjawab soalan serupa daripada keluarga lain', '帮助助手回答其他家庭的类似问题'],
+    ['What will be sent', 'Apa yang akan dihantar', '将发送的内容'],
+    ['Names, phone numbers, emails, MyKad numbers and addresses were removed.', 'Nama, nombor telefon, e-mel, nombor MyKad dan alamat telah dibuang.', '姓名、电话号码、电子邮件、MyKad 号码和地址已被删除。'],
+    ['Edit what is sent', 'Sunting apa yang dihantar', '编辑发送内容'],
+    ['Done editing', 'Selesai menyunting', '完成编辑'],
+    ['What is not sent, and how long it is kept', 'Apa yang tidak dihantar, dan berapa lama ia disimpan', '哪些内容不会发送，以及保留多久'],
+    ['Not sent: your name, account, email, care circle, the person you care for, your IP address or the time you asked.', 'Tidak dihantar: nama, akaun, e-mel, kumpulan penjagaan anda, orang yang anda jaga, alamat IP anda atau masa anda bertanya.', '不会发送：您的姓名、账号、电子邮件、护理圈、您照顾的人、您的 IP 地址或提问时间。'],
+    ['The team sees only the question, its language and how many people asked it.', 'Pasukan hanya melihat soalan, bahasanya dan berapa ramai yang bertanya.', '团队只能看到问题、问题的语言以及有多少人问过。'],
+    ['It is deleted 12 months after it was last asked.', 'Ia dipadam 12 bulan selepas kali terakhir ditanya.', '问题会在最后一次被提问 12 个月后删除。'],
+    ['You can take it back while this page is open.', 'Anda boleh menariknya balik selagi halaman ini terbuka.', '在此页面打开期间，您可以撤回。'],
+    ["Sending is your choice. If you don't send it, nothing else changes.", 'Menghantar adalah pilihan anda. Jika anda tidak menghantarnya, tiada perkara lain yang berubah.', '是否发送由您决定。不发送也不会影响其他任何功能。'],
+    ['Send without my name', 'Hantar tanpa nama saya', '匿名发送'],
+    ["Don't send", 'Jangan hantar', '不发送'],
+    ['Sending\u2026', 'Menghantar\u2026', '正在发送\u2026'],
+    ['Preparing the question\u2026', 'Menyediakan soalan\u2026', '正在准备问题\u2026'],
+    ['This question could not be prepared for sending.', 'Soalan ini tidak dapat disediakan untuk dihantar.', '无法准备发送这个问题。'],
+    ['Sent without your name. Thank you: the team will use it to write a guide.', 'Dihantar tanpa nama anda. Terima kasih: pasukan akan menggunakannya untuk menulis panduan.', '已匿名发送。谢谢！团队会用它来编写指南。'],
+    ['Take it back', 'Tarik balik', '撤回'],
+    ['Taken back. The team will not see this question.', 'Telah ditarik balik. Pasukan tidak akan melihat soalan ini.', '已撤回。团队不会看到这个问题。'],
+    ['Not sent. Your question was not shared with the team.', 'Tidak dihantar. Soalan anda tidak dikongsi dengan pasukan.', '未发送。您的问题没有分享给团队。'],
+    ['Preview only: questions sent while previewing are not saved.', 'Pratonton sahaja: soalan yang dihantar semasa pratonton tidak disimpan.', '仅为预览：预览期间发送的问题不会保存。'],
+    ["This didn't answer my question", 'Ini tidak menjawab soalan saya', '这没有回答我的问题'],
+    ['Ask the care assistant', 'Tanya pembantu penjagaan', '询问护理助手'],
+    ['Ask the team to write a guide on this', 'Minta pasukan menulis panduan tentang ini', '请团队就此编写指南'],
+    // Admin console
+    ['sent with permission', 'dihantar dengan kebenaran', '经同意发送'],
+    ['recorded before permission was asked', 'direkod sebelum kebenaran diminta', '在征求同意前记录'],
+    ['No guide matched a search on Care guides', 'Tiada panduan sepadan dengan carian di Panduan penjagaan', '护理指南搜索没有匹配结果'],
+    ['A question arrives here only when the person who asked it reads why and chooses to send it. It carries no account, care circle, IP address or exact time: names, phone numbers, emails, MyKad numbers and addresses are removed first, and repeats are counted together. Questions are deleted 12 months after they were last asked, and the asker can take one back soon after sending it. Use them only to write or improve guides.',
+     'Soalan hanya sampai ke sini apabila orang yang bertanya membaca sebabnya dan memilih untuk menghantarnya. Ia tidak membawa akaun, kumpulan penjagaan, alamat IP atau masa tepat: nama, nombor telefon, e-mel, nombor MyKad dan alamat dibuang dahulu, dan soalan berulang dikira bersama. Soalan dipadam 12 bulan selepas kali terakhir ditanya, dan penanya boleh menariknya balik sejurus selepas menghantar. Gunakannya hanya untuk menulis atau menambah baik panduan.',
+     '只有提问者阅读说明并选择发送后，问题才会出现在这里。问题不附带账号、护理圈、IP 地址或确切时间：姓名、电话号码、电子邮件、MyKad 号码和地址会先被删除，重复的问题会合并计数。问题在最后一次被提问 12 个月后删除，提问者发送后不久也可以撤回。这些问题只能用于编写或改进指南。'],
+    // Privacy page
+    ['Questions you send to the CareBridge team', 'Soalan yang anda hantar kepada pasukan CareBridge', '您发送给 CareBridge 团队的问题'],
+    ['Asked each time \u00B7 never linked to your account', 'Ditanya setiap kali \u00B7 tidak pernah dikaitkan dengan akaun anda', '每次都会询问 \u00B7 绝不与您的账号关联'],
+    ['When no guide answers a question, the assistant or the Care guides page asks whether you want to send it to the CareBridge team. It is only sent if you choose to, each time.', 'Apabila tiada panduan yang menjawab sesuatu soalan, pembantu atau halaman Panduan penjagaan akan bertanya sama ada anda mahu menghantarnya kepada pasukan CareBridge. Ia hanya dihantar jika anda memilih untuk berbuat demikian, setiap kali.', '当没有指南能回答问题时，助手或护理指南页面会询问您是否要把问题发送给 CareBridge 团队。只有在您每次都选择发送时才会发送。'],
+    ['Why: so the team can write a guide that answers it, and help the assistant answer similar questions from other families.', 'Sebab: supaya pasukan boleh menulis panduan yang menjawabnya, dan membantu pembantu menjawab soalan serupa daripada keluarga lain.', '原因：让团队编写能回答它的指南，并帮助助手回答其他家庭的类似问题。'],
+    ['What is sent: only the question, after names, phone numbers, emails, MyKad numbers and addresses are removed. You see it, and can edit it, before sending.', 'Apa yang dihantar: hanya soalan, selepas nama, nombor telefon, e-mel, nombor MyKad dan alamat dibuang. Anda melihatnya, dan boleh menyuntingnya, sebelum menghantar.', '发送内容：仅问题本身，并已删除姓名、电话号码、电子邮件、MyKad 号码和地址。发送前您可以查看和编辑。'],
+    ['How long: deleted 12 months after it was last asked. You can take it back while the page is open; after that, nothing links it to you, so it cannot be found by account.', 'Tempoh: dipadam 12 bulan selepas kali terakhir ditanya. Anda boleh menariknya balik selagi halaman terbuka; selepas itu, tiada apa yang mengaitkannya dengan anda, jadi ia tidak boleh dicari mengikut akaun.', '保留期限：最后一次被提问 12 个月后删除。页面打开期间您可以撤回；之后问题与您没有任何关联，因此无法按账号查找。'],
+];
+for (const [en, ms, zh] of unansweredTranslations) dictionary[en] = {ms, zh};
+for (const [en, ms, zh] of [
+    ['name removed', 'nama dibuang', '姓名已删除'],
+    ['MyKad removed', 'MyKad dibuang', 'MyKad 已删除'],
+    ['ID number removed', 'nombor pengenalan dibuang', '证件号码已删除'],
+    ['email removed', 'e-mel dibuang', '电子邮件已删除'],
+    ['phone removed', 'telefon dibuang', '电话已删除'],
+    ['address removed', 'alamat dibuang', '地址已删除'],
+    ['detail removed', 'butiran dibuang', '信息已删除'],
+    ['Clear search and topic', 'Kosongkan carian dan topik', '清除搜索和主题'],
+    ['Nothing to review. No one has sent a question the guides could not answer.', 'Tiada apa untuk disemak. Belum ada sesiapa yang menghantar soalan yang tidak dapat dijawab oleh panduan.', '没有需要审核的问题。还没有人发送指南无法回答的问题。'],
+    ['No questions sent yet.', 'Belum ada soalan dihantar.', '还没有收到问题。'],
+    ['No guides match your search.', 'Tiada panduan sepadan dengan carian anda.', '没有与您的搜索匹配的指南。'],
+]) dictionary[en] = {ms, zh};

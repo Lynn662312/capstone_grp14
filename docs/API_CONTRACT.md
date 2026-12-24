@@ -137,6 +137,9 @@ Refresh it with `python scripts/export_openapi.py` when API routes/models change
 | GET | `/api/resources` |
 | GET | `/api/resources/options` |
 | PATCH | `/api/tasks/{task_id}` |
+| POST | `/api/unanswered-questions` |
+| POST | `/api/unanswered-questions/preview` |
+| POST | `/api/unanswered-questions/withdraw` |
 
 `GET /api/admin/metrics` is also available to admins but intentionally omitted
 from OpenAPI. The UI is served at `/`, with assets under `/static` and API
@@ -159,6 +162,39 @@ PDPA export (`chat_history`) and account erasure.
 
 Another user's chat returns 404. Limits: 200 chats per user, 400 messages per
 chat, 8,000 characters per message, about 60 KB of `data` per message.
+
+## Questions no guide answers
+
+A question is only sent to the CareBridge team when the asker reads why and
+agrees, each time. The full design, mapped to the PDPA 2010 principles and the
+ACM Code of Ethics, is in
+[security/UNANSWERED_QUESTIONS_PRIVACY.md](security/UNANSWERED_QUESTIONS_PRIVACY.md).
+
+- When retrieval finds no guide (`knowledge_search` miss, `embedding_retrieval`
+  below `EMBEDDING_MIN_SIMILARITY`, default 0.53, or `retrieval_only` miss),
+  `POST /api/knowledge/ask` returns `unanswered: true` and a `share` offer
+  `{question, redacted, source, language, notice_version}`. Nothing is stored.
+  `question` is already scrubbed (see below) and at most 1,000 characters.
+- `POST /api/unanswered-questions/preview` with `{question, language, source}`
+  returns the same offer for a question asked elsewhere, such as a Care guides
+  search with no results (`guide_search`) or "This didn't answer my question"
+  (`user_flagged`). It stores nothing; 422 if under 3 characters remain.
+- `POST /api/unanswered-questions` with `{question, language, source,
+  consent: true, notice_version}` stores it (201) and returns `{saved: true,
+  receipt, question}`. 422 without `consent: true`; 409 if `notice_version`
+  is not the current notice (`uq-2026-12`), so a stale page has to show the
+  new notice first; 429 after 10 sends an hour from one IP. The preview
+  caregiver account gets `{saved: false, preview: true}`. The text is scrubbed
+  again on the server whatever the client sends.
+- `receipt` is shown to the page once and only its SHA-256 is stored, for 24
+  hours. `POST /api/unanswered-questions/withdraw` with `{receipt}` takes the
+  question back: it lowers `times_asked`, or deletes the row if this was the
+  only ask, and returns `{withdrawn: true}`; 404 once used or expired.
+- Stored: the scrubbed question, language, source, how many times it was asked,
+  the first and last day it was asked, and the notice version agreed to.
+  Not stored: the account, care circle, person cared for, IP address, session,
+  exact time, or any link from the receipt to a person. Rows are deleted 365
+  days after they were last asked.
 
 ## Care guides
 
@@ -234,9 +270,10 @@ the preview too.
   verified it and when; `false` clears both. `GET /api/admin/overview` also
   returns `pending_resources` and `verified_selangor`. Locations are plain
   coordinates, not PostGIS; the new columns are added on startup.
-- **Unanswered questions.** When the assistant finds no matching guide, the
-  question is stored for review without the account, circle, IP address or
-  session. Before storing, MyKad numbers, phone numbers, emails and addresses
+- **Unanswered questions.** Questions arrive only when the asker agrees to send
+  them (see [Questions no guide answers](#questions-no-guide-answers)), without
+  the account, circle, IP address or session. Before storing, MyKad numbers,
+  phone numbers, emails and addresses
   are replaced with `[REDACTED_…]`, and the asker's own name and the names of
   the people in their care circles with `[NAME]`. Repeats of a question still
   under review (matched by a SHA-256 of the scrubbed text) raise `times_asked`
@@ -246,7 +283,8 @@ the preview too.
   `GET /api/admin/unanswered-questions?status=review|done|removed|all` lists
   them, most asked first, as `{id, redacted_question, language, source_mode,
   reason, pii_redacted, times_asked, status, remark, knowledge_id, resolved,
-  created_at, last_asked}` (dates as `YYYY-MM-DD`); without `status` it lists
+  consented, created_at, last_asked}` (dates as `YYYY-MM-DD`). `consented` is
+  false for rows recorded before permission was asked. Without `status` it lists
   `review`. `GET /api/admin/unanswered-questions/counts` returns
   `{review, done, removed, all}`.
   `PATCH /api/admin/unanswered-questions/{id}` takes any of `{"status",

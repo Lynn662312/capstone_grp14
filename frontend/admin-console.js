@@ -401,7 +401,8 @@ class AdminConsole extends React.Component {
                     return h('tr', { key: q.id, className: 'status-' + q.status },
                         h('td', { 'data-label': window.carebridgeTranslate('Question'), className: 'admin-question-cell' },
                             h('p', { className: 'admin-question-text' }, redactedText(q.redacted_question)),
-                            h('p', { className: 'admin-meta' }, q.language.toUpperCase(), ' \u00B7 ', q.reason, q.pii_redacted ? ' \u00B7 personal details removed' : ''),
+                            h('p', { className: 'admin-meta' }, q.language.toUpperCase(), ' \u00B7 ', q.reason, q.pii_redacted ? ' \u00B7 personal details removed' : '',
+                                ' \u00B7 ', q.consented ? 'sent with permission' : 'recorded before permission was asked'),
                             q.knowledge_id && h('p', { className: 'admin-meta' }, 'Answered by ',
                                 h('button', { type: 'button', className: 'admin-link', onClick: () => this.app.goToGuide(q.knowledge_id) }, guideTitle(q.knowledge_id) || 'guide #' + q.knowledge_id)),
                             h('div', { className: 'admin-row-actions admin-question-actions' },
@@ -434,7 +435,7 @@ class AdminConsole extends React.Component {
         const term = questionQuery.trim().toLowerCase();
         const shown = questions.filter(q => (questionFilter === 'all' || q.status === questionFilter) && (!term || (q.redacted_question + ' ' + q.remark).toLowerCase().includes(term)));
         const filters = [...QUESTION_STATUSES, ['all', 'All']];
-        const emptyText = { review: 'Nothing to review. The guides answered every question asked so far.', done: 'No questions marked done yet.', removed: 'No questions removed.', all: 'No questions recorded yet.' };
+        const emptyText = { review: 'Nothing to review. No one has sent a question the guides could not answer.', done: 'No questions marked done yet.', removed: 'No questions removed.', all: 'No questions sent yet.' };
         return h('div', null,
             h('div', { className: 'guide-toolbar' },
                 h('div', { className: 'guide-topics', role: 'group', 'aria-label': 'Show questions by status' }, filters.map(([key, label]) =>
@@ -455,7 +456,7 @@ class AdminConsole extends React.Component {
                         : shown.length ? this.renderQuestionTable(shown)
                             : h('p', { className: 'admin-empty' }, term ? 'No questions match \u201C' + questionQuery.trim() + '\u201D.' : emptyText[questionFilter])),
             h('p', { className: 'admin-footnote' }, h(Icon, { name: 'shield', size: 15 }),
-                h('span', null, 'Questions are saved without the account, care circle, IP address or exact time. Names, phone numbers, emails, MyKad numbers and addresses are removed before saving, and repeats of the same question are counted together.')));
+                h('span', null, 'A question arrives here only when the person who asked it reads why and chooses to send it. It carries no account, care circle, IP address or exact time: names, phone numbers, emails, MyKad numbers and addresses are removed first, and repeats are counted together. Questions are deleted 12 months after they were last asked, and the asker can take one back soon after sending it. Use them only to write or improve guides.')));
     }
 
     // ---- Guides ---------------------------------------------------------
@@ -1145,7 +1146,7 @@ class AdminConsole extends React.Component {
                                 h('p', { className: 'admin-question-text' }, redactedText(q.redacted_question)),
                                 h('p', { className: 'admin-meta' }, (q.times_asked === 1 ? 'Asked once' : 'Asked ' + q.times_asked + ' times') + ' \u00B7 last ' + adminDay(q.last_asked))),
                             h('button', { type: 'button', className: 'btn btn-outline small', onClick: () => this.writeGuideFor(q) }, 'Write a guide')))))
-                        : h('p', { className: 'admin-empty' }, 'Nothing to review. The guides answered every question asked so far.')),
+                        : h('p', { className: 'admin-empty' }, 'Nothing to review. No one has sent a question the guides could not answer.')),
                 h('section', { className: 'home-card', 'aria-labelledby': 'admin-recent' },
                     h('div', { className: 'home-card-head' },
                         h('h2', { id: 'admin-recent' }, 'Recent admin changes'),

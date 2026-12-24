@@ -208,7 +208,7 @@ def test_authorization_circle_tasks_logs(client):
 
 
 def test_registration_membership_permission(client):
-    reg = client.post('/api/auth/register', json={'name': 'Second Family Member', 'email': 'member@example.test', 'password': 'SafeTest123!'})
+    reg = client.post('/api/auth/register', json={'name': 'Second Family Member', 'email': 'member@example.test', 'password': 'SafeTestPassphrase123!'})
     assert reg.status_code == 200, reg.text
     member_headers = {'Authorization': 'Bearer ' + reg.json()['token']}
     caregiver_headers = sign_in(client, 'caregiver@demo.local')
@@ -357,7 +357,7 @@ def test_personalized_tutorial_membership_and_local_context(client, monkeypatch)
     owner = sign_in(client, 'caregiver@demo.local')
     circle = client.get('/api/circles',headers=owner).json()[0]
     circle_id=circle['id']
-    reg=client.post('/api/auth/register',json={'name':'Unrelated member','email':'outsider@example.test','password':'StrongTest123!'})
+    reg=client.post('/api/auth/register',json={'name':'Unrelated member','email':'outsider@example.test','password':'StrongTestPassphrase123!'})
     outsider={'Authorization':'Bearer '+reg.json()['token']}
     payload={'question':'How can I help today?', 'circle_id':circle_id, 'conversation_mode':'tutorial'}
     assert client.post('/api/knowledge/ask',json=payload).status_code==401
@@ -535,7 +535,7 @@ def test_agent_authorization_and_ordinary_chat(client):
     assert client.post('/api/agent/run', json={'question':'hello'}).status_code == 401
     owner = sign_in(client, 'caregiver@demo.local')
     circle = client.get('/api/circles', headers=owner).json()[0]['id']
-    reg = client.post('/api/auth/register', json={'name':'Agent outsider','email':'agent-outsider@example.test','password':'SafeTest123!'})
+    reg = client.post('/api/auth/register', json={'name':'Agent outsider','email':'agent-outsider@example.test','password':'SafeTestPassphrase123!'})
     outsider = {'Authorization':'Bearer '+reg.json()['token']}
     for action in ('records','summary','compare','extract','tutorials','facilities','task'):
         assert client.post('/api/agent/run',headers=outsider,json={'question':'test','action':action,'circle_id':circle}).status_code == 403
@@ -556,7 +556,7 @@ def test_agent_records_comparison_and_task_confirmation(client):
     compare=client.post('/api/agent/run',headers=owner,json={'question':'compare','action':'compare','circle_id':circle}).json()
     assert compare['comparison']['current_mentions']['sleep'] >= 1
     draft=client.post('/api/agent/run',headers=owner,json={'question':'Call the day centre','action':'task','circle_id':circle,'due_date':today}).json()['draft']
-    other=sign_in(client,'agent-outsider@example.test',password='SafeTest123!')
+    other=sign_in(client,'agent-outsider@example.test',password='SafeTestPassphrase123!')
     assert client.post('/api/agent/drafts/'+draft['id']+'/confirm',headers=other).status_code==404
     first=client.post('/api/agent/drafts/'+draft['id']+'/confirm',headers=owner).json()
     second=client.post('/api/agent/drafts/'+draft['id']+'/confirm',headers=owner).json()
@@ -567,7 +567,7 @@ def test_agent_records_comparison_and_task_confirmation(client):
 def test_agent_tutorials_facilities_favorites_and_feedback(client,monkeypatch):
     import backend.embedding as embedding
     owner=sign_in(client,'caregiver@demo.local')
-    other=sign_in(client,'agent-outsider@example.test',password='SafeTest123!')
+    other=sign_in(client,'agent-outsider@example.test',password='SafeTestPassphrase123!')
     circle=client.get('/api/circles',headers=owner).json()[0]['id']
     method=embedding.methods()[0]
     seen=[]
@@ -649,7 +649,7 @@ def test_knowledge_auto_uses_only_single_authorized_circle(client, monkeypatch):
     assert response.status_code==200
     assert response.json()['context']['recipient_name']==circle['recipient_name']
     assert 'sleep problem' in queries[-1] and 'private vitals' in queries[-1]
-    outsider=sign_in(client,'agent-outsider@example.test',password='SafeTest123!')
+    outsider=sign_in(client,'agent-outsider@example.test',password='SafeTestPassphrase123!')
     response=client.post('/api/knowledge/ask',headers=outsider,json={'question':'sleep','auto_personalize':True})
     assert response.status_code==200 and response.json().get('context') is None
     assert 'sleep problem' not in queries[-1]

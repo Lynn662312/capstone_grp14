@@ -897,7 +897,7 @@ def validate_password_strength(password: str, *, email: str = '', name: str = ''
         return 'Password must be between 15 and 128 characters.'
 
     normalized = unicodedata.normalize('NFKC', password).casefold()
-    blocked = {unicodedata.normalize('NFKC', item).casefold() for item in _COMMON_BREACHED_PASSWORDS}
+    blocked = {unicodedata.normalize('NFKC', item).casefold() for item in _COMMON_PASSWORD_BLOCKLIST}
     if normalized in blocked:
         return 'This password is too common or predictable. Choose a different passphrase.'
 

@@ -752,3 +752,10 @@ const navigatorTranslations = [
     ['Does not publish which stages it accepts, so call to check.', 'Tidak menyatakan peringkat yang diterima, jadi sila hubungi untuk bertanya.', '未公布接收哪些阶段，请致电确认。'],
 ];
 for (const [en, ms, zh] of navigatorTranslations) dictionary[en] = {ms, zh};
+
+// Street map controls (workspace.js).
+for (const [en, ms, zh] of [
+    ['Zoom in', 'Zum masuk', '放大'],
+    ['Zoom out', 'Zum keluar', '缩小'],
+    ['Map and service locations:', 'Peta dan lokasi perkhidmatan:', '地图和服务位置：'],
+]) dictionary[en] = {ms, zh};

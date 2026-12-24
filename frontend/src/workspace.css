@@ -57,7 +57,16 @@
         var(--edition-wash);
 }
 .map-north { position: absolute; top: 7px; right: 10px; font-size: 13px; color: var(--edition-copy); }
-.map-plot iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.map-plot.is-street { background: var(--edition-wash); }
+/* Street map: OpenStreetMap images placed edge to edge; pins and dots sit above them. */
+.map-tiles { position: absolute; inset: 0; overflow: hidden; }
+.map-tiles img { position: absolute; inline-size: 256px; block-size: 256px; max-inline-size: none; user-select: none; }
+:root[data-theme="dark"] .map-tiles img { filter: brightness(0.82) saturate(0.85); }
+.map-zoom { position: absolute; z-index: 4; top: 8px; right: 8px; display: grid; border: 1px solid var(--edition-line); border-radius: 10px; overflow: hidden; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18); }
+.map-zoom button { inline-size: 44px; block-size: 44px; border: 0; background: var(--edition-sheet); color: var(--edition-ink); font-size: 22px; line-height: 1; cursor: pointer; }
+.map-zoom button + button { border-top: 1px solid var(--edition-line); }
+.map-zoom button:disabled { color: var(--edition-copy); opacity: 0.45; cursor: default; }
+.map-attribution { position: absolute; z-index: 4; right: 0; bottom: 0; padding: 2px 6px; border-top-left-radius: 6px; background: color-mix(in srgb, var(--edition-sheet) 85%, transparent); color: var(--edition-ink); font-size: 11px; }
 .map-pin {
     position: absolute; z-index: 1; transform: translate(-50%,-22px); display: grid;
     justify-items: center; align-content: start; gap: 2px; min-height: 44px; min-width: 44px;
@@ -512,6 +521,22 @@
 }
 .guide-topic:hover { border-color: var(--edition-oxide); }
 .guide-topic.active { background: var(--edition-oxide); border-color: var(--edition-oxide); color: var(--edition-action-text); }
+.guide-topic-select { display: none; }
+@media (max-width: 650px) {
+    /* Phone: one Topic dropdown replaces the wall of topic chips. */
+    .knowledge-page .guide-topics { display: none; }
+    .guide-topic-select { display: grid; gap: 6px; font-size: 14px; font-weight: 600; color: var(--edition-ink); }
+    .care-workspace .guide-topic-select select {
+        min-block-size: 48px; inline-size: 100%; padding: 0 14px; font-size: 16px;
+        border: 1px solid var(--edition-line); border-radius: 12px; background-color: var(--edition-sheet); color: var(--edition-ink);
+    }
+    .care-workspace .guide-topic-select select:focus-visible { outline: 2px solid var(--edition-oxide); outline-offset: 2px; }
+    /* Page numbers on their own row, Previous and Next side by side below. */
+    .guide-pagination { gap: 10px 12px; }
+    .guide-pagination ol { order: -1; flex-basis: 100%; justify-content: center; }
+    .guide-pagination > .btn { flex: 1 1 0; min-block-size: 46px; justify-content: center; }
+    .guide-page-btn { min-inline-size: 44px; min-block-size: 44px; }
+}
 .guide-count { margin: 18px 0 12px; color: var(--edition-copy); font-size: 14px; }
 .guide-count:focus { outline: none; }
 .guide-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 18px; }

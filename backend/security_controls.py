@@ -478,10 +478,10 @@ def apply_security_headers(request: Request, response: Response) -> None:
             "default-src 'self'; "
             "script-src 'self'; "
             "style-src 'self' 'unsafe-inline'; "
-            "img-src 'self' data: https://*.tile.openstreetmap.org; "
+            "img-src 'self' data: https://tile.openstreetmap.org; "
             "font-src 'self' data:; "
             "connect-src 'self'; "
-            "frame-src 'self' https://www.openstreetmap.org; "
+            "frame-src 'self'; "
             "frame-ancestors 'none'; "
             "base-uri 'self'; "
             "form-action 'self'",

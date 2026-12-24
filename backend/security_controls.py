@@ -898,7 +898,7 @@ def is_password_compromised(password: str) -> bool:
     if os.getenv('HIBP_ENABLED', 'true').strip().lower() not in ('1', 'true', 'yes', 'on'):
         return False
 
-    digest = hashlib.sha1(password.encode('utf-8')).hexdigest().upper()
+    digest = hashlib.sha1(password.encode('utf-8'), usedforsecurity=False).hexdigest().upper()
     prefix, suffix = digest[:5], digest[5:]
     try:
         response = httpx.get(

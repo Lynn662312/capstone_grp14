@@ -16,6 +16,7 @@ def status_client(tmp_path, monkeypatch):
     monkeypatch.setenv('SESSION_SECRET', 'patient-status-local-test-secret-key')
     monkeypatch.setenv('LLM_API_KEY', '')
     monkeypatch.setenv('EMBEDDING_SEARCH', 'false')
+    monkeypatch.setenv('HIBP_ENABLED', 'false')
     import backend.app as module
 
     monkeypatch.setattr(module, 'SESSION_SECRET', 'patient-status-local-test-secret-key')

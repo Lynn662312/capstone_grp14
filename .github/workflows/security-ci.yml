@@ -21,6 +21,8 @@ jobs:
       DATA_ENCRYPTION_KEY: ci-only-placeholder-encryption-key-not-for-production-32b
       DEMO_SEED: "true"
       EMBEDDING_SEARCH: "false"
+      # Make repository-root packages importable during CI test collection.
+      PYTHONPATH: ${{ github.workspace }}
 
     steps:
       - name: Checkout repository
@@ -44,7 +46,7 @@ jobs:
           pip install -r backend/requirements.txt pytest "numpy>=1.26,<3" bandit pip-audit
 
       - name: Run automated pytest suite (baseline + Role 4 security tests)
-        run: pytest -q
+        run: python -m pytest -q
 
       - name: Run Bandit SAST (Medium/High severity)
         run: |

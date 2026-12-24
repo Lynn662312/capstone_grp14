@@ -880,6 +880,9 @@ _COMMON_BREACHED_PASSWORDS = frozenset({
     'caregiver', 'caregiver1', 'carebridge', 'carebridge1', 'carebridge123',
     'dementia', 'dementia1', 'dementia123', 'alzheimer', 'alzheimers',
     'taylors123', 'taylors1', 'capstone', 'capstone1', 'demo1234', 'demo12345',
+    'passwordpassword', 'password1234567', '123456789012345', 'qwertyuiopasdfgh',
+    'letmeinletmein1', 'adminadminadmin', 'welcome12345678', 'iloveyouiloveyou',
+    'correct horse battery staple', 'carebridge123456',
 })
 
 _CONTEXT_FORBIDDEN_WORDS = ('carebridge', 'dementia', 'alzheimer')

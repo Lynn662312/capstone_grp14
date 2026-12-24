@@ -787,7 +787,7 @@ def test_nist_sp800_63b_password_screening_register_and_reset(sec_app):
         })
         assert r.status_code == 422, f'Expected 422 for weak password {weak!r}, got {r.status_code}'
 
-    # Strong passphrase passes registration
+    # A long passphrase with spaces and no character-class requirements passes.
     good_pw = 'My Quiet Morning Walk 2026'
     ok = client.post('/api/auth/register', json={
         'name': 'Jonathan Tan',
@@ -795,6 +795,17 @@ def test_nist_sp800_63b_password_screening_register_and_reset(sec_app):
         'password': good_pw,
     })
     assert ok.status_code == 200
+
+    # NIST does not require uppercase, digits or symbols, nor reject a value
+    # solely because it contains repeated characters.
+    phrase = 'quiet morning walk beside river'
+    phrase_ok = client.post('/api/auth/register', json={
+        'name': 'Aisha Rahman',
+        'email': 'aisha.rahman@example.test',
+        'password': phrase,
+    })
+    assert phrase_ok.status_code == 200
+    assert module.validate_password_strength('z' * 15) is None
 
     # Create a valid password-reset token directly and verify weak reset returns 422 while KEEPING token usable
     token = secrets.token_urlsafe(32)

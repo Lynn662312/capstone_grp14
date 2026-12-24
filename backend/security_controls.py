@@ -30,6 +30,7 @@ import re
 import secrets
 import struct
 import time
+import unicodedata
 from typing import Any
 from urllib.parse import quote
 
@@ -884,52 +885,35 @@ _COMMON_BREACHED_PASSWORDS = frozenset({
 _CONTEXT_FORBIDDEN_WORDS = ('carebridge', 'dementia', 'alzheimer')
 
 
-def _has_long_sequential_run(text: str, run_len: int = 6) -> bool:
-    low = text.lower()
-    asc = desc = 1
-    for i in range(1, len(low)):
-        prev, curr = low[i - 1], low[i]
-        if prev.isalnum() and curr.isalnum() and ord(curr) == ord(prev) + 1:
-            asc += 1
-            desc = 1
-        elif prev.isalnum() and curr.isalnum() and ord(curr) == ord(prev) - 1:
-            desc += 1
-            asc = 1
-        else:
-            asc = desc = 1
-        if asc >= run_len or desc >= run_len:
-            return True
-    return False
-
-
 def validate_password_strength(password: str, *, email: str = '', name: str = '') -> str | None:
-    """Validate password per NIST SP 800-63B (length, breached list, repeats, sequences, context)."""
-    if len(password) < 8 or len(password) > 128:
-        return 'Password must be between 8 and 128 characters.'
-    low = password.strip().lower()
-    collapsed = re.sub(r'[\s\-_]+', '', low)
-    collapsed_alnum = re.sub(r'[^a-z0-9]', '', low)
-    if low in _COMMON_BREACHED_PASSWORDS or collapsed in _COMMON_BREACHED_PASSWORDS:
-        return 'This password is too common or appears in known breaches. Choose a stronger passphrase.'
-    if len(set(password)) <= 2:
-        return 'Avoid repeating the same character. Choose a more varied passphrase.'
-    if _has_long_sequential_run(password, run_len=6):
-        return 'Avoid long sequential patterns like 123456 or abcdef. Choose a less predictable passphrase.'
-    for term in _CONTEXT_FORBIDDEN_WORDS:
-        if term in collapsed_alnum and len(collapsed_alnum) <= len(term) + 4:
-            return 'Avoid passwords based on the CareBridge platform name or topic.'
-    if email:
-        local = email.split('@', 1)[0].strip().lower()
-        local_clean = re.sub(r'[^a-z0-9]', '', local)
-        if len(local_clean) >= 4 and local_clean in collapsed_alnum:
-            return 'Your password should not contain your email username.'
-    if name:
-        for part in re.split(r'\s+', name.strip().lower()):
-            part_clean = re.sub(r'[^a-z0-9]', '', part)
-            if len(part_clean) >= 4 and part_clean in collapsed_alnum:
-                return 'Your password should not contain your own name.'
-    return None
+    """Validate passwords using NIST SP 800-63B-4 length and blocklist guidance.
 
+    Python len() counts Unicode code points. Blocklist comparisons use the
+    complete password; no composition, repetition, sequence or substring rules
+    are applied, allowing users to create memorable long passphrases.
+    """
+    if len(password) < 15 or len(password) > 128:
+        return 'Password must be between 15 and 128 characters.'
+
+    normalized = unicodedata.normalize('NFKC', password).casefold()
+    blocked = {unicodedata.normalize('NFKC', item).casefold() for item in _COMMON_BREACHED_PASSWORDS}
+    if normalized in blocked:
+        return 'This password is too common or appears in known breaches. Choose a different passphrase.'
+
+    # Context-specific values are compared as complete passwords, not substrings.
+    contextual = {'carebridge', 'carebridge platform', 'carebridge dementia'}
+    if email:
+        contextual.update({email.strip(), email.split('@', 1)[0].strip()})
+    if name:
+        contextual.add(name.strip())
+    contextual_normalized = {
+        unicodedata.normalize('NFKC', item).casefold()
+        for item in contextual if item
+    }
+    if normalized in contextual_normalized:
+        return 'Choose a password that is not based on your name, email address or CareBridge.'
+
+    return None
 
 # ---------------------------------------------------------------------------
 # 10. AI Prompt-Injection Firewall & Post-LLM Medication Safety Guardrail

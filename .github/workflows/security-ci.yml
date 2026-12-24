@@ -21,6 +21,8 @@ jobs:
       DATA_ENCRYPTION_KEY: ci-only-placeholder-encryption-key-not-for-production-32b
       DEMO_SEED: "true"
       EMBEDDING_SEARCH: "false"
+      # Ensure repository-root packages (backend/, scripts/) are importable in CI.
+      PYTHONPATH: ${{ github.workspace }}
 
     steps:
       - name: Checkout repository

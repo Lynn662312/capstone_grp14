@@ -47,6 +47,7 @@ from backend.care_memory import register_memory
 from backend.care_schedule import register_schedule, today_local
 from backend.care_service_agent import register_care_service_agent
 from backend import verified_services
+from backend import navigator
 from backend.assistant import register_assistant
 from backend.chat_history import register_chat_history
 from backend.observability import tracer, operation, requests, request_duration, metrics_payload, log
@@ -2864,21 +2865,15 @@ def save_agent_feedback(data: AgentRating, db: Session = Depends(db_session), us
 
 
 @app.get('/api/navigation')
-def navigation(stage: str = 'Mild', need: str = 'General support', db: Session = Depends(db_session)):
-    categories = {
-        'Finding services': ['Day Care', 'Clinic', 'Community Support', 'Respite Care', 'Home Care', 'Residential Care'],
-        'Daily care': ['Home Care', 'Day Care', 'Residential Care'],
-        'Safety at home': ['Home Care', 'Community Support'],
-        'Caregiver wellbeing': ['Community Support', 'Respite Care'],
-        'General support': ['Community Support', 'Clinic', 'Day Care']
-    }
-    types = categories.get(need, categories['General support'])
-    resources = db.scalars(select(Resource).where(public_listing(), Resource.type.in_(types), stage_matches(stage)).order_by(Resource.name)).all()
-    docs = db.scalars(select(Knowledge).where(Knowledge.deleted.is_(False), or_(Knowledge.stage == stage, Knowledge.stage == 'All stages'))).all()
-    selected = [d for d in docs if need.lower().split(' ')[0] in (d.topic + ' ' + d.title).lower()]
-    return {'stage': stage, 'need': need, 'resources': [res_out(r) for r in resources][:5],
-            'guides': [doc_out(d) for d in (selected or docs)][:4],
-            'notice': 'Guided browsing only. This is not a clinical staging, diagnosis, or emergency triage tool.'}
+def navigation(stage: Literal['Mild', 'Moderate', 'Severe'] = 'Mild',
+               need: Literal['General support', 'Finding services', 'Daily care', 'Safety at home', 'Caregiver wellbeing'] = 'General support',
+               db: Session = Depends(db_session)):
+    """Guides and verified services for a care stage and need, each with the
+    reasons it was suggested. The rules are in backend/navigator.py."""
+    listings = db.scalars(select(Resource).where(public_listing(), stage_matches(stage))).all()
+    docs = db.scalars(select(Knowledge).where(Knowledge.deleted.is_(False), Knowledge.topic == navigator.CAREGIVER_GUIDE_TOPIC,
+                                              or_(Knowledge.stage == stage, Knowledge.stage == 'All stages'))).all()
+    return navigator.recommend(stage, need, [res_out(r) for r in listings], list(care_methods()), [doc_out(d) for d in docs])
 
 
 def append_chained_care_log(db: Session, circle_id: int, created_by: int, fields: dict) -> CareLog:

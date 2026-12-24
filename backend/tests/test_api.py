@@ -10,6 +10,7 @@ def client(tmp_path_factory):
     os.environ['DATABASE_URL'] = 'sqlite:///' + str(test_dir / 'test.db')
     os.environ['SESSION_SECRET'] = 'automated-test-secret-only'
     os.environ['EMBEDDING_SEARCH'] = 'false'
+    os.environ['HIBP_ENABLED'] = 'false'
     from backend.app import app
     with TestClient(app) as c:
         yield c

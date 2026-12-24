@@ -352,7 +352,7 @@ class ForgotPasswordInput(BaseModel):
 
 class ResetPasswordInput(BaseModel):
     token: str = Field(pattern=r'^[A-Za-z0-9_-]{43}$')
-    password: str = Field(min_length=8, max_length=128)
+    password: str = Field(min_length=15, max_length=128)
 
 class ResourceIn(BaseModel):
     name: str = Field(min_length=2, max_length=150)

@@ -4,12 +4,31 @@ from backend.care_service_agent import (
     infer_situational_needs,
     looks_like_care_service_request,
 )
+from backend.facility_directory import SAMPLE_LABEL, SAMPLE_NOTICE
 from backend.tests.test_patient_status import register, status_client
 
 
 RECOMMEND = '/api/care-services/recommend'
 CHAT = '/api/assistant/chat'
 MEMORY = '/api/assistant/memory'
+
+
+def sample_answer(answer):
+    """The part of a fallback answer after its first sentence, which says no verified listing matched."""
+    lead, rest = answer.split('\n\n', 1)
+    assert 'verified' in lead or '已核实' in lead or 'disahkan' in lead
+    return rest
+
+
+def add_verified_listing(core, **values):
+    """A listing as an administrator leaves it after checking it against its source."""
+    sessions = core.app.dependency_overrides[core.db_session]()
+    db = next(sessions)
+    db.add(core.Resource(state='Selangor', address='1 Jalan Contoh', description='Checked listing.', phone='03-0000 0000',
+                         website='https://example.org/', source='https://example.org/listing', stage='',
+                         verified=True, demo=False, **values))
+    db.commit()
+    sessions.close()
 
 
 def test_situational_rules_infer_service_and_soft_constraints_across_languages():
@@ -64,6 +83,14 @@ def test_standalone_recommend_endpoint_handles_situational_matches_and_budget_re
     assert any(item['id'] == 'MY-MOCK-001' for item in tool['items'])
     assert tool['extracted_needs']
     assert 'Cempaka Day Centre' in body['answer']
+    # The facilities are invented, so the answer and every item say so, and fees and ratings are marked as samples.
+    assert sample_answer(body['answer']).startswith(SAMPLE_NOTICE['zh'])
+    assert '示例月费 RM' in body['answer'] and '示例评分 ★' in body['answer']
+    assert tool['sample_data'] is True and tool['sample_notice'] == SAMPLE_NOTICE['zh']
+    assert all(item['sample_label'] == SAMPLE_LABEL for item in tool['items'])
+    english = client.post(RECOMMEND, json={'query': 'Find day care in Kuala Lumpur', 'language': 'en', 'use_ai': False}).json()
+    assert sample_answer(english['answer']).startswith(SAMPLE_NOTICE['en'])
+    assert 'sample fee RM' in english['answer'] and 'sample rating ★' in english['answer']
 
     # Over-constrained budget triggers actionable +25%/+50% and drop-filter relaxations.
     strict = client.post(RECOMMEND, json={
@@ -74,6 +101,7 @@ def test_standalone_recommend_endpoint_handles_situational_matches_and_budget_re
     assert strict.status_code == 200, strict.text
     strict_tool = strict.json()['tool_result']
     assert strict_tool['count'] == 0
+    assert sample_answer(strict.json()['answer']).startswith(SAMPLE_NOTICE['en'])
     assert any(item['key'] == 'max_budget' and item['count'] > 0 for item in strict_tool['relaxations'])
 
 
@@ -143,6 +171,12 @@ def test_llm_dual_mode_enriches_filters_and_gracefully_falls_back_on_error(statu
     assert any(item['id'] == 'MY-MOCK-019' for item in tool['items'])
     assert 'Banyan Home Support' in body['answer']
     assert len(calls) == 2
+    # Even a model-written answer opens with the notice, and the model is told the data is invented.
+    assert sample_answer(body['answer']).startswith(SAMPLE_NOTICE[body['response_language']] + '\n\n')
+    composer = calls[1]
+    assert 'FICTIONAL sample data' in composer[0]['content']
+    candidates = json.loads(composer[1]['content'])['top_candidates']
+    assert candidates and all('reviews' not in candidate for candidate in candidates)
 
     # When external AI fails, agent seamlessly falls back to local situational rules.
     async def failing_llm(_messages):
@@ -190,3 +224,41 @@ def test_unified_assistant_routes_colloquial_care_service_request_and_followup_c
     assert 'wheelchair' not in followup_filters
     assert followup_filters['max_budget'] == 3500
     assert followup_filters['city'] == 'kuala lumpur'
+
+
+def test_verified_listings_come_before_sample_facilities_in_recommender_and_assistant(status_client):
+    client, core = status_client
+    add_verified_listing(core, name='Kenanga Day Centre (verified)', type='Day Care', city='Petaling Jaya')
+    add_verified_listing(core, name='Melur Memory Clinic (verified)', type='Clinic', city='Subang Jaya')
+
+    res = client.post(RECOMMEND, json={
+        'query': 'My mother needs day care in PJ, budget RM2000, with transport', 'language': 'en', 'use_ai': False,
+    })
+    assert res.status_code == 200, res.text
+    body, tool = res.json(), res.json()['tool_result']
+    assert tool['verified_listings'] is True and tool['sample_data'] is False
+    assert [item['name'] for item in tool['items']] == ['Kenanga Day Centre (verified)']
+    assert {'max_budget', 'transport'} <= set(tool['unpublished_filters'])
+    assert 'could not filter' in body['answer'] and 'sample' not in body['answer'].lower()
+    assert not any('sample_label' in item or 'monthly_cost_myr' in item for item in tool['items'])
+    # The filters stay in the result, so a follow-up question keeps them.
+    assert tool['facility_filters']['service'] == 'day_care' and tool['facility_filters']['max_budget'] == 2000
+
+    # Kuala Lumpur has no verified listing: the answer says so, then labels the sample facilities.
+    kl = client.post(RECOMMEND, json={'query': 'Find day care in Kuala Lumpur', 'language': 'en', 'use_ai': False}).json()
+    lead = kl['answer'].split('\n\n', 1)[0]
+    assert lead.startswith('None of the 2 verified services') and 'day care in Kuala Lumpur' in lead
+    assert sample_answer(kl['answer']).startswith(SAMPLE_NOTICE['en'])
+    assert kl['tool_result']['sample_data'] is True and kl['tool_result']['verified_count'] == 0
+
+    # In the unified assistant a follow-up keeps the service asked for and moves to a place with a verified one.
+    owner = register(client, 'Owner')
+    first = client.post(CHAT, headers=owner, json={'question': 'Find day care in Kuala Lumpur', 'language': 'en'}).json()
+    assert first['intent'] == 'facilities' and first['tool_result']['sample_data'] is True
+    follow = client.post(CHAT, headers=owner, json={
+        'question': 'What about Petaling Jaya instead?', 'thread_id': first['thread_id'], 'language': 'en',
+    }).json()
+    assert follow['intent'] == 'facilities'
+    assert [item['name'] for item in follow['tool_result']['items']] == ['Kenanga Day Centre (verified)']
+    clinic = client.post(CHAT, headers=owner, json={'question': 'Find a memory clinic near Sunway', 'language': 'en'}).json()
+    assert [item['name'] for item in clinic['tool_result']['items']] == ['Melur Memory Clinic (verified)']

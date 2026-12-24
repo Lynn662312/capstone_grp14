@@ -500,7 +500,8 @@ function EditorialDirectory({ app }) {
     const candidates = resources.filter(resource =>
         (!query || (resource.name + ' ' + resource.description + ' ' + resource.type + ' ' + resource.city).toLowerCase().includes(query)) &&
         (!resourceType || resource.type === resourceType) &&
-        (!stageFilter || resource.stage === stageFilter || resource.stage === 'All stages'));
+        // A provider that does not publish the stages it accepts may still take this one.
+        (!stageFilter || !resource.stage || resource.stage === stageFilter || resource.stage === 'All stages'));
     const filtered = city ? candidates.filter(resource => resource.city === city) : candidates;
     return h('section', { className: 'edition-wrap editorial-directory', 'aria-labelledby': 'editorial-directory-title' },
         h('h1', { id: 'editorial-directory-title' }, 'Find support'),
@@ -523,7 +524,7 @@ function EditorialDirectory({ app }) {
         publicStatus === 'ready' && filtered.length > 0 && h('ul', { className: 'editorial-results' },
             filtered.map(resource => h('li', { key: resource.id },
                 h('div', { className: 'editorial-result-copy' },
-                    h('div', { className: 'editorial-result-type' }, resource.type, ' · ', resource.city, ' · ', resource.stage),
+                    h('div', { className: 'editorial-result-type' }, resource.type, ' · ', resource.city, resource.stage ? ' · ' : null, resource.stage || null),
                     h('h3', null, cleanDisplayLabel(resource.name)),
                     h('p', null, resource.description)),
                 h('div', { className: 'editorial-result-actions' },

@@ -907,6 +907,12 @@
             "title": "Reviews",
             "type": "array"
           },
+          "sample_label": {
+            "description": "Every record is invented, including its fee, rating and reviews.",
+            "readOnly": true,
+            "title": "Sample Label",
+            "type": "string"
+          },
           "service": {
             "enum": [
               "day_care",
@@ -952,7 +958,8 @@
           "transport",
           "staffing",
           "description",
-          "demo"
+          "demo",
+          "sample_label"
         ],
         "title": "Facility",
         "type": "object"
@@ -1581,7 +1588,7 @@
             "type": "string"
           },
           "stage": {
-            "default": "All stages",
+            "default": "",
             "maxLength": 35,
             "title": "Stage",
             "type": "string"

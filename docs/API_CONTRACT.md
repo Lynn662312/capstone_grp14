@@ -255,9 +255,19 @@ the preview too.
   `{"reviewed": true}` records that a clinician checked a guide; any edit
   clears it. The care methods from `data/mock/tutorials.jsonl` are read only.
 - **Service listings.** Caregivers, the directory map, the care navigator and
-  the assistant's facility search see only listings that are verified or
-  marked `demo` (the sample listings); a listing an administrator adds stays
-  hidden until it is verified. `GET /api/admin/resources` lists every listing
+  the care agent's service search see only verified listings; a listing an
+  administrator adds, or one imported on startup, stays hidden until it is
+  verified. Sample listings (`demo`) left in older databases are never shown.
+  On startup the real Selangor services in `data/services/selangor_services.json`
+  (each with its source page; map points © OpenStreetMap contributors, ODbL)
+  are added once each, keyed by `import_key`. Most arrive pending; for the
+  prototype, entries marked `verified_in_prototype` arrive verified with
+  `verified_by` null, which the admin console shows as "Verified in the prototype
+  data", and the import's audit event carries `verified`. A listing
+  that was imported before is never re-added or overwritten, even if an
+  administrator removed or edited it. `stage` is `""` when the provider does not
+  publish which dementia stages it accepts; a `stage` filter keeps those
+  listings, and the default for a new listing is `""`. `GET /api/admin/resources` lists every listing
   that is not removed, pending ones included, with `verified_at` (UTC) and
   `verified_by` (the administrator's name, or "A former administrator").
   `POST` and `PUT /api/admin/resources/...` take `state` (one of the 13 states
@@ -344,6 +354,24 @@ Resources expose fields such as `name`, `city`, `state`, `type`, `stage`,
 `website`, `latitude`, `longitude`, `verified`, `verified_on` (the day it was
 verified, in Malaysian time, or `null`), `demo`, and `source`; filters use
 `search`, `city`, `type`, `stage`.
+The assistant's care-facility answers (`/api/knowledge/ask`,
+`/api/assistant/chat`) and `/api/care-services/recommend` search the verified
+listings first, by the service types and places the question names. A match
+returns `tool_result` with `verified_listings: true`, `sample_data: false`,
+`items` in the resource shape above, `count`, `verified_total`,
+`service_types`, `facility_filters` (kept for follow-up questions) and
+`unpublished_filters`: requested filters such as budget or rating that a
+verified listing cannot answer, which the answer names instead of applying.
+These answers are built from the listings alone, never by the model.
+Only when no verified listing matches do they fall back to the 50 invented
+facilities in `data/mock/facilities.jsonl`, which `/api/facilities-map` also
+serves. The answer then opens with a sentence saying no verified service
+matched, followed by `sample_notice`. Each sample facility carries
+`sample_label: "Sample data, not real"`, the tool result carries
+`sample_data: true`, `verified_count: 0` and `verified_total`, and fees and
+ratings in answers are called sample fees and sample ratings. The sample
+directory has no clinics or support groups, so a request for those gets only the
+no-match sentence.
 `/api/knowledge` and `/api/knowledge/ask` serve current tutorials/retrieval, not
 the draft’s `/articles` and `/ai/chat` schemas. Circles include authorized
 members, tasks and logs. Tasks currently use `done` and `due_date`.

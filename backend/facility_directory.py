@@ -1,4 +1,10 @@
-"""Search the synthetic Malaysian care facility directory used by the map and chat."""
+"""Search the synthetic Malaysian care facility directory used by the map and chat.
+
+Every facility here is invented: names, places, monthly fees, ratings and reviews
+are sample data for demonstrating the search, not real services. Each one says so
+in `sample_label`, and every answer built from them must say so too. Real,
+admin-verified services are the `resources` listings in backend/app.py.
+"""
 
 import re
 from functools import lru_cache
@@ -7,13 +13,23 @@ from typing import Annotated, Literal
 from unicodedata import normalize as normalize_unicode
 
 from fastapi import APIRouter, Query
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, computed_field
 
 
 Service = Literal['day_care', 'residential', 'respite', 'home_care', 'memory_care']
 Language = Literal['en', 'ms', 'zh', 'ta']
 Availability = Literal['available', 'waitlist']
 Sort = Literal['recommended', 'price_asc', 'rating_desc']
+SAMPLE_LABEL = 'Sample data, not real'
+# Shown before any answer built from this directory, in the answer's language.
+SAMPLE_NOTICE = {
+    'en': 'Sample data, not real: these care facilities are invented to demonstrate the search, '
+          'and so are their fees, ratings and reviews. For real, verified services, open Find support.',
+    'zh': '示例数据，并非真实：以下照护机构及其费用、评分和评价均为演示搜索功能而虚构。'
+          '如需真实、已核实的服务，请打开“查找照护支持”。',
+    'ms': 'Data contoh, bukan sebenar: pusat penjagaan ini, serta yuran, penilaian dan ulasannya, '
+          'direka untuk menunjukkan carian. Untuk perkhidmatan sebenar yang disahkan, buka Cari sokongan.',
+}
 DATA = Path(__file__).resolve().parents[1] / 'data/mock/facilities.jsonl'
 router = APIRouter(tags=['facility directory'])
 
@@ -84,6 +100,12 @@ class Facility(BaseModel):
     staffing: str
     description: str
     demo: Literal[True]
+
+    @computed_field
+    @property
+    def sample_label(self) -> str:
+        """Every record is invented, including its fee, rating and reviews."""
+        return SAMPLE_LABEL
 
 
 class FacilitySearch(BaseModel):

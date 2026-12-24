@@ -31,9 +31,10 @@ class DirectoryMap extends React.Component {
         const place = (latitude, longitude) => ({ left: (longitude - west) / (east - west) * 100 + '%', top: (north - latitude) / (north - south) * 100 + '%' });
         // Other cities show only their listings' dots; the Location filter still lists them.
         const active = directoryCentres.find(([name]) => name === city);
+        // A city centre gets a numbered pin only when it has listings (or is the chosen location).
         const markers = directoryCentres.map(([name, latitude, longitude]) => ({
             name, latitude, longitude, count: resources.filter(resource => resource.city === name).length,
-        }));
+        })).filter(marker => marker.count > 0 || marker.name === city);
         const mapURL = new URL('https://www.openstreetmap.org/export/embed.html');
         mapURL.searchParams.set('bbox', [west, south, east, north].join(','));
         mapURL.searchParams.set('layer', 'mapnik');
@@ -62,7 +63,8 @@ class DirectoryMap extends React.Component {
             streetMap && h('div', { className: 'map-city-list' }, markers.map(({ name, count }) =>
                 h('button', { key: name, type: 'button', 'aria-pressed': city === name, onClick: () => onSelect(city === name ? '' : name) }, name, ' · ', count))),
             h('p', { className: 'map-caption' }, located.length ? 'Numbered markers show city centres. Dots show where each service is.' : 'Markers indicate city centres.',
-                ' ', h('a', { href: 'https://www.geonames.org/', rel: 'noopener noreferrer', target: '_blank' }, 'GeoNames')));
+                ' ', 'City centres:', ' ', h('a', { href: 'https://www.geonames.org/', rel: 'noopener noreferrer', target: '_blank' }, 'GeoNames'), '.',
+                located.length ? [' ', 'Service locations:', ' ', h('a', { key: 'osm', href: 'https://www.openstreetmap.org/copyright', rel: 'noopener noreferrer', target: '_blank' }, '\u00A9 OpenStreetMap contributors'), '.'] : null));
     }
 
 }

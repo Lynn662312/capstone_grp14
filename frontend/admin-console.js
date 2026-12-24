@@ -36,10 +36,11 @@ const ADMIN_GUIDES_PER_PAGE = 20;
 const ADMIN_EVENTS_PER_PAGE = 25;
 const EMPTY_GUIDE = { title: '', topic: 'General', stage: 'All stages', source: '', body: '', citations: [] };
 const MAX_CITATIONS = 10;
-const SERVICE_TYPES = ['Clinic', 'Day Care', 'Community Support', 'Home Care', 'Respite Care'];
+const SERVICE_TYPES = ['Clinic', 'Day Care', 'Community Support', 'Home Care', 'Respite Care', 'Residential Care'];
 const MALAYSIA_STATES = ['Selangor', 'Kuala Lumpur', 'Putrajaya', 'Johor', 'Kedah', 'Kelantan', 'Labuan', 'Melaka', 'Negeri Sembilan',
     'Pahang', 'Perak', 'Perlis', 'Pulau Pinang', 'Sabah', 'Sarawak', 'Terengganu'];
-const EMPTY_SERVICE = { name: '', type: 'Day Care', stage: 'All stages', city: '', state: 'Selangor', address: '', phone: '', website: '',
+// Stage starts as not published: fill it in only when the provider states which stages it accepts.
+const EMPTY_SERVICE = { name: '', type: 'Day Care', stage: '', city: '', state: 'Selangor', address: '', phone: '', website: '',
     latitude: '', longitude: '', source: '', description: '' };
 
 // What each audit entry means, in plain words, and which filter it belongs to.
@@ -69,6 +70,7 @@ const AUDIT_EVENTS = {
     'resource.updated': ['Edited a service listing', 'admin'],
     'resource.removed': ['Removed a service listing', 'admin'],
     'resource.verified_changed': ['Changed a listing\u2019s verification', 'admin'],
+    'resource.imported': ['Added a real service from the checked list, waiting for verification', 'admin'],
     'question.updated': ['Updated an unanswered question', 'admin'],
     'question.deleted': ['Deleted an unanswered question', 'admin'],
     'question.bulk_deleted': ['Deleted the removed questions', 'admin'],
@@ -140,7 +142,7 @@ function inMalaysia(latitude, longitude) {
 }
 
 function serviceValues(r) {
-    return { name: r.name, type: r.type, stage: r.stage || 'All stages', city: r.city, state: r.state || '', address: r.address || '', phone: r.phone || '',
+    return { name: r.name, type: r.type, stage: r.stage || '', city: r.city, state: r.state || '', address: r.address || '', phone: r.phone || '',
         website: r.website || '', latitude: r.latitude == null ? '' : String(r.latitude), longitude: r.longitude == null ? '' : String(r.longitude),
         source: r.source || '', description: r.description || '' };
 }
@@ -197,6 +199,9 @@ function auditLabel(event) {
     const known = AUDIT_EVENTS[event.event_type];
     if (event.event_type === 'knowledge.review_changed' && event.details && 'reviewed' in event.details) {
         return event.details.reviewed ? 'Recorded a clinician check' : 'Cleared a clinician check';
+    }
+    if (event.event_type === 'resource.imported' && event.details && event.details.verified) {
+        return 'Added a real service from the checked list, verified in the prototype data';
     }
     if (event.event_type === 'resource.verified_changed' && event.details && 'verified' in event.details) {
         return event.details.verified ? 'Verified a listing' : 'Removed a listing\u2019s verification';
@@ -795,7 +800,7 @@ class AdminConsole extends React.Component {
                 h('p', { className: 'guide-count', 'aria-live': 'polite' },
                     pending ? h('strong', null, String(pending), ' ', pending === 1 ? 'listing is waiting for verification.' : 'listings are waiting for verification.') : null,
                     pending ? ' ' : null, String(selangor), ' ', selangor === 1 ? 'verified service in Selangor.' : 'verified services in Selangor.', ' ',
-                    'Caregivers see verified listings and the sample listings, but not listings waiting for verification.')),
+                    'Caregivers see only verified listings.')),
             h('section', { className: 'panel admin-panel', 'aria-label': 'Service listings' },
                 servicesStatus === 'loading' ? h('p', { className: 'admin-empty', role: 'status' }, 'Loading listings\u2026')
                     : servicesStatus === 'error' ? h('p', { className: 'admin-empty' }, 'Listings could not load. ', h('button', { type: 'button', className: 'admin-link', onClick: () => this.loadServices() }, 'Try again'))
@@ -812,7 +817,7 @@ class AdminConsole extends React.Component {
                                 return h('tr', { key: s.id },
                                     h('td', { 'data-label': window.carebridgeTranslate('Service') },
                                         h('button', { type: 'button', className: 'admin-title-link', disabled: busy, onClick: () => this.openServiceEditor(s) }, s.name),
-                                        h('span', { className: 'admin-meta' }, s.type, ' \u00B7 ', s.stage)),
+                                        h('span', { className: 'admin-meta' }, s.type, ' \u00B7 ', s.stage || 'Stage not published')),
                                     h('td', { 'data-label': window.carebridgeTranslate('Location') },
                                         h('span', null, s.city + (s.state && s.state !== s.city ? ', ' + s.state : '')),
                                         onMap(s) ? h('span', { className: 'admin-meta admin-on-map' }, h(Icon, { name: 'pin', size: 13 }), 'On the map')
@@ -824,7 +829,9 @@ class AdminConsole extends React.Component {
                                             : h('span', { className: 'admin-missing' }, 'No source')),
                                     h('td', { 'data-label': window.carebridgeTranslate('Status') },
                                         h('div', { className: 'admin-badges' }, h(AdminBadge, { tone }, label)),
-                                        s.verified && s.verified_by && h('span', { className: 'admin-meta' }, fillIn('By {name}, {date}', { name: s.verified_by, date: adminDay(s.verified_on) }))),
+                                        s.verified && s.verified_by && h('span', { className: 'admin-meta' }, fillIn('By {name}, {date}', { name: s.verified_by, date: adminDay(s.verified_on) })),
+                                        // Listings that arrived verified with the prototype's data, not checked by an administrator here.
+                                        s.verified && !s.verified_by && h('span', { className: 'admin-meta' }, fillIn('Verified in the prototype data, {date}', { date: adminDay(s.verified_on) }))),
                                     h('td', { 'data-label': window.carebridgeTranslate('Actions'), className: 'admin-action-cell' }, h('div', { className: 'admin-row-actions' },
                                         !s.demo && !s.verified && h('button', { type: 'button', className: 'btn btn-primary small', disabled: busy || !s.source,
                                             title: s.source ? 'Check it against its source, then verify' : 'Add the source you checked first', onClick: () => this.setVerified(s, true) },
@@ -866,7 +873,7 @@ class AdminConsole extends React.Component {
         return h('div', null,
             back,
             service && service.demo && h('p', { className: 'admin-callout warning' }, h(Icon, { name: 'info', size: 17 }),
-                h('span', null, 'This is a sample listing for demonstrations, so it cannot be verified. Add real services checked against a public source instead.')),
+                h('span', null, 'This is an invented sample listing, so it cannot be verified and caregivers do not see it. You can remove it.')),
             service && service.verified && h('p', { className: 'admin-callout' }, h(Icon, { name: 'info', size: 17 }),
                 h('span', null, 'This listing is verified. If you save changes, caregivers stop seeing it until someone verifies it again.')),
             h('div', { className: 'admin-editor-layout' },
@@ -878,7 +885,8 @@ class AdminConsole extends React.Component {
                         h(Field, { label: 'Service type' }, h('select', { value: values.type, disabled: busy, onChange: set('type') },
                             [...new Set([...SERVICE_TYPES, values.type])].map(t => h('option', { key: t }, t)))),
                         h(Field, { label: 'Care stage' }, h('select', { value: values.stage, disabled: busy, onChange: set('stage') },
-                            [...new Set(['All stages', ...STAGES, values.stage])].map(st => h('option', { key: st }, st)))),
+                            h('option', { value: '' }, 'Not published'),
+                            [...new Set(['All stages', ...STAGES, values.stage])].filter(Boolean).map(st => h('option', { key: st }, st)))),
                         h(Field, { label: 'City or town' }, h('input', { required: true, minLength: 2, maxLength: 70, value: values.city, disabled: busy, onChange: set('city'), placeholder: 'e.g. Petaling Jaya' })),
                         h(Field, { label: 'State' }, h('select', { value: values.state, disabled: busy, onChange: set('state') },
                             h('option', { value: '' }, 'Not set'), MALAYSIA_STATES.map(st => h('option', { key: st }, st)))),
@@ -913,7 +921,7 @@ class AdminConsole extends React.Component {
                 h('aside', { className: 'admin-editor-side' },
                     h('section', { className: 'panel admin-panel admin-preview-card', 'aria-label': 'Caregiver preview' },
                         h('p', { className: 'admin-eyebrow' }, 'What caregivers see'),
-                        h('p', { className: 'admin-preview-topic' }, [values.type, values.city.trim() || 'City', values.stage].join(' \u00B7 ')),
+                        h('p', { className: 'admin-preview-topic' }, [values.type, values.city.trim() || 'City', values.stage].filter(Boolean).join(' \u00B7 ')),
                         h('h2', null, values.name.trim() || 'Service name'),
                         h('p', null, values.description.trim() || h('span', { className: 'admin-meta' }, 'The description appears here as you type.')),
                         h('p', { className: 'admin-preview-source' }, h(AdminBadge, { tone: statusTone }, statusLabel),
@@ -927,7 +935,9 @@ class AdminConsole extends React.Component {
                         h('h2', { className: 'admin-side-title' }, 'Verification'),
                         h('p', null, h(AdminBadge, { tone: statusTone }, statusLabel)),
                         service.verified
-                            ? h('p', { className: 'admin-hint' }, fillIn('Verified by {name} on {date}. Caregivers see \u201CChecked by CareBridge\u201D with the date.', { name: service.verified_by || window.carebridgeTranslate('an administrator'), date: adminDay(service.verified_on) }))
+                            ? h('p', { className: 'admin-hint' }, service.verified_by
+                                ? fillIn('Verified by {name} on {date}. Caregivers see \u201CChecked by CareBridge\u201D with the date.', { name: service.verified_by, date: adminDay(service.verified_on) })
+                                : fillIn('Verified in the prototype data on {date}, not by an administrator here. Caregivers see \u201CChecked by CareBridge\u201D with the date.', { date: adminDay(service.verified_on) }))
                             : h('p', { className: 'admin-hint' }, 'Caregivers cannot see this listing yet. Check its name, address and phone against the source, then verify it.'),
                         !service.verified && !service.source && h('p', { className: 'admin-missing' }, 'Add the source you checked and save before verifying.'),
                         !service.verified && service.source && dirty && h('p', { className: 'admin-missing' }, 'Save your changes before verifying.'),

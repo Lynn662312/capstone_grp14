@@ -12,6 +12,11 @@ const h = (type, props, ...children) => {
     }
     return React.createElement(type, props, ...children);
 };
+function passwordStrengthScore(password, name, email) {
+    if (!password || typeof window.zxcvbn !== 'function') return null;
+    const inputs = [name, email, email.split('@')[0]].map(value => value.trim()).filter(Boolean);
+    try { return window.zxcvbn(password, inputs).score; } catch (_error) { return null; }
+}
 const READABLE_TOOLS = ['records', 'summary', 'facilities', 'compare', 'extract', 'translate_record'];
 function associatedReadableTool(messages, index) {
     const current = messages[index];
@@ -2364,11 +2369,20 @@ class App extends React.Component {
                         h("input", { id: "auth-email", required: true, type: "email", autoComplete: "email", maxLength: 200, value: authEmail, onChange: (e) => this.setState({ authEmail: e.target.value }), placeholder: "you@example.com" })),
                     authMode !== 'forgot' && h(Field, { label: authMode === 'reset' ? 'New password' : 'Password' },
                         h("div", { className: "password-input" },
-                            h("input", { id: "auth-password", required: true, type: showPassword ? 'text' : 'password', autoComplete: authMode === 'register' || authMode === 'reset' ? 'new-password' : 'current-password', value: authPassword, onChange: (e) => this.setState({ authPassword: e.target.value }), placeholder: authMode === 'login' ? 'Enter password' : 'At least 8 characters', minLength: authMode === 'login' ? 1 : 8, maxLength: authMode === 'reset' ? 128 : undefined }),
+                            h("input", { id: "auth-password", required: true, type: showPassword ? 'text' : 'password', autoComplete: authMode === 'register' || authMode === 'reset' ? 'new-password' : 'current-password', value: authPassword, onChange: (e) => this.setState({ authPassword: e.target.value, authError: '' }), placeholder: authMode === 'login' ? 'Enter password' : 'Use a passphrase of at least 15 characters', minLength: authMode === 'login' ? 1 : 15, maxLength: 128 }),
                             h("button", { type: "button", className: "icon-btn", "aria-label": showPassword ? 'Hide password' : 'Show password', "aria-pressed": showPassword, onClick: () => this.setState({ showPassword: !showPassword }) },
                                 h(Icon, { name: "eye", size: 18 })))),
+                    (authMode === 'register' || authMode === 'reset') && h("div", { className: "password-guidance", "aria-live": "polite" },
+                        h("strong", null, window.carebridgeTranslate("Password guidance")),
+                        h("ul", null,
+                            h("li", { className: Array.from(authPassword).length >= 15 ? 'is-valid' : '' }, (Array.from(authPassword).length >= 15 ? '✓' : '○') + ' ' + window.carebridgeTranslate('At least 15 characters') + ' (' + Array.from(authPassword).length + '/15)'),
+                            h("li", null, '✓ ' + window.carebridgeTranslate('Spaces and long passphrases are allowed')),
+                            h("li", null, '✓ ' + window.carebridgeTranslate('No uppercase, number or symbol combinations are required')),
+                            h("li", null, window.carebridgeTranslate('Common and compromised passwords are checked against local and breach-derived blocklists when available')),
+                            authPassword.length > 0 && h("li", { className: "password-strength" }, window.carebridgeTranslate('Guessability estimate') + ': ' + (passwordStrengthScore(authPassword, authName, authEmail) === null ? window.carebridgeTranslate('Strength checker unavailable') : window.carebridgeTranslate(['Very weak', 'Weak', 'Fair', 'Strong', 'Very strong'][passwordStrengthScore(authPassword, authName, authEmail)]) + ' (' + passwordStrengthScore(authPassword, authName, authEmail) + '/4)')),
+                            authPassword.length > 0 && passwordStrengthScore(authPassword, authName, authEmail) !== null && passwordStrengthScore(authPassword, authName, authEmail) < 3 && h("li", null, window.carebridgeTranslate('Try a longer, less predictable passphrase')))),
                     (authMode === 'register' || authMode === 'reset') && h(Field, { label: authMode === 'register' ? "Confirm password" : "Confirm new password" },
-                        h("input", { required: true, id: "auth-confirm-password", type: showPassword ? 'text' : 'password', autoComplete: "new-password", minLength: 8, maxLength: 128, value: confirmPassword, onChange: (e) => this.setState({ confirmPassword: e.target.value, authError: '' }), placeholder: "Enter your password again" })),
+                        h("input", { required: true, id: "auth-confirm-password", type: showPassword ? 'text' : 'password', autoComplete: "new-password", minLength: 15, maxLength: 128, value: confirmPassword, onChange: (e) => this.setState({ confirmPassword: e.target.value, authError: '' }), placeholder: "Enter your password again" })),
                     authMode === 'login' && h("button", { type: "button", className: "forgot-password-link", disabled: busy, onClick: () => this.setState({ authMode: 'forgot', authPassword: '', authError: '', authInfo: '' }) }, "Forgot password?"),
                     h("button", { className: "btn btn-primary wide auth-submit", type: "submit", disabled: busy || (authMode === 'reset' && !resetToken) },
                         busy ? 'Please wait...' : authMode === 'forgot' ? 'Send reset link' : authMode === 'reset' ? 'Reset password' : authMode === 'login' ? 'Sign in' : 'Create account',

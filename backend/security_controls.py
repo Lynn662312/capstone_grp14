@@ -23,6 +23,7 @@ from base64 import b32decode, b32encode, urlsafe_b64decode, urlsafe_b64encode
 from datetime import datetime, timedelta, timezone
 import hashlib
 import hmac
+import httpx
 import io
 import json
 import os
@@ -30,6 +31,7 @@ import re
 import secrets
 import struct
 import time
+import unicodedata
 from typing import Any
 from urllib.parse import quote
 
@@ -862,7 +864,7 @@ def verify_audit_chain(db: Session, AuditModel) -> dict[str, Any]:
 # 9. NIST SP 800-63B Weak / Breached / Contextual Password Screening
 # ---------------------------------------------------------------------------
 
-_COMMON_BREACHED_PASSWORDS = frozenset({
+_COMMON_PASSWORD_BLOCKLIST = frozenset({
     'password', 'password1', 'password12', 'password123', 'password1234', 'passw0rd', 'p@ssword',
     'p@ssw0rd', 'p@ssw0rd1', '12345678', '123456789', '1234567890', '01234567', '012345678',
     '0123456789', '87654321', '987654321', '11111111', '00000000', '22222222', '66666666',
@@ -879,57 +881,78 @@ _COMMON_BREACHED_PASSWORDS = frozenset({
     'caregiver', 'caregiver1', 'carebridge', 'carebridge1', 'carebridge123',
     'dementia', 'dementia1', 'dementia123', 'alzheimer', 'alzheimers',
     'taylors123', 'taylors1', 'capstone', 'capstone1', 'demo1234', 'demo12345',
+    'passwordpassword', 'password1234567', '123456789012345', 'qwertyuiopasdfgh',
+    'letmeinletmein1', 'adminadminadmin', 'welcome12345678', 'iloveyouiloveyou',
+    'correct horse battery staple', 'carebridge123456',
 })
 
-_CONTEXT_FORBIDDEN_WORDS = ('carebridge', 'dementia', 'alzheimer')
 
+def is_password_compromised(password: str) -> bool:
+    """Check a password against HIBP Pwned Passwords using k-anonymity.
 
-def _has_long_sequential_run(text: str, run_len: int = 6) -> bool:
-    low = text.lower()
-    asc = desc = 1
-    for i in range(1, len(low)):
-        prev, curr = low[i - 1], low[i]
-        if prev.isalnum() and curr.isalnum() and ord(curr) == ord(prev) + 1:
-            asc += 1
-            desc = 1
-        elif prev.isalnum() and curr.isalnum() and ord(curr) == ord(prev) - 1:
-            desc += 1
-            asc = 1
-        else:
-            asc = desc = 1
-        if asc >= run_len or desc >= run_len:
-            return True
+    Only the first five hexadecimal characters of the SHA-1 digest leave this
+    process. The complete digest is compared locally. Network/API failures fail
+    open so account recovery and registration remain available; the local
+    blocklist is still enforced. Set HIBP_ENABLED=false to disable the lookup.
+    """
+    if os.getenv('HIBP_ENABLED', 'true').strip().lower() not in ('1', 'true', 'yes', 'on'):
+        return False
+
+    digest = hashlib.sha1(password.encode('utf-8'), usedforsecurity=False).hexdigest().upper()
+    prefix, suffix = digest[:5], digest[5:]
+    try:
+        response = httpx.get(
+            f'https://api.pwnedpasswords.com/range/{prefix}',
+            headers={'Add-Padding': 'true', 'User-Agent': 'CareBridge-Password-Check'},
+            timeout=2.5,
+        )
+        response.raise_for_status()
+        for line in response.text.splitlines():
+            candidate, separator, count = line.strip().partition(':')
+            if separator and hmac.compare_digest(candidate.upper(), suffix):
+                try:
+                    return int(count) > 0
+                except ValueError:
+                    return False
+    except (httpx.HTTPError, ValueError):
+        # Availability of an external breach-check service must not expose the
+        # password or block account recovery. Local screening remains active.
+        return False
     return False
 
 
 def validate_password_strength(password: str, *, email: str = '', name: str = '') -> str | None:
-    """Validate password per NIST SP 800-63B (length, breached list, repeats, sequences, context)."""
-    if len(password) < 8 or len(password) > 128:
-        return 'Password must be between 8 and 128 characters.'
-    low = password.strip().lower()
-    collapsed = re.sub(r'[\s\-_]+', '', low)
-    collapsed_alnum = re.sub(r'[^a-z0-9]', '', low)
-    if low in _COMMON_BREACHED_PASSWORDS or collapsed in _COMMON_BREACHED_PASSWORDS:
-        return 'This password is too common or appears in known breaches. Choose a stronger passphrase.'
-    if len(set(password)) <= 2:
-        return 'Avoid repeating the same character. Choose a more varied passphrase.'
-    if _has_long_sequential_run(password, run_len=6):
-        return 'Avoid long sequential patterns like 123456 or abcdef. Choose a less predictable passphrase.'
-    for term in _CONTEXT_FORBIDDEN_WORDS:
-        if term in collapsed_alnum and len(collapsed_alnum) <= len(term) + 4:
-            return 'Avoid passwords based on the CareBridge platform name or topic.'
-    if email:
-        local = email.split('@', 1)[0].strip().lower()
-        local_clean = re.sub(r'[^a-z0-9]', '', local)
-        if len(local_clean) >= 4 and local_clean in collapsed_alnum:
-            return 'Your password should not contain your email username.'
-    if name:
-        for part in re.split(r'\s+', name.strip().lower()):
-            part_clean = re.sub(r'[^a-z0-9]', '', part)
-            if len(part_clean) >= 4 and part_clean in collapsed_alnum:
-                return 'Your password should not contain your own name.'
-    return None
+    """Validate passwords using NIST SP 800-63B-4 length and blocklist guidance.
 
+    Python len() counts Unicode code points. Blocklist comparisons use the
+    complete password; no composition, repetition, sequence or substring rules
+    are applied, allowing users to create memorable long passphrases.
+    """
+    if len(password) < 15 or len(password) > 128:
+        return 'Password must be between 15 and 128 characters.'
+
+    normalized = unicodedata.normalize('NFKC', password).casefold()
+    blocked = {unicodedata.normalize('NFKC', item).casefold() for item in _COMMON_PASSWORD_BLOCKLIST}
+    if normalized in blocked:
+        return 'This password is too common or predictable. Choose a different passphrase.'
+
+    if is_password_compromised(password):
+        return 'This password has appeared in known data breaches. Choose a different passphrase.'
+
+    # Context-specific values are compared as complete passwords, not substrings.
+    contextual = {'carebridge', 'carebridge platform', 'carebridge dementia'}
+    if email:
+        contextual.update({email.strip(), email.split('@', 1)[0].strip()})
+    if name:
+        contextual.add(name.strip())
+    contextual_normalized = {
+        unicodedata.normalize('NFKC', item).casefold()
+        for item in contextual if item
+    }
+    if normalized in contextual_normalized:
+        return 'Choose a password that is not based on your name, email address or CareBridge.'
+
+    return None
 
 # ---------------------------------------------------------------------------
 # 10. AI Prompt-Injection Firewall & Post-LLM Medication Safety Guardrail

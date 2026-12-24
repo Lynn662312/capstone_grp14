@@ -55,3 +55,6 @@ services:
         value: "false"
       - key: SECURITY_RATE_LIMIT_ENABLED
         value: "true"
+      # Check proposed passwords against HIBP using k-anonymity.
+      - key: HIBP_ENABLED
+        value: "true"

@@ -16,6 +16,7 @@ def status_client(tmp_path, monkeypatch):
     monkeypatch.setenv('SESSION_SECRET', 'patient-status-local-test-secret-key')
     monkeypatch.setenv('LLM_API_KEY', '')
     monkeypatch.setenv('EMBEDDING_SEARCH', 'false')
+    monkeypatch.setenv('HIBP_ENABLED', 'false')
     import backend.app as module
 
     monkeypatch.setattr(module, 'SESSION_SECRET', 'patient-status-local-test-secret-key')
@@ -38,7 +39,7 @@ def status_client(tmp_path, monkeypatch):
 
 def register(client, name):
     response = client.post('/api/auth/register', json={
-        'email': f'{name.lower()}@status.example', 'name': name, 'password': 'StatusTest123!',
+        'email': f'{name.lower()}@status.example', 'name': name, 'password': 'StatusTestPassphrase123!',
     })
     assert response.status_code == 200, response.text
     return {'Authorization': f'Bearer {response.json()["token"]}'}

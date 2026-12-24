@@ -22,6 +22,7 @@ def reset_app(tmp_path, monkeypatch):
     monkeypatch.setenv('PUBLIC_BASE_URL', 'https://carebridge.example')
     monkeypatch.setenv('RESEND_API_KEY', 'test-email-api-key')
     monkeypatch.setenv('EMAIL_FROM', 'CareBridge <no-reply@example.test>')
+    monkeypatch.setenv('HIBP_ENABLED', 'false')
     sent = []
     monkeypatch.setattr(module, 'send_password_reset_email', lambda email, link: sent.append((email, link)))
     with TestClient(module.app) as client:

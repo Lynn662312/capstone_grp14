@@ -220,7 +220,7 @@ async def organize_log(core, db, user, circle, question: str, use_ai: bool) -> d
 
 
 async def facility_result(core, question: str, language: str, history: list[dict], preferences: dict, summary: str,
-                          use_ai: bool = False) -> dict:
+                          use_ai: bool = False, db=None) -> dict:
     followup = not looks_like_care_service_request(question)
     prior = {}
     if followup and history and history[-1].get('content') == FACILITY_STATUS:
@@ -231,7 +231,7 @@ async def facility_result(core, question: str, language: str, history: list[dict
     elif followup and not history and summary.startswith(FACILITY_SUMMARY):
         prior = model_json(summary.removeprefix(FACILITY_SUMMARY))
     return await recommend_care_services(
-        core, question, language, use_ai=use_ai, prior_filters=prior, preferences=preferences,
+        core, question, language, use_ai=use_ai, prior_filters=prior, preferences=preferences, db=db,
     )
 
 
@@ -425,7 +425,8 @@ def register_assistant(app, core, schedule) -> None:
             ), language)
             result = {'answer': status['answer'], 'status': status}
         elif intent == 'facilities':
-            result = await facility_result(core, question, language, history, preferences, memory['summary'], use_ai=data.use_ai)
+            result = await facility_result(core, question, language, history, preferences, memory['summary'],
+                                           use_ai=data.use_ai, db=db)
         elif intent == 'preference':
             changes = preference_changes(question)
             if user and changes:

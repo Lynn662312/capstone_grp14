@@ -1,0 +1,227 @@
+{
+  "about": "Real dementia-relevant services in Selangor, Malaysia. Each listing was taken from the provider's own public website or from the Alzheimer's Disease Foundation Malaysia (ADFM), and 'source' is the page it was checked against. Only what that page states is filled in: fees, dementia stages accepted and opening hours are left out when the page does not publish them, so 'stage' is empty for every listing. CareBridge adds these on start-up. For the prototype, listings marked 'verified_in_prototype' arrive already verified, so caregivers see them at once; the admin console shows them as verified in the prototype data, not by an administrator. The rest arrive waiting for verification, and an administrator checks each one against its source on the admin console's Services page before caregivers can see it. Rows are never overwritten after they are added, so admin edits and removals stay.",
+  "checked_on": "2026-12-24",
+  "map_data": "Latitude and longitude come from OpenStreetMap (Nominatim search) and are © OpenStreetMap contributors, available under the Open Database Licence (ODbL): https://www.openstreetmap.org/copyright. 'location.precision' says what the point marks: the building or site itself, or only the street when the building is not mapped.",
+  "listings": [
+    {
+      "key": "adfm-day-care-petaling-jaya",
+      "verified_in_prototype": true,
+      "name": "ADFM Day Care Centre, Petaling Jaya",
+      "type": "Day Care",
+      "city": "Petaling Jaya",
+      "state": "Selangor",
+      "address": "No. 6, Lorong 11/8E, Seksyen 11, 46200 Petaling Jaya, Selangor",
+      "phone": "03-7956 2008",
+      "website": "https://www.adfm.org.my/",
+      "latitude": 3.110088,
+      "longitude": 101.651174,
+      "stage": "",
+      "source": "https://www.adfm.org.my/new-daycare-centre/",
+      "description": "Day care for people living with dementia or Alzheimer's disease, run by the Alzheimer's Disease Foundation Malaysia (ADFM) at its head office. Open Monday to Friday, 8 am to 5 pm; closed on weekends and public holidays. ADFM lists a daily fee of RM70 and a one-time assessment fee of RM50. Call for an appointment before visiting.",
+      "location": {
+        "osm": "way/139514765",
+        "precision": "street"
+      }
+    },
+    {
+      "key": "adfm-community-centre-megah-rise",
+      "verified_in_prototype": true,
+      "name": "ADFM Community Centre, Megah Rise Mall",
+      "type": "Community Support",
+      "city": "Petaling Jaya",
+      "state": "Selangor",
+      "address": "G-32, Jalan SS 24/8, Taman Megah, 47301 Petaling Jaya, Selangor",
+      "phone": "017-886 7703",
+      "website": "https://www.adfm.org.my/",
+      "latitude": 3.114572,
+      "longitude": 101.611048,
+      "stage": "",
+      "source": "https://www.adfm.org.my/",
+      "description": "Community centre of the Alzheimer's Disease Foundation Malaysia (ADFM) in Megah Rise Mall, open 11 am to 7 pm. ADFM's website also mentions its Forget-Me-Not Memory Café at the mall.",
+      "location": {
+        "osm": "way/961714638",
+        "precision": "building"
+      }
+    },
+    {
+      "key": "sjmc-memory-clinic",
+      "verified_in_prototype": true,
+      "name": "Memory Clinic, Subang Jaya Medical Centre",
+      "type": "Clinic",
+      "city": "Subang Jaya",
+      "state": "Selangor",
+      "address": "1, Jalan SS12/1A, 47500 Subang Jaya, Selangor",
+      "phone": "+603 5639 1212",
+      "website": "https://subangjayamedicalcentre.com/",
+      "latitude": 3.079079,
+      "longitude": 101.593665,
+      "stage": "",
+      "source": "https://subangjayamedicalcentre.com/our-specialties/memory-clinic",
+      "description": "Private hospital memory clinic for memory loss, cognitive decline and concerns about brain ageing. It lists a specialist review, cognitive screening, brain imaging (MRI or CT) where clinically indicated, blood tests, personalised care plans and cognitive rehabilitation programmes.",
+      "location": {
+        "osm": "way/154636427",
+        "precision": "building"
+      }
+    },
+    {
+      "key": "sunway-geriatric-centre",
+      "verified_in_prototype": true,
+      "name": "Geriatric Centre, Sunway Medical Centre",
+      "type": "Clinic",
+      "city": "Subang Jaya",
+      "state": "Selangor",
+      "address": "6th Floor, Tower D, Sunway Medical Centre, No. 5, Jalan Lagoon Selatan, Bandar Sunway, 47500 Subang Jaya, Selangor",
+      "phone": "+603-7491 9191",
+      "website": "https://www.sunwaymedical.com/",
+      "latitude": 3.066111,
+      "longitude": 101.608555,
+      "stage": "",
+      "source": "https://www.sunwaymedical.com/en/centres-of-excellence/geriatric-centre",
+      "description": "Private hospital geriatric centre for adults aged 65 and above. It offers memory screening and dementia care (early screening, diagnosis and a personalised management plan), and caregiver support with long-term care planning. Open Monday to Friday 8.30 am to 5 pm, and Saturday 8.30 am to 1 pm.",
+      "location": {
+        "osm": "way/210983292",
+        "precision": "building"
+      }
+    },
+    {
+      "key": "hasa-uitm-memoria-clinic",
+      "verified_in_prototype": false,
+      "name": "Geriatric Unit and Memoria Clinic, Hospital Al-Sultan Abdullah UiTM",
+      "type": "Clinic",
+      "city": "Puncak Alam",
+      "state": "Selangor",
+      "address": "Hospital Al-Sultan Abdullah, Universiti Teknologi MARA, 42300 Bandar Puncak Alam, Selangor",
+      "phone": "03-3396 3000",
+      "website": "https://hospital.uitm.edu.my/",
+      "latitude": 3.209639,
+      "longitude": 101.450952,
+      "stage": "",
+      "source": "https://hospital.uitm.edu.my/index.php/en/department-of-medicine/geriatric-unit",
+      "description": "University hospital geriatric unit for people over 60, using a comprehensive geriatric assessment. Its Memoria Clinic, run with neurologists, psychologists and occupational therapists, meets on the 1st and 3rd Thursday of the month, 8.30 am to 12 pm; the general geriatric clinic is on Tuesdays. An appointment needs a referral letter from a doctor, uploaded at outpatient.uitm.edu.my.",
+      "location": {
+        "osm": "way/1079102020",
+        "precision": "building"
+      }
+    },
+    {
+      "key": "hsgb-elderly-psychiatry-memory-clinic",
+      "verified_in_prototype": true,
+      "name": "Elderly Psychiatry and Memory Clinic, Hospital Sungai Buloh",
+      "type": "Clinic",
+      "city": "Sungai Buloh",
+      "state": "Selangor",
+      "address": "Jalan Hospital, 47000 Sungai Buloh, Selangor",
+      "phone": "03-6145 4333",
+      "website": "https://jknselangor.moh.gov.my/hsgbuloh/",
+      "latitude": 3.218994,
+      "longitude": 101.585304,
+      "stage": "",
+      "source": "https://jknselangor.moh.gov.my/hsgbuloh/index.php/ms/jabatan/direktorat-perubatan-wanita-kanak-kanak/jabatan-psikiatri-dan-kesihatan-mental",
+      "description": "Ministry of Health hospital. Its Psychiatry and Mental Health Department lists an elderly psychiatry service and memory clinic (Perkhidmatan Psikiatri Warga Emas dan Klinik Memori). The hospital's clinic timetable shows the elderly clinic (Klinik Warga Emas) on Thursdays.",
+      "location": {
+        "osm": "relation/11273781",
+        "precision": "site"
+      }
+    },
+    {
+      "key": "hselayang-geriatrics-unit",
+      "verified_in_prototype": true,
+      "name": "Geriatrics Unit, Hospital Selayang",
+      "type": "Clinic",
+      "city": "Batu Caves",
+      "state": "Selangor",
+      "address": "Lebuhraya Selayang-Kepong, 68100 Batu Caves, Selangor",
+      "phone": "03-6126 3333",
+      "website": "https://jknselangor.moh.gov.my/hselayang/",
+      "latitude": 3.243423,
+      "longitude": 101.646968,
+      "stage": "",
+      "source": "https://jknselangor.moh.gov.my/hselayang/index.php/en/service/clinical-service/general-medical-department",
+      "description": "Ministry of Health hospital. Its General Medical Department includes a Geriatrics unit with a geriatric specialist. The page does not describe memory or dementia services, so ask the department what it offers.",
+      "location": {
+        "osm": "relation/17333463",
+        "precision": "site"
+      }
+    },
+    {
+      "key": "thomson-kota-damansara-geriatric-medicine",
+      "verified_in_prototype": false,
+      "name": "Geriatric Medicine, Thomson Hospital Kota Damansara",
+      "type": "Clinic",
+      "city": "Petaling Jaya",
+      "state": "Selangor",
+      "address": "11, Jalan Teknologi, Taman Sains Selangor 1, PJU 5, Kota Damansara, 47810 Petaling Jaya, Selangor",
+      "phone": "+603 6287 1111",
+      "website": "https://www.thomsonhospitals.com/",
+      "latitude": 3.148812,
+      "longitude": 101.578586,
+      "stage": "",
+      "source": "https://www.thomsonhospitals.com/our-specialists/geriatric-medicine/",
+      "description": "Private hospital geriatric medicine service for older adults, usually aged 65 and above, with personalised care plans to support health and independence. The page does not mention memory or dementia assessment, so ask the hospital.",
+      "location": {
+        "osm": "way/314969034",
+        "precision": "building"
+      }
+    },
+    {
+      "key": "aim-healthcare-subang-jaya",
+      "verified_in_prototype": false,
+      "name": "AIM Healthcare Care Centre",
+      "type": "Respite Care",
+      "city": "Subang Jaya",
+      "state": "Selangor",
+      "address": "32, Jalan USJ Sentral 3, USJ Sentral, Persiaran Subang 1, 47600 Subang Jaya, Selangor",
+      "phone": "+603-8011 1921",
+      "website": "https://www.aimhealthcare.asia/",
+      "latitude": 3.057032,
+      "longitude": 101.595067,
+      "stage": "",
+      "source": "https://www.aimhealthcare.asia/",
+      "description": "Private senior care centre offering respite care, day care, long-term care and dementia care. The same centre runs a memory clinic (brain rehabilitation).",
+      "location": {
+        "osm": "way/223017249",
+        "precision": "street"
+      }
+    },
+    {
+      "key": "the-mansion-gasing-136",
+      "verified_in_prototype": false,
+      "name": "The Mansion Gasing 136",
+      "type": "Residential Care",
+      "city": "Petaling Jaya",
+      "state": "Selangor",
+      "address": "136, Jalan Gasing, 46000 Petaling Jaya, Selangor",
+      "phone": "1300 22 8822",
+      "website": "https://mycareconcierge.com/",
+      "latitude": null,
+      "longitude": null,
+      "stage": "",
+      "source": "https://mycareconcierge.com/residences/mansion-gasing-136",
+      "description": "Assisted-living residence run by Care Concierge, with a dedicated dementia care section. Care needs are assessed before admission.",
+      "location": {
+        "osm": "",
+        "precision": "none: OpenStreetMap does not map 136 Jalan Gasing, so no point is given"
+      }
+    },
+    {
+      "key": "care-concierge-dementia-home-care",
+      "verified_in_prototype": false,
+      "name": "Care Concierge Dementia Home Care",
+      "type": "Home Care",
+      "city": "Petaling Jaya",
+      "state": "Selangor",
+      "address": "A-1-5, Block A, Jaya One, 72A, Jalan Profesor Diraja Ungku Aziz, 46200 Petaling Jaya, Selangor",
+      "phone": "1300 22 8822",
+      "website": "https://mycareconcierge.com/",
+      "latitude": 3.117135,
+      "longitude": 101.635029,
+      "stage": "",
+      "source": "https://mycareconcierge.com/home-care/dementia",
+      "description": "Home care provider offering dementia care management in your home, including live-in care, across the Klang Valley. The address is its office in Petaling Jaya; carers come to you.",
+      "location": {
+        "osm": "relation/17752551",
+        "precision": "site"
+      }
+    }
+  ]
+}

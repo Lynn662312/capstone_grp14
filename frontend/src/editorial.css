@@ -594,3 +594,45 @@
 @media (max-width: 380px) {
     .signout-actions { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Asking permission before a question no guide answers is sent to the team. */
+.share-card {
+    margin-top: 12px; padding: 16px 16px 14px; border: 1px solid var(--edition-line); border-radius: 14px;
+    background: var(--edition-sheet); color: var(--edition-ink); font-size: 15px; line-height: 1.5; text-align: start;
+}
+.share-card h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; font: 650 16px/1.35 "Segoe UI", "Microsoft YaHei", system-ui, sans-serif; color: var(--edition-ink); }
+.share-card h3 svg { flex: none; color: var(--edition-oxide); }
+.share-card p { margin: 0 0 8px; color: var(--edition-copy); }
+.share-purposes { margin: 0 0 12px; padding-inline-start: 22px; color: var(--edition-ink); }
+.share-purposes li + li { margin-top: 2px; }
+.share-preview { margin: 0 0 10px; padding: 10px 12px; border-radius: 10px; background: var(--edition-wash); }
+.share-card .share-label { margin: 0 0 4px; color: var(--edition-copy); font-size: 12.5px; font-weight: 650; letter-spacing: .03em; text-transform: uppercase; }
+.share-preview blockquote { margin: 0; color: var(--edition-ink); font-style: italic; overflow-wrap: anywhere; white-space: pre-wrap; }
+.share-preview textarea { width: 100%; min-height: 76px; padding: 8px 10px; border: 1px solid var(--edition-line); border-radius: 8px; font: inherit; color: var(--edition-ink); background: var(--edition-sheet); resize: vertical; }
+.share-card .share-note { margin: 6px 0 0; font-size: 13px; }
+.share-card .share-edit { margin-top: 4px; padding: 4px 0; font-size: 14px; }
+.share-details { margin: 0 0 10px; font-size: 14px; color: var(--edition-copy); }
+.share-details summary { padding: 6px 0; color: var(--edition-ink); font-weight: 600; cursor: pointer; }
+.share-details ul { margin: 2px 0 0; padding-inline-start: 22px; }
+.share-details li + li { margin-top: 4px; }
+.share-card .share-choice { font-size: 14px; }
+.share-card .share-error { color: #b3261e; }
+:root[data-theme="dark"] .share-card .share-error { color: #f2b8b5; }
+.share-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.share-actions .btn { min-height: 44px; }
+.share-result { display: grid; gap: 8px; justify-items: start; }
+.share-result p { display: flex; align-items: flex-start; gap: 8px; margin: 0; color: var(--edition-ink); }
+.share-result p svg { flex: none; margin-top: 3px; color: var(--edition-oxide); }
+.share-result p:focus { outline: none; }
+.share-result p:focus-visible { outline: 3px solid var(--edition-focus); outline-offset: 2px; border-radius: 4px; }
+.share-result .btn { min-height: 40px; }
+.chat-flag { display: inline-block; margin-top: 8px; padding: 6px 0; font-size: 14px; }
+.guide-empty-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 12px; }
+.guide-empty-actions .btn { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; }
+.knowledge-page > .share-card { max-width: 640px; margin-bottom: 16px; }
+@media (max-width: 480px) {
+    .share-actions .btn { flex: 1 1 100%; }
+}
+.share-privacy-list { margin: 0; padding-inline-start: 20px; line-height: 1.55; }
+.share-privacy-list li + li { margin-top: 6px; }
+.share-removed { display: inline-block; margin: 0 2px; padding: 0 7px; border-radius: 6px; background: var(--edition-tag, #e9e3dc); color: var(--edition-ink); font-size: 12.5px; font-style: normal; font-weight: 600; white-space: nowrap; }

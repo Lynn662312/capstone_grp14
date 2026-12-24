@@ -28,7 +28,7 @@ CareBridge 使用 BAAI/bge-m3 的固定版本 `5617a9f61b028005a4858fdac845db406
 
 从 500 条示例中选出每个方法的 `general` 情境，共 50 条，避免重复方法霸占搜索结果；向量化文本包含主题、症状、方法名称和护理步骤。`source_url` 和 `seek_help` 作为元数据随结果返回，不用于构建向量。
 
-网站启用方式：在 `.env` 中加 `EMBEDDING_SEARCH=true`，重启后端。`POST /api/knowledge/ask` 使用本地 BGE-M3 和 PostgreSQL pgvector 的余弦距离做精确检索，返回前三条及原文链接，不调用外部生成模型。查询向量仍需同一模型，下载模型后才能使用。未启用时保留旧版关键词演示。不同电脑的 PostgreSQL 扩展需要分别安装；Git 只共享文件快照，不会实时同步本地数据库。
+网站启用方式：在 `.env` 中加 `EMBEDDING_SEARCH=true`，重启后端。`POST /api/knowledge/ask` 使用本地 BGE-M3 和 PostgreSQL pgvector 的余弦距离做精确检索，返回前三条及原文链接，不调用外部生成模型。最佳匹配的相似度低于 `EMBEDDING_MIN_SIMILARITY`（默认 0.53，按评估集 180 条护理问题校准：0.53 不会拒答任何已覆盖的问题）时，视为没有指南能回答，页面会询问用户是否匿名把问题发送给 CareBridge 团队（见 `docs/security/UNANSWERED_QUESTIONS_PRIVACY.md`）。查询向量仍需同一模型，下载模型后才能使用。未启用时保留旧版关键词演示。不同电脑的 PostgreSQL 扩展需要分别安装；Git 只共享文件快照，不会实时同步本地数据库。
 
 检索结果是未经临床审核的演示数据，不是医学诊断；相似度不等于安全性。中文、马来语跨语言效果应以标注过的查询测试。紧急情况必须由专门安全流程处理；当前仅有基础关键词演示，不可用于真实患者。
 模型默认缓存在项目的 `.model_cache` 目录（可通过 HF_HOME 环境变量改变），已加入 Git 忽略规则。模型只需下载一次，项目数据库凭据和缓存不会放入分享包。

@@ -11,7 +11,8 @@ CareBridge 是面向失智症患者家属与照护者的数字支持平台，提
 | 每日护理日志 | 可手动新增和编辑用药、异常事件、饮食、情绪、行为、活动、体征及备注。开启外部 AI 后，可把自然语言观察整理成可编辑表格，确认后保存。 |
 | 患者近况 | 按所选护理对象和日期查询近况、用药和异常事件，显示自然语言回答及可展开的原始日志。开启外部 AI 后可按需翻译。 |
 | 资源目录与阶段导航 | 按关键词、地区、服务类型和护理阶段查找资源。护理导航根据护理阶段和支持需求推荐相关资源及指南。 |
-| 机构推荐与地图 | 地图展示 50 家马来西亚模拟机构的坐标、月费估算、评分和评论。可按地区、服务、预算、评分、照护语言、名额、轮椅通行和接送筛选。助手可提取自然语言条件，说明匹配原因，并提供放宽筛选的选项。 |
+| 雪兰莪服务目录 | 收录 11 项雪兰莪真实失智症相关服务（ADFM 中心、记忆与老年专科门诊、日间、喘息、住宿及居家照护），每项都附公开来源网页。原型阶段其中 6 项导入时已核实，照护者、地图和护理导航可直接看到（管理后台标注为“已在原型数据中核实”）；其余 5 项以“等待核实”导入，管理员对照来源核实后才会显示。机构未公布的信息（如费用、接收的失智阶段）留空。地图坐标 © OpenStreetMap 贡献者（ODbL）。 |
+| 聊天查找服务 | 在聊天中查找服务时（如“八打灵再也的日间护理”“Sunway 附近的记忆门诊”），先列出符合条件的已核实服务及其来源。只有在没有匹配的已核实服务时，才改用 50 家虚构机构演示按预算、评分、照护语言、名额、轮椅通行和接送筛选。它们的费用、评分和评论均为虚构，因此回答会先说明没有匹配的已核实服务，并在每个示例条目上标明“示例数据，并非真实”。 |
 | 知识库与 RAG 问答 | 可浏览指南并按标题、编号或主题查找。助手可检索相关资料并根据资料回答，显示可用的来源和原文链接。 |
 | 统一护理助手 | 全站共用一个默认收起的聊天框，根据当前页面、护理对象和对话上下文选择近况、日志、机构、排班或知识检索工具。 |
 | 三层记忆 | 线程记忆保留最近三轮可用上下文，最长 7 天。中期摘要按账户和护理圈保留 30 天。用户可确认保存、查看、修改或删除长期偏好。 |
@@ -32,7 +33,8 @@ CareBridge is a digital support platform for families and caregivers of people l
 | Daily care logs | Caregivers can create and edit medication, incident, meal, mood, behaviour, activity, vital sign, and note entries. When external AI is enabled, the assistant turns a plain-language observation into an editable table for review and confirmation before saving. |
 | Patient status | Retrieves recent status, medication, and incident records for the selected care recipient and date range. Answers are written in plain language, with expandable original entries. External AI can translate relevant records on request. |
 | Resource directory and Care Navigator | Users can search by keyword, location, service type, and care stage. The navigator suggests relevant resources and guides according to the care stage and support needs. |
-| Facility recommendations and map | Displays 50 simulated Malaysian care facilities with coordinates, estimated monthly fees, ratings, and reviews. Users can filter by location, service, budget, rating, care language, availability, wheelchair access, and transport. The assistant can extract criteria from plain language, explain matches, and suggest filters to relax. |
+| Selangor service directory | Lists 11 real dementia-related services in Selangor, each with its public source page. For the prototype, 6 arrive already verified, so caregivers, the map and the Care Navigator show them at once (the admin console marks them "Verified in the prototype data"). The other 5 wait until an administrator verifies each against its source. Details a provider does not publish, such as fees or the dementia stages it accepts, are left blank. Map points © OpenStreetMap contributors (ODbL). |
+| Chat service search | When asked to find a service ("day care in PJ", "memory clinic near Sunway"), the chat lists the matching verified listings first, each with its source. Only when none matches does it fall back to 50 invented facilities that demonstrate filtering by budget, rating, care language, availability, wheelchair access, and transport. Their fees, ratings, and reviews are made up, so the answer says no verified service matched and labels every sample item "Sample data, not real". |
 | Knowledge base and RAG question answering | Users can browse guides or search by title, reference number, or topic. The assistant retrieves relevant material to answer questions and shows sources and original links when available. |
 | Unified care assistant | One shared, collapsed-by-default chat panel serves the entire website. It uses page, care recipient, and conversation context to choose tools for status, logs, facilities, scheduling, or knowledge retrieval. |
 | Three memory layers | Thread memory retains up to three recent exchanges for up to seven days. Medium-term summaries are kept by account and Care Circle for 30 days. Users can confirm, view, edit, or delete long-term preferences. |

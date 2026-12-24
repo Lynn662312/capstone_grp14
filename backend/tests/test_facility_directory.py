@@ -4,7 +4,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from backend.facility_directory import (
-    FacilitySearch, infer_facility_filters, looks_like_facility_search, router, search_facilities,
+    SAMPLE_LABEL, SAMPLE_NOTICE, FacilitySearch, infer_facility_filters, looks_like_facility_search, router, search_facilities,
 )
 
 
@@ -21,7 +21,9 @@ def test_directory_serves_50_fictional_listings_with_map_and_review_data():
     assert set(Counter(listing['city'] for listing in listings).values()) == {5}
     assert len({(listing['latitude'], listing['longitude']) for listing in listings}) == 50
     for listing in listings:
-        assert listing['demo'] and '(Demo)' not in listing['name']
+        # Every invented record, with its fee, rating and reviews, says it is sample data.
+        assert listing['demo'] and listing['sample_label'] == SAMPLE_LABEL == 'Sample data, not real'
+        assert '(Demo)' not in listing['name']
         assert 1 <= listing['latitude'] <= 7 and 100 <= listing['longitude'] <= 118
         assert listing['monthly_cost_myr'] > 0 and len(listing['reviews']) == 3
         assert listing['rating'] == round(sum(review['rating'] for review in listing['reviews']) / 3, 1)
@@ -66,3 +68,10 @@ def test_chat_distinguishes_monthly_prices_from_other_numbers_and_periods():
     assert infer_facility_filters('新山的居家护理，1500令吉以内').max_budget == 1500
     assert not looks_like_facility_search('请用中文说说病人这三天用了什么药')
     assert not looks_like_facility_search('How do I care for someone with dementia at home?')
+
+
+def test_sample_notice_says_the_data_is_invented_in_every_language():
+    assert set(SAMPLE_NOTICE) == {'en', 'zh', 'ms'}
+    assert SAMPLE_NOTICE['en'].startswith('Sample data, not real')
+    assert all(word in SAMPLE_NOTICE['en'] for word in ('fees', 'ratings', 'reviews', 'Find support'))
+    assert SAMPLE_NOTICE['zh'].startswith('示例数据') and SAMPLE_NOTICE['ms'].startswith('Data contoh')

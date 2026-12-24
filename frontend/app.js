@@ -255,13 +255,11 @@ class ChatToolResult extends React.Component {
             _c.map((item, i) => h("div", { className: "agent-item", key: item.id || item.date || i },
                 h("strong", null, cleanDisplayLabel(item.title || item.name || item.date)),
                 item.type && h("p", null,
-                    item.city,
-                    " \u00B7 ",
-                    item.type,
-                    " \u00B7 ",
-                    item.stage),
-                item.demo !== undefined && h("p", null,
-                    h(Badge, { variant: item.verified ? 'verified' : 'neutral' }, item.verified ? 'Verified partner' : 'Directory listing')),
+                    // A stage left blank was not published, so it is left out rather than shown empty.
+                    [item.city, item.type, item.stage].filter(Boolean).flatMap((part, i) => i ? [" \u00B7 ", part] : [part])),
+                item.sample_label ? h("p", null, h(Badge, { variant: 'demo' }, item.sample_label))
+                    : item.demo !== undefined && h("p", null,
+                        h(Badge, { variant: item.verified ? 'verified' : 'neutral' }, item.verified ? 'Verified listing' : 'Directory listing')),
                 item.reason && h("p", null, item.reason),
                 item.description && h("p", null, item.description),
                 item.date && item.id && h("small", null,
@@ -522,13 +520,10 @@ class AgentPanel extends React.Component {
                             return h("div", { className: "agent-item", key: item.id || item.date || i },
                                 h("strong", null, cleanDisplayLabel(item.title || item.name || item.date)),
                                 item.type && h("p", null,
-                                    item.city,
-                                    " \u00B7 ",
-                                    item.type,
-                                    " \u00B7 ",
-                                    item.stage),
-                                item.demo !== undefined && item.kind !== 'tutorial' && h("p", null,
-                                    h(Badge, { variant: item.verified ? 'verified' : 'neutral' }, item.verified ? 'Verified partner' : 'Directory listing')),
+                                    [item.city, item.type, item.stage].filter(Boolean).flatMap((part, n) => n ? [" \u00B7 ", part] : [part])),
+                                item.sample_label ? h("p", null, h(Badge, { variant: 'demo' }, item.sample_label))
+                                    : item.demo !== undefined && item.kind !== 'tutorial' && h("p", null,
+                                        h(Badge, { variant: item.verified ? 'verified' : 'neutral' }, item.verified ? 'Verified listing' : 'Directory listing')),
                                 item.reason && h("p", null, item.reason),
                                 item.description && h("p", null, item.description), (_a = item.steps) === null || _a === void 0 ? void 0 :
                                 _a.map((step, n) => h("p", { key: n }, step)),
@@ -781,7 +776,9 @@ class App extends React.Component {
     loadHistory(user, circleId, profileId) { try {
         const raw = sessionStorage.getItem(this.historyKey(user, circleId, profileId));
         const data = raw ? JSON.parse(raw) : [];
-        return Array.isArray(data) ? data.filter((m) => m && (m.who === 'user' || m.who === 'assistant') && typeof m.text === 'string').slice(-30) : [];
+        // A restored message never offers again to send its question to the team.
+        return Array.isArray(data) ? data.filter((m) => m && (m.who === 'user' || m.who === 'assistant') && typeof m.text === 'string').slice(-30)
+            .map(({ share, asked, flagOpen, shareKey, ...m }) => m) : [];
     }
     catch (_e) {
         return [];
@@ -1207,7 +1204,7 @@ class App extends React.Component {
         catch (_e) { }
     }
     async saveChatTurn(id, question, reply) {
-        const { who, text, ...data } = reply;
+        const { who, text, share, asked, flagOpen, shareKey, ...data } = reply;
         let details = data;
         if (JSON.stringify(details).length > 50000) {
             const { documents, tool_result, log_draft, ...rest } = details;
@@ -1312,6 +1309,11 @@ class App extends React.Component {
                 documents: translated ? previousAssistant?.documents : result.documents,
                 memory_saved: result.memory_saved,
                 log_draft: result.log_draft,
+                // The offer to send a question no guide answers, and the question itself
+                // for "This didn't answer my question". Neither is saved with the chat.
+                share: result.share || null,
+                asked: text,
+                shareKey: conversationId + ':' + Date.now(),
             };
             this.setState(state => ({ chatLoading: false, chatMessages: [...state.chatMessages, reply] }));
             if (this.state.user) this.saveChatTurn(conversationId, text, reply);
@@ -1654,8 +1656,15 @@ class App extends React.Component {
                     topicButton('', 'All topics'), topics.map(t => topicButton(t, t)))),
             h("p", { id: "guide-results", className: "guide-count", tabIndex: -1, "aria-live": "polite" },
                 publicStatus === 'loading' ? 'Loading guides\u2026' : matches.length ? 'Showing ' + first + '\u2013' + (first + shown.length - 1) + ' of ' + matches.length + (matches.length === 1 ? ' guide' : ' guides') : 'No guides match your search.'),
-            matches.length === 0 && publicStatus !== 'loading' && h("button", { type: "button", className: "btn btn-outline small",
-                onClick: () => this.setState({ knowledgeQuery: '', knowledgeTopic: '', knowledgePage: 1 }) }, "Clear search and topic"),
+            matches.length === 0 && publicStatus !== 'loading' && h("div", { className: "guide-empty-actions" },
+                query && h("button", { type: "button", className: "btn btn-primary small", onClick: () => { const asked = knowledgeQuery.trim(); this.changeView('chat'); this.ask(asked); } },
+                    h(Icon, { name: "chat", size: 15 }), "Ask the care assistant"),
+                query && this.state.guideShareFor !== query && h("button", { type: "button", className: "btn btn-outline small", onClick: () => this.setState({ guideShareFor: query }) },
+                    "Ask the team to write a guide on this"),
+                h("button", { type: "button", className: "btn btn-outline small",
+                    onClick: () => this.setState({ knowledgeQuery: '', knowledgeTopic: '', knowledgePage: 1 }) }, "Clear search and topic")),
+            matches.length === 0 && query && this.state.guideShareFor === query && publicStatus !== 'loading'
+                && h(ShareQuestionCard, { key: query, question: knowledgeQuery.trim(), source: 'guide_search', memoryKey: 'guide:' + query, language: this.state.language }),
             h("ol", { className: "guide-grid", start: first || undefined }, shown.map(g => h("li", { key: g.id },
                 h("article", { className: "guide-card" },
                     h("p", { className: "guide-eyebrow" }, g.topic),
@@ -1972,6 +1981,7 @@ class App extends React.Component {
                     h("div", { className: "chat-speaker" }, m.who === 'assistant' ? h(BrandLogo, { size: 20 }) : ((_a = this.state.user) === null || _a === void 0 ? void 0 : cleanDisplayLabel(_a.name).charAt(0)) || 'U'),
                     h("div", { className: "chat-bubble" },
                         h("div", { className: "chat-text" }, m.text),
+                        m.share && h(ShareQuestionCard, { offer: m.share, memoryKey: m.shareKey, language: this.state.language }),
                         m.who === 'user' && this.state.user && h("button", { className: "btn btn-outline micro", onClick: () => this.draftFromMessage(m.text) }, "Prepare care record"),
                         m.log_draft && h(CareLogDraftCard, { draft: m.log_draft, onRefresh: () => this.refreshPrivate() }),
                         m.tool_result && h(ChatToolResult, { result: m.tool_result, language: m.tool_language || this.state.language, onRefresh: () => this.refreshPrivate() }),
@@ -2012,7 +2022,12 @@ class App extends React.Component {
                                     ? h("button", { type: "button", className: "citation-guide-link", title: "Read the full care guide", onClick: () => this.goToGuide(c.id) }, c.title)
                                     : c.title,
                                 /^https:\/\//.test(c.source) && h("a", { href: c.source, target: "_blank", rel: "noopener noreferrer" }, " Read original source"))),
-                            h("span", { className: "retrieval-note" }, m.mode === 'translation_llm' ? 'Sources from the previous answer' : m.mode === 'knowledge_search_llm' ? 'LLM generated from knowledge database documents' : m.mode === 'knowledge_search' ? 'Knowledge database document text' : m.mode === 'rag_llm' ? 'LLM generated with retrieved context' : m.mode === 'embedding_retrieval' ? 'Local BGE-M3 semantic retrieval' : 'Offline retrieval excerpts (LLM not configured)')))); }),
+                            h("span", { className: "retrieval-note" }, m.mode === 'translation_llm' ? 'Sources from the previous answer' : m.mode === 'knowledge_search_llm' ? 'LLM generated from knowledge database documents' : m.mode === 'knowledge_search' ? 'Knowledge database document text' : m.mode === 'rag_llm' ? 'LLM generated with retrieved context' : m.mode === 'embedding_retrieval' ? 'Local BGE-M3 semantic retrieval' : 'Offline retrieval excerpts (LLM not configured)')),
+                        m.who === 'assistant' && m.asked && !m.share && m.citations && m.citations.length > 0 && !m.translated_previous && h("button", {
+                            type: "button", className: "text-link chat-flag", "aria-expanded": !!m.flagOpen,
+                            onClick: () => this.setState(state => ({ chatMessages: state.chatMessages.map((x, j) => j === i ? { ...x, flagOpen: !x.flagOpen } : x) })) },
+                            "This didn't answer my question"),
+                        m.flagOpen && h(ShareQuestionCard, { question: m.asked, source: 'user_flagged', memoryKey: m.shareKey + ':flag', language: this.state.language }))); }),
                 chatLoading && h("div", { className: "chat-row assistant" },
                     h("div", { className: "chat-speaker" },
                         h(Icon, { name: "sparkles", size: 16 })),
@@ -2407,7 +2422,7 @@ class App extends React.Component {
                     h("span", null,
                         r.type,
                         " \u00B7 ",
-                        r.stage)),
+                        r.stage || 'Stages accepted: not published')),
                 h("div", null,
                     h(Icon, { name: "file", size: 17 }),
                     h("span", null, sourceHost(r.source)

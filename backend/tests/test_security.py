@@ -379,18 +379,30 @@ def test_malaysian_pii_redaction_before_external_deepseek_llm_and_unanswered_que
     assert '[REDACTED_MY_PHONE]' in serialized_outbound
     assert '[REDACTED_EMAIL]' in serialized_outbound
 
-    # Trigger an offline retrieval miss containing Malaysian PII and verify zero-identity unanswered queue
+    # An offline retrieval miss containing Malaysian PII offers, already scrubbed, to send the
+    # question to the team. Nothing is queued until the asker agrees.
     miss = client.post('/api/knowledge/ask', json={
         'question': 'zzzxxyyquux MyKad 550831-14-6123 tel 019-888 7766',
         'conversation_mode': 'tutorial',
         'use_llm': False,
     })
     assert miss.status_code == 200 and miss.json()['citations'] == []
+    offer = miss.json()['share']
+    assert '550831-14-6123' not in offer['question'] and '888 7766' not in offer['question']
 
     admin_token = client.post('/api/auth/login', json={'email': 'admin@demo.local', 'password': 'Demo12345!'}).json()['token']
     client.cookies.clear()
+    assert client.get('/api/admin/unanswered-questions', headers=auth_header(admin_token)).json() == []
+
+    # The client sends back the scrubbed text it was shown; the server scrubs it again anyway.
+    for text in (offer['question'], 'zzzxxyyquux MyKad 550831-14-6123 tel 019-888 7766'):
+        shared = client.post('/api/unanswered-questions', json={
+            'question': text, 'language': offer['language'], 'source': offer['source'],
+            'consent': True, 'notice_version': offer['notice_version'],
+        })
+        assert shared.status_code == 201
     queue = client.get('/api/admin/unanswered-questions', headers=auth_header(admin_token)).json()
-    assert len(queue) >= 1
+    assert len(queue) == 1 and queue[0]['times_asked'] == 2 and queue[0]['consented'] is True
     top = queue[0]
     assert top['pii_redacted'] is True
     assert '550831-14-6123' not in top['redacted_question']

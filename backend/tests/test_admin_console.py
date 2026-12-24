@@ -50,13 +50,13 @@ def test_admin_cannot_create_join_or_read_care_circles(client):
 
 
 def test_unanswered_questions_are_anonymous_and_grouped(client):
-    from backend.app import SessionLocal, UnansweredQuestion, User, record_unanswered_question
+    from backend.app import SessionLocal, UnansweredQuestion, User, store_shared_question
     with SessionLocal() as db, db.begin():
         caregiver = db.query(User).filter_by(email='caregiver@demo.local').one()
         question = 'Can Sarah take Madam Aida to the Penang ferry? Call me on 012-345 6789'
-        record_unanswered_question(db, question, 'en', 'retrieval_only', caregiver)
-        record_unanswered_question(db, question.upper(), 'en', 'retrieval_only', caregiver)
-        record_unanswered_question(db, 'zzz ferry rules for dementia?', 'en', 'retrieval_only', None)
+        store_shared_question(db, question, 'en', 'retrieval_only', caregiver)
+        store_shared_question(db, question.upper(), 'en', 'retrieval_only', caregiver)
+        store_shared_question(db, 'zzz ferry rules for dementia?', 'en', 'retrieval_only', None)
     with SessionLocal() as db:
         rows = db.query(UnansweredQuestion).filter(UnansweredQuestion.redacted_question.contains('ferry')).all()
     assert len(rows) == 2
@@ -70,6 +70,7 @@ def test_unanswered_questions_are_anonymous_and_grouped(client):
     assert item['times_asked'] == 2 and item['pii_redacted'] is True
     assert len(item['created_at']) == 10 and len(item['last_asked']) == 10  # day only
     assert not {'user_id', 'circle_id', 'ip', 'email', 'question_hash'} & set(item)
+    assert item['consented'] is True
     assert queue[0]['times_asked'] >= queue[-1]['times_asked']  # most asked first
 
     caregiver = sign_in(client, 'caregiver@demo.local')
@@ -113,10 +114,10 @@ def test_question_status_remark_and_counts(client):
 
 
 def test_questions_can_be_deleted_for_good(client):
-    from backend.app import SessionLocal, UnansweredQuestion, record_unanswered_question
+    from backend.app import SessionLocal, UnansweredQuestion, store_shared_question
     with SessionLocal() as db, db.begin():
         for text in ('zzz delete me one', 'zzz delete me two', 'zzz keep me'):
-            record_unanswered_question(db, text, 'en', 'retrieval_only', None)
+            store_shared_question(db, text, 'en', 'retrieval_only', None)
     admin = sign_in(client, 'admin@demo.local')
     caregiver = sign_in(client, 'caregiver@demo.local')
     rows = {q['redacted_question']: q['id'] for q in client.get('/api/admin/unanswered-questions?status=all', headers=admin).json() if q['redacted_question'].startswith('zzz ')}
@@ -143,7 +144,7 @@ def test_questions_can_be_deleted_for_good(client):
 
 
 def test_preview_signs_in_to_a_demo_caregiver_account(client):
-    from backend.app import PREVIEW_EMAIL, SessionLocal, UnansweredQuestion, record_unanswered_question, User
+    from backend.app import PREVIEW_EMAIL, SessionLocal, UnansweredQuestion, store_shared_question, User
     admin = sign_in(client, 'admin@demo.local')
     caregiver = sign_in(client, 'caregiver@demo.local')
     assert client.post('/api/admin/preview-session', headers=caregiver).status_code == 403
@@ -166,7 +167,7 @@ def test_preview_signs_in_to_a_demo_caregiver_account(client):
     # Questions asked while previewing are not queued for review.
     with SessionLocal() as db, db.begin():
         account = db.query(User).filter_by(email=PREVIEW_EMAIL).one()
-        record_unanswered_question(db, 'zzz preview only question', 'en', 'retrieval_only', account)
+        store_shared_question(db, 'zzz preview only question', 'en', 'retrieval_only', account)
     with SessionLocal() as db:
         assert db.query(UnansweredQuestion).filter(UnansweredQuestion.redacted_question.contains('preview only')).count() == 0
 

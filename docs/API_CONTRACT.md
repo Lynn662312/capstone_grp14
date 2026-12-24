@@ -137,6 +137,9 @@ Refresh it with `python scripts/export_openapi.py` when API routes/models change
 | GET | `/api/resources` |
 | GET | `/api/resources/options` |
 | PATCH | `/api/tasks/{task_id}` |
+| POST | `/api/unanswered-questions` |
+| POST | `/api/unanswered-questions/preview` |
+| POST | `/api/unanswered-questions/withdraw` |
 
 `GET /api/admin/metrics` is also available to admins but intentionally omitted
 from OpenAPI. The UI is served at `/`, with assets under `/static` and API
@@ -159,6 +162,39 @@ PDPA export (`chat_history`) and account erasure.
 
 Another user's chat returns 404. Limits: 200 chats per user, 400 messages per
 chat, 8,000 characters per message, about 60 KB of `data` per message.
+
+## Questions no guide answers
+
+A question is only sent to the CareBridge team when the asker reads why and
+agrees, each time. The full design, mapped to the PDPA 2010 principles and the
+ACM Code of Ethics, is in
+[security/UNANSWERED_QUESTIONS_PRIVACY.md](security/UNANSWERED_QUESTIONS_PRIVACY.md).
+
+- When retrieval finds no guide (`knowledge_search` miss, `embedding_retrieval`
+  below `EMBEDDING_MIN_SIMILARITY`, default 0.53, or `retrieval_only` miss),
+  `POST /api/knowledge/ask` returns `unanswered: true` and a `share` offer
+  `{question, redacted, source, language, notice_version}`. Nothing is stored.
+  `question` is already scrubbed (see below) and at most 1,000 characters.
+- `POST /api/unanswered-questions/preview` with `{question, language, source}`
+  returns the same offer for a question asked elsewhere, such as a Care guides
+  search with no results (`guide_search`) or "This didn't answer my question"
+  (`user_flagged`). It stores nothing; 422 if under 3 characters remain.
+- `POST /api/unanswered-questions` with `{question, language, source,
+  consent: true, notice_version}` stores it (201) and returns `{saved: true,
+  receipt, question}`. 422 without `consent: true`; 409 if `notice_version`
+  is not the current notice (`uq-2026-12`), so a stale page has to show the
+  new notice first; 429 after 10 sends an hour from one IP. The preview
+  caregiver account gets `{saved: false, preview: true}`. The text is scrubbed
+  again on the server whatever the client sends.
+- `receipt` is shown to the page once and only its SHA-256 is stored, for 24
+  hours. `POST /api/unanswered-questions/withdraw` with `{receipt}` takes the
+  question back: it lowers `times_asked`, or deletes the row if this was the
+  only ask, and returns `{withdrawn: true}`; 404 once used or expired.
+- Stored: the scrubbed question, language, source, how many times it was asked,
+  the first and last day it was asked, and the notice version agreed to.
+  Not stored: the account, care circle, person cared for, IP address, session,
+  exact time, or any link from the receipt to a person. Rows are deleted 365
+  days after they were last asked.
 
 ## Care guides
 
@@ -219,9 +255,19 @@ the preview too.
   `{"reviewed": true}` records that a clinician checked a guide; any edit
   clears it. The care methods from `data/mock/tutorials.jsonl` are read only.
 - **Service listings.** Caregivers, the directory map, the care navigator and
-  the assistant's facility search see only listings that are verified or
-  marked `demo` (the sample listings); a listing an administrator adds stays
-  hidden until it is verified. `GET /api/admin/resources` lists every listing
+  the care agent's service search see only verified listings; a listing an
+  administrator adds, or one imported on startup, stays hidden until it is
+  verified. Sample listings (`demo`) left in older databases are never shown.
+  On startup the real Selangor services in `data/services/selangor_services.json`
+  (each with its source page; map points © OpenStreetMap contributors, ODbL)
+  are added once each, keyed by `import_key`. Most arrive pending; for the
+  prototype, entries marked `verified_in_prototype` arrive verified with
+  `verified_by` null, which the admin console shows as "Verified in the prototype
+  data", and the import's audit event carries `verified`. A listing
+  that was imported before is never re-added or overwritten, even if an
+  administrator removed or edited it. `stage` is `""` when the provider does not
+  publish which dementia stages it accepts; a `stage` filter keeps those
+  listings, and the default for a new listing is `""`. `GET /api/admin/resources` lists every listing
   that is not removed, pending ones included, with `verified_at` (UTC) and
   `verified_by` (the administrator's name, or "A former administrator").
   `POST` and `PUT /api/admin/resources/...` take `state` (one of the 13 states
@@ -234,9 +280,10 @@ the preview too.
   verified it and when; `false` clears both. `GET /api/admin/overview` also
   returns `pending_resources` and `verified_selangor`. Locations are plain
   coordinates, not PostGIS; the new columns are added on startup.
-- **Unanswered questions.** When the assistant finds no matching guide, the
-  question is stored for review without the account, circle, IP address or
-  session. Before storing, MyKad numbers, phone numbers, emails and addresses
+- **Unanswered questions.** Questions arrive only when the asker agrees to send
+  them (see [Questions no guide answers](#questions-no-guide-answers)), without
+  the account, circle, IP address or session. Before storing, MyKad numbers,
+  phone numbers, emails and addresses
   are replaced with `[REDACTED_…]`, and the asker's own name and the names of
   the people in their care circles with `[NAME]`. Repeats of a question still
   under review (matched by a SHA-256 of the scrubbed text) raise `times_asked`
@@ -246,7 +293,8 @@ the preview too.
   `GET /api/admin/unanswered-questions?status=review|done|removed|all` lists
   them, most asked first, as `{id, redacted_question, language, source_mode,
   reason, pii_redacted, times_asked, status, remark, knowledge_id, resolved,
-  created_at, last_asked}` (dates as `YYYY-MM-DD`); without `status` it lists
+  consented, created_at, last_asked}` (dates as `YYYY-MM-DD`). `consented` is
+  false for rows recorded before permission was asked. Without `status` it lists
   `review`. `GET /api/admin/unanswered-questions/counts` returns
   `{review, done, removed, all}`.
   `PATCH /api/admin/unanswered-questions/{id}` takes any of `{"status",
@@ -306,6 +354,24 @@ Resources expose fields such as `name`, `city`, `state`, `type`, `stage`,
 `website`, `latitude`, `longitude`, `verified`, `verified_on` (the day it was
 verified, in Malaysian time, or `null`), `demo`, and `source`; filters use
 `search`, `city`, `type`, `stage`.
+The assistant's care-facility answers (`/api/knowledge/ask`,
+`/api/assistant/chat`) and `/api/care-services/recommend` search the verified
+listings first, by the service types and places the question names. A match
+returns `tool_result` with `verified_listings: true`, `sample_data: false`,
+`items` in the resource shape above, `count`, `verified_total`,
+`service_types`, `facility_filters` (kept for follow-up questions) and
+`unpublished_filters`: requested filters such as budget or rating that a
+verified listing cannot answer, which the answer names instead of applying.
+These answers are built from the listings alone, never by the model.
+Only when no verified listing matches do they fall back to the 50 invented
+facilities in `data/mock/facilities.jsonl`, which `/api/facilities-map` also
+serves. The answer then opens with a sentence saying no verified service
+matched, followed by `sample_notice`. Each sample facility carries
+`sample_label: "Sample data, not real"`, the tool result carries
+`sample_data: true`, `verified_count: 0` and `verified_total`, and fees and
+ratings in answers are called sample fees and sample ratings. The sample
+directory has no clinics or support groups, so a request for those gets only the
+no-match sentence.
 `/api/knowledge` and `/api/knowledge/ask` serve current tutorials/retrieval, not
 the draft’s `/articles` and `/ai/chat` schemas. Circles include authorized
 members, tasks and logs. Tasks currently use `done` and `due_date`.

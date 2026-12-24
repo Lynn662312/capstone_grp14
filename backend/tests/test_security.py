@@ -842,7 +842,7 @@ def test_hibp_k_anonymity_rejects_compromised_password(monkeypatch):
         captured['kwargs'] = kwargs
         return httpx.Response(
             200,
-            text=f'{digest[5:]}:42\\r\\n0000000000000000000000000000000000000000:1',
+            text=f'{digest[5:]}:42\r\n0000000000000000000000000000000000000000:1',
             request=httpx.Request('GET', url),
         )
 
@@ -863,7 +863,7 @@ def test_hibp_k_anonymity_does_not_reject_unlisted_password(monkeypatch):
     def fake_get(url, **kwargs):
         return httpx.Response(
             200,
-            text='A' * 35 + ':7\\r\\n',
+            text='A' * 35 + ':7\r\n',
             request=httpx.Request('GET', url),
         )
 

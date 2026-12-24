@@ -115,20 +115,25 @@ def seed_recent_status(db, marker, name, today):
     print(name + ': added 3 fictional recent medication and incident records')
 
 
+def seed_all(session_factory=None, recent_status=False):
+    """Import every family demo. Safe to repeat; the app also calls this at startup."""
+    people = {person['patient_id']: person for person in load(ROOT / 'data/evaluation/patients_eval.jsonl')}
+    events = load(ROOT / 'data/evaluation/patient_history_eval.jsonl')
+    today = date.today()
+    with (session_factory or SessionLocal)() as db:
+        for name, email, patient_id in SEEDS:
+            history = [event for event in events if event['patient_id'] == patient_id]
+            marker = seed_family(db, name, email, people[patient_id], history)
+            if recent_status and marker is not None:
+                seed_recent_status(db, marker, name, today)
+
+
 def main(argv=()):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--recent-status', action='store_true', help='Add fictional medication and incident records.')
     args = parser.parse_args(argv)
-    people = {person['patient_id']: person for person in load(ROOT / 'data/evaluation/patients_eval.jsonl')}
-    events = load(ROOT / 'data/evaluation/patient_history_eval.jsonl')
-    today = date.today()
     initialize_schema()
-    with SessionLocal() as db:
-        for name, email, patient_id in SEEDS:
-            history = [event for event in events if event['patient_id'] == patient_id]
-            marker = seed_family(db, name, email, people[patient_id], history)
-            if args.recent_status and marker is not None:
-                seed_recent_status(db, marker, name, today)
+    seed_all(recent_status=args.recent_status)
 
 
 if __name__ == '__main__':

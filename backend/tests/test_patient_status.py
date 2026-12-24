@@ -1,4 +1,4 @@
-from datetime import date, timedelta
+from datetime import timedelta
 import json
 
 import pytest
@@ -6,6 +6,8 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
+# The server dates care logs in Malaysia time, so the tests must too.
+from backend.care_schedule import today_local
 
 @pytest.fixture
 def status_client(tmp_path, monkeypatch):
@@ -51,7 +53,7 @@ def create_circle(client, headers, recipient):
 
 
 def create_log(client, headers, circle_id, days_ago=0, **fields):
-    observed_at = (date.today() - timedelta(days=days_ago)).isoformat()
+    observed_at = (today_local() - timedelta(days=days_ago)).isoformat()
     response = client.post(f'/api/circles/{circle_id}/logs', headers=headers, json={
         'date': observed_at, **fields,
     })

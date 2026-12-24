@@ -1,6 +1,9 @@
 from datetime import date, timedelta
 import json
 
+# The server reads "today" and "tomorrow" in Malaysia time, so the tests must too.
+from backend.care_schedule import today_local
+
 from backend.tests.test_patient_status import create_circle, create_log, register, status_client
 
 
@@ -151,7 +154,7 @@ def test_availability_confirmation_can_prepare_plan_and_handover_in_same_workflo
     visitor = register(client, 'Visitor')
     circle = create_circle(client, owner, 'Aida')
     observed = create_log(client, owner, circle, days_ago=1, notes='Fictional handover observation')
-    day = date.today().isoformat()
+    day = today_local().isoformat()
     schedule = {'start': day, 'end': day}
     question = f'I am unavailable on {day} from 9 am to 12 pm. Please replan the roster and give me the handover.'
     reply = chat(client, owner, question, circle_id=circle, schedule=schedule)
@@ -181,7 +184,7 @@ def test_chat_availability_preserves_existing_blocks_and_leaves_unmentioned_days
     client, _ = status_client
     owner = register(client, 'Owner')
     circle = create_circle(client, owner, 'Aida')
-    today = date.today()
+    today = today_local()
     tomorrow = (today + timedelta(days=1)).isoformat()
     later = (today + timedelta(days=2)).isoformat()
     previous = {'date': tomorrow, 'start_time': '16:00', 'end_time': '17:00'}

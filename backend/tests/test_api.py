@@ -155,6 +155,28 @@ def test_facility_map_chat_answer_says_the_facilities_are_sample_data(client):
     assert 'clinics in Penang' in clinic['answer'] and 'Sample data' not in clinic['answer']
 
 
+def test_family_demo_accounts_ready_at_startup(client):
+    # The login page's family demo buttons work without running the seed script by hand.
+    for email in ('family.sleep@demo.local', 'family.bathing@demo.local', 'family.repetition@demo.local'):
+        circles = client.get('/api/circles', headers=sign_in(client, email)).json()
+        assert len(circles) == 1 and circles[0]['patient']['synthetic']
+
+
+def test_family_demo_startup_seed_respects_demo_seed_off(tmp_path, monkeypatch):
+    import backend.app as module
+    from sqlalchemy import create_engine, func, select
+    from sqlalchemy.orm import sessionmaker
+    engine = create_engine('sqlite:///' + str(tmp_path / 'off.db'), connect_args={'check_same_thread': False})
+    monkeypatch.setattr(module, 'engine', engine)
+    monkeypatch.setattr(module, 'SessionLocal', sessionmaker(bind=engine))
+    monkeypatch.setattr(module, 'DEMO_SEED', False)
+    module.initialize_schema()
+    module.seed_family_demos()
+    with module.SessionLocal() as db:
+        assert db.scalar(select(func.count()).select_from(module.User)) == 0
+    engine.dispose()
+
+
 def test_navigation_and_rag_retrieval(client):
     result = client.get('/api/navigation?stage=Moderate&need=Safety%20at%20home')
     assert result.status_code == 200
@@ -522,10 +544,10 @@ def test_agent_authorization_and_ordinary_chat(client):
 
 
 def test_agent_records_comparison_and_task_confirmation(client):
-    from datetime import date, timedelta
+    from backend.care_schedule import today_local
     owner=sign_in(client,'caregiver@demo.local')
     circle=client.get('/api/circles',headers=owner).json()[0]['id']
-    today=date.today().isoformat()
+    today=today_local().isoformat()
     payload={'date':today,'mood':'Calm','meals':'Breakfast','vitals':'private vitals','behaviors':'awake at night','activities':'Walk','notes':'sleep problem'}
     assert client.post(f'/api/circles/{circle}/logs',headers=owner,json=payload).status_code==200
     summary=client.post('/api/agent/run',headers=owner,json={'question':'summary','action':'summary','circle_id':circle}).json()
@@ -656,7 +678,8 @@ def test_family_demo_seed_edit_and_draft_security(client,monkeypatch):
     bathing=sign_in(client,'family.bathing@demo.local')
     admin=sign_in(client,'admin@demo.local')
     circle=client.get('/api/circles',headers=sleep).json()[0]
-    assert circle['patient']['synthetic'] and len(circle['logs'])==3
+    # Startup already imported 3 history logs and 3 recent-status logs; the script call above kept them.
+    assert circle['patient']['synthetic'] and len(circle['logs'])==6
     assert len(client.get('/api/circles',headers=bathing).json())==1
     log=circle['logs'][0]
     updated={k:log[k] for k in ('date','mood','meals','vitals','behaviors','activities','notes')}

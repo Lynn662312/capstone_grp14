@@ -482,7 +482,7 @@ const adminConsoleTranslationsV5 = [
     ['Listing not found', 'Senarai tidak dijumpai', '找不到该机构'],
     ['It may have been removed. Go back to the list of service listings.', 'Ia mungkin telah dibuang. Kembali ke senarai perkhidmatan.', '它可能已被移除。请返回服务机构列表。'],
     ['Loading listing\u2026', 'Memuatkan senarai\u2026', '正在加载机构\u2026'],
-    ['This is a sample listing for demonstrations, so it cannot be verified. Add real services checked against a public source instead.', 'Ini ialah senarai contoh untuk demonstrasi, jadi ia tidak boleh disahkan. Tambah perkhidmatan sebenar yang disemak dengan sumber awam.', '这是用于演示的示例机构，无法核实。请添加已对照公开来源检查过的真实服务。'],
+    ['This is an invented sample listing, so it cannot be verified and caregivers do not see it. You can remove it.', 'Ini ialah senarai contoh rekaan, jadi ia tidak boleh disahkan dan penjaga tidak melihatnya. Anda boleh membuangnya.', '这是虚构的示例机构，无法核实，照护者也看不到。你可以将其移除。'],
     ['This listing is verified. If you save changes, caregivers stop seeing it until someone verifies it again.', 'Senarai ini telah disahkan. Jika anda menyimpan perubahan, penjaga tidak akan melihatnya sehingga ia disahkan semula.', '该机构已核实。如果保存修改，在重新核实之前照护者将看不到它。'],
     ['Listing details', 'Butiran senarai', '机构信息'],
     ['Service name', 'Nama perkhidmatan', '服务名称'],
@@ -547,7 +547,7 @@ const adminConsoleTranslationsV5 = [
     ['listings are waiting for verification.', 'senarai sedang menunggu pengesahan.', '个机构等待核实。'],
     ['verified service in Selangor.', 'perkhidmatan disahkan di Selangor.', '个已核实的雪兰莪服务。'],
     ['verified services in Selangor.', 'perkhidmatan disahkan di Selangor.', '个已核实的雪兰莪服务。'],
-    ['Caregivers see verified listings and the sample listings, but not listings waiting for verification.', 'Penjaga melihat senarai yang disahkan dan senarai contoh, tetapi bukan senarai yang menunggu pengesahan.', '照护者能看到已核实的机构和示例机构，但看不到等待核实的机构。'],
+    ['Caregivers see only verified listings.', 'Penjaga hanya melihat senarai yang disahkan.', '照护者只能看到已核实的机构。'],
     ['By {name}, {date}', 'Oleh {name}, {date}', '{name}，{date}'],
     ['Verified by {name} on {date}. Caregivers see \u201CChecked by CareBridge\u201D with the date.', 'Disahkan oleh {name} pada {date}. Penjaga melihat \u201CDisemak oleh CareBridge\u201D bersama tarikhnya.', '由 {name} 于 {date} 核实。照护者会看到\u201CCareBridge 核实日期\u201D。'],
     ['an administrator', 'seorang pentadbir', '一位管理员'],
@@ -578,3 +578,21 @@ const mobileNavTranslations = [
     ['Sign out everywhere', 'Log keluar di semua tempat', '全部退出'],
 ];
 for (const [en, ms, zh] of mobileNavTranslations) dictionary[en] = {ms, zh};
+
+// Real Selangor listings, unpublished care stages, and labels for invented sample data.
+const serviceDirectoryTranslations = [
+    ['Residential Care', 'Penjagaan Kediaman', '住宿护理'],
+    ['Not published', 'Tidak diterbitkan', '未公布'],
+    ['Stage not published', 'Tahap tidak diterbitkan', '未公布接收阶段'],
+    ['Stages accepted: not published', 'Tahap yang diterima: tidak diterbitkan', '接收的失智症阶段：未公布'],
+    ['Verified listing', 'Senarai disahkan', '已核实机构'],
+    ['Sample data, not real', 'Data contoh, bukan sebenar', '示例数据，并非真实'],
+    ['City centres:', 'Pusat bandar:', '城市中心：'],
+    ['Service locations:', 'Lokasi perkhidmatan:', '服务位置：'],
+    ['Added a real service from the checked list, waiting for verification', 'Menambah perkhidmatan sebenar daripada senarai yang disemak, menunggu pengesahan', '从已核对的清单添加真实服务，等待核实'],
+    ['Added a real service from the checked list, verified in the prototype data', 'Menambah perkhidmatan sebenar daripada senarai yang disemak, disahkan dalam data prototaip', '从已核对的清单添加真实服务，已在原型数据中核实'],
+    ['Verified in the prototype data on {date}, not by an administrator here. Caregivers see \u201CChecked by CareBridge\u201D with the date.', 'Disahkan dalam data prototaip pada {date}, bukan oleh pentadbir di sini. Penjaga melihat \u201CDisemak oleh CareBridge\u201D dengan tarikhnya.', '已于 {date} 在原型数据中核实，并非由此处的管理员核实。照护者会看到\u201CCareBridge 核实日期\u201D。'],
+    ['Verified in the prototype data, {date}', 'Disahkan dalam data prototaip, {date}', '已在原型数据中核实，{date}'],
+    ['Service listings with their location, source and verification', 'Senarai perkhidmatan dengan lokasi, sumber dan pengesahan', '服务列表及其位置、来源和核实状态'],
+];
+for (const [en, ms, zh] of serviceDirectoryTranslations) dictionary[en] = {ms, zh};

@@ -36,6 +36,7 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, sessionmaker, Session
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from backend.facility_directory import (
+    SAMPLE_NOTICE as FACILITY_SAMPLE_NOTICE,
     FacilitySearch, infer_facility_filters, looks_like_facility_search, router as facility_map_router, search_facilities,
 )
 from backend import patient_status
@@ -43,6 +44,7 @@ from backend.transactions import locked_row, write_transaction
 from backend.care_memory import register_memory
 from backend.care_schedule import register_schedule
 from backend.care_service_agent import register_care_service_agent
+from backend import verified_services
 from backend.assistant import register_assistant
 from backend.chat_history import register_chat_history
 from backend.observability import tracer, operation, requests, request_duration, metrics_payload, log
@@ -162,6 +164,8 @@ class Resource(Base):
     # Who verified the listing against its source, and when. Cleared when it is edited.
     verified_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
     verified_by: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    # Set for listings added from data/services: the entry's key, so each is added only once.
+    import_key: Mapped[str] = mapped_column(String(80), default='', server_default='')
 
 class Knowledge(Base):
     __tablename__ = 'knowledge'
@@ -354,7 +358,8 @@ class ResourceIn(BaseModel):
     address: str = Field(default='', max_length=250)
     description: str = ''
     phone: str = Field(default='', max_length=60)
-    stage: str = Field(default='All stages', max_length=35)
+    # Empty means the provider does not publish which dementia stages it accepts.
+    stage: str = Field(default='', max_length=35)
     source: str = Field(default='', max_length=255)
     state: str = Field(default='', max_length=40)
     website: str = Field(default='', max_length=255)
@@ -724,10 +729,16 @@ def res_out(r: Resource):
 
 
 def public_listing():
-    """The listings caregivers see: verified ones, plus the sample listings shipped
-    for demonstrations (labelled as samples). A listing an administrator adds or
-    edits stays hidden until an administrator verifies it."""
-    return and_(Resource.deleted.is_(False), or_(Resource.verified.is_(True), Resource.demo.is_(True)))
+    """The listings caregivers see: only those an administrator verified against
+    a source. A listing that is added, imported or edited stays hidden until it is
+    verified. Sample listings from older demo databases are never shown."""
+    return and_(Resource.deleted.is_(False), Resource.verified.is_(True), Resource.demo.is_(False))
+
+
+def stage_matches(stage: str):
+    """Listings for a care stage: those naming it or all stages, and those whose
+    provider does not publish which stages it accepts (shown as not published)."""
+    return or_(Resource.stage == stage, Resource.stage == 'All stages', Resource.stage == '')
 
 
 def guide_citations(doc: Knowledge) -> list[dict]:
@@ -1349,7 +1360,7 @@ def resources(search: str = '', city: str = '', type: str = '', stage: str = '',
         stmt = stmt.where(or_(Resource.name.ilike(term), Resource.description.ilike(term), Resource.type.ilike(term), Resource.city.ilike(term)))
     if city and city != 'All locations': stmt = stmt.where(Resource.city == city)
     if type and type != 'All types': stmt = stmt.where(Resource.type == type)
-    if stage and stage != 'All stages': stmt = stmt.where(or_(Resource.stage == stage, Resource.stage == 'All stages'))
+    if stage and stage != 'All stages': stmt = stmt.where(stage_matches(stage))
     return [res_out(r) for r in db.scalars(stmt.order_by(Resource.name)).all()]
 
 
@@ -1973,29 +1984,44 @@ async def status_chat_result(db: Session, user: User | None, circle_id: int | No
                             **{key: value for key, value in report.items() if key != 'answer'}}}
 
 
-def facility_map_chat_result(question: str, language: str, rewritten_query: str = '') -> dict:
+def facility_map_chat_result(question: str, language: str, rewritten_query: str = '', db: Session | None = None) -> dict:
     filters = infer_facility_filters(question)
     if rewritten_query:
         context_filters = infer_facility_filters(rewritten_query).model_dump(exclude_defaults=True)
         context_filters.update(filters.model_dump(exclude_defaults=True))
         filters = FacilitySearch(**context_filters)
+    # Real, admin-verified listings come first; the invented sample facilities are only a labelled fallback.
+    verified = verified_services.lookup(sys.modules[__name__], db, question, rewritten_query) if db is not None else None
+    if verified and verified['count']:
+        return {'answer': verified_services.verified_answer(language, verified, verified_services.unpublished_filters(filters)),
+                'mode': 'agent_tool', 'citations': [], 'response_language': language,
+                'tool_result': verified_services.tool_result(verified, filters)}
+    lead = verified_services.no_match_sentence(language, verified) + '\n\n' if verified else ''
+    if verified and not verified_services.sample_fits(verified):
+        # The sample directory has no clinics or support groups, so it has nothing to show instead.
+        return {'answer': lead.strip(), 'mode': 'agent_tool', 'citations': [], 'response_language': language,
+                'tool_result': {**verified_services.tool_result(verified, filters), 'verified_listings': False}}
     with operation('agent.facility_map'):
         results = search_facilities(filters)
     count = len(results)
     if count:
         answer = {
-            'en': f'I found {count} matching care facilities. Open the map to see their locations, estimated monthly fees and reviews.',
-            'zh': f'找到了 {count} 家符合条件的照护机构。打开地图可查看位置、月费估算和评价。',
-            'ms': f'Saya menjumpai {count} kemudahan penjagaan yang sepadan. Buka peta untuk melihat lokasi, anggaran bulanan dan ulasan.',
+            'en': f'I found {count} matching sample care {"facility" if count == 1 else "facilities"}.',
+            'zh': f'找到了 {count} 家符合条件的示例照护机构。',
+            'ms': f'Saya menjumpai {count} kemudahan penjagaan contoh yang sepadan.',
         }[language]
     else:
         answer = {
-            'en': 'No care facilities match these filters. Open the map to adjust the filters.',
-            'zh': '没有照护机构符合这些条件。可以在地图上调整筛选。',
-            'ms': 'Tiada kemudahan penjagaan sepadan dengan penapis ini. Buka peta untuk melaraskan penapis.',
+            'en': 'No sample care facilities match these filters.',
+            'zh': '没有示例照护机构符合这些条件。',
+            'ms': 'Tiada kemudahan penjagaan contoh sepadan dengan penapis ini.',
         }[language]
+    # The facility directory is invented, fees and reviews included, so the answer says so before any result.
+    answer = lead + FACILITY_SAMPLE_NOTICE[language] + '\n\n' + answer
     return {'answer': answer, 'mode': 'agent_tool', 'citations': [], 'response_language': language,
-            'tool_result': {'tool': 'facilities', 'items': [row.model_dump() for row in results[:6]],
+            'tool_result': {'tool': 'facilities', 'sample_data': True, 'sample_notice': FACILITY_SAMPLE_NOTICE[language],
+                            'verified_count': 0, 'verified_total': verified['total'] if verified else None,
+                            'items': [row.model_dump() for row in results[:6]],
                             'count': count, 'city': filters.city.title(),
                             'facility_filters': filters.model_dump(exclude_defaults=True)}}
 
@@ -2117,7 +2143,7 @@ async def answer_knowledge(
     previous_status = next((turn for turn in reversed(effective_history) if turn.role == 'assistant'), None)
     status_translation = (previous_status and previous_status.tool_name == 'patient_status'
                           and patient_status.LANGUAGE_ONLY.fullmatch(data.question))
-    facility_lookup = looks_like_facility_search(data.question)
+    facility_lookup = looks_like_facility_search(data.question) or verified_services.looks_like_service_search(data.question)
     if not (data.knowledge_id or selected_guide) and (
         status_translation or (patient_status.is_status_lookup(data.question) and not facility_lookup)
     ):
@@ -2130,7 +2156,7 @@ async def answer_knowledge(
     if not (data.knowledge_id or selected_guide) and facility_lookup:
         language = patient_status.pick_language(data.question, [turn.content for turn in effective_history if turn.role == 'user'],
                                                 data.response_language)
-        return facility_map_chat_result(data.question, language)
+        return facility_map_chat_result(data.question, language, db=db)
     previous_care_question = next((turn.content for turn in reversed(effective_history) if turn.role == 'user' and has_care_terms(turn.content)), None) if FOLLOW_UP.fullmatch(data.question) else None
     response_language = data.response_language
     rewritten_query = ''
@@ -2207,7 +2233,7 @@ async def answer_knowledge(
         return await status_chat_result(db, user, effective_circle_id, data, rewritten_query or data.question,
                                         effective_history, response_language)
     if selected_tool == 'facilities':
-        return facility_map_chat_result(data.question, response_language or 'en', rewritten_query)
+        return facility_map_chat_result(data.question, response_language or 'en', rewritten_query, db)
     if data.use_llm and selected_tool == 'translate_record':
         if not user: raise HTTPException(401,'Please sign in to translate a care record')
         # A model decision alone cannot authorize sharing database contents.
@@ -2578,7 +2604,7 @@ async def execute_agent_tool(data: AgentRequest, db: Session, user: User):
             if city: stmt=stmt.where(func.lower(Resource.city)==city.casefold())
             if service: stmt=stmt.where(Resource.type==service)
             if circle and circle.stage in ('Mild','Moderate','Severe'):
-                stmt=stmt.where(or_(Resource.stage==circle.stage, Resource.stage=='All stages'))
+                stmt=stmt.where(stage_matches(circle.stage))
             found=db.scalars(stmt.order_by(Resource.name).limit(20)).all()
             ratings={x.item_id:x.rating for x in db.scalars(select(AgentFeedback).where(AgentFeedback.user_id==user.id, AgentFeedback.kind=='resource')).all()}
             found=sorted(found, key=lambda r: {'helpful':-1,'not_helpful':1}.get(ratings.get(str(r.id)),0))
@@ -2667,14 +2693,14 @@ def save_agent_feedback(data: AgentRating, db: Session = Depends(db_session), us
 @app.get('/api/navigation')
 def navigation(stage: str = 'Mild', need: str = 'General support', db: Session = Depends(db_session)):
     categories = {
-        'Finding services': ['Day Care', 'Clinic', 'Community Support'],
-        'Daily care': ['Home Care', 'Day Care'],
+        'Finding services': ['Day Care', 'Clinic', 'Community Support', 'Respite Care', 'Home Care', 'Residential Care'],
+        'Daily care': ['Home Care', 'Day Care', 'Residential Care'],
         'Safety at home': ['Home Care', 'Community Support'],
         'Caregiver wellbeing': ['Community Support', 'Respite Care'],
         'General support': ['Community Support', 'Clinic', 'Day Care']
     }
     types = categories.get(need, categories['General support'])
-    resources = db.scalars(select(Resource).where(public_listing(), Resource.type.in_(types), or_(Resource.stage == stage, Resource.stage == 'All stages'))).all()
+    resources = db.scalars(select(Resource).where(public_listing(), Resource.type.in_(types), stage_matches(stage)).order_by(Resource.name)).all()
     docs = db.scalars(select(Knowledge).where(Knowledge.deleted.is_(False), or_(Knowledge.stage == stage, Knowledge.stage == 'All stages'))).all()
     selected = [d for d in docs if need.lower().split(' ')[0] in (d.topic + ' ' + d.title).lower()]
     return {'stage': stage, 'need': need, 'resources': [res_out(r) for r in resources][:5],
@@ -3889,6 +3915,7 @@ def initialize_schema():
             'longitude': 'DOUBLE PRECISION',
             'verified_at': 'TIMESTAMP',
             'verified_by': 'INTEGER',
+            'import_key': "VARCHAR(80) NOT NULL DEFAULT ''",
         },
         'knowledge': {'deleted': 'BOOLEAN NOT NULL DEFAULT FALSE', 'seed_title': 'VARCHAR(170)', 'citations': "TEXT NOT NULL DEFAULT '[]'"},
         'unanswered_questions': {
@@ -3914,6 +3941,9 @@ def initialize_schema():
                 for name, definition in columns.items():
                     if name not in existing:
                         connection.exec_driver_sql(f'ALTER TABLE {table} ADD COLUMN {name} {definition}')
+        # Each imported listing is added once, even if two servers start together.
+        connection.exec_driver_sql("CREATE UNIQUE INDEX IF NOT EXISTS ux_resources_import_key "
+                                   "ON resources (import_key) WHERE import_key <> ''")
 
 
 def group_unanswered_questions():
@@ -3940,9 +3970,53 @@ def group_unanswered_questions():
                 open_by_hash[row.question_hash] = row
 
 
+PUBLIC_LISTINGS = ROOT / 'data' / 'services' / 'selangor_services.json'
+
+
+def public_listing_entries() -> list[dict]:
+    """The real services in data/services, checked like an administrator's entry."""
+    data = json.loads(PUBLIC_LISTINGS.read_text(encoding='utf-8'))
+    entries = []
+    for item in data['listings']:
+        fields = {key: item[key] for key in ResourceIn.model_fields if key in item}
+        try:
+            values = listing_values(ResourceIn(**fields))
+        except HTTPException as error:
+            raise ValueError(f"{PUBLIC_LISTINGS.name}: {item.get('key')}: {error.detail}") from None
+        entries.append({'key': item['key'], 'verified_in_prototype': item.get('verified_in_prototype') is True, **values})
+    return entries
+
+
+def import_public_listings():
+    """Add each real service from data/services once. Most wait for an
+    administrator to check them against their source on the admin console before
+    caregivers see them. For the prototype, entries marked `verified_in_prototype`
+    arrive verified, with no administrator recorded, so the directory is not empty
+    while the rest wait. A row that was added before (even if an administrator has
+    since edited or removed it) is never touched again."""
+    entries = public_listing_entries()
+    try:
+        with SessionLocal() as db, db.begin():
+            known = set(db.scalars(select(Resource.import_key).where(Resource.import_key != '')).all())
+            for entry in entries:
+                key = entry.pop('key')
+                verified = entry.pop('verified_in_prototype')
+                if key in known:
+                    continue
+                resource = Resource(**entry, verified=verified, demo=False, import_key=key,
+                                    verified_at=datetime.now(timezone.utc).replace(tzinfo=None) if verified else None)
+                db.add(resource)
+                db.flush()
+                record_audit_event(db, SecurityAuditLog, event_type='resource.imported', target_type='resource',
+                                   target_id=resource.id, details={'name': resource.name, 'verified': verified})
+    except IntegrityError:
+        pass  # Another server added them at the same moment.
+
+
 def seed_demo():
     initialize_schema()
     group_unanswered_questions()
+    import_public_listings()
     if not DEMO_SEED:
         return
     with SessionLocal() as db, db.begin():
@@ -3965,14 +4039,6 @@ def seed_demo():
         caregiver = User(name='Sarah Lim', email='caregiver@demo.local', password_hash=pass_hash('Demo12345!'), role='caregiver')
         admin = User(name='CareBridge Admin', email='admin@demo.local', password_hash=pass_hash('Demo12345!'), role='admin')
         db.add_all([caregiver, admin]); db.flush()
-        db.add_all([
-            Resource(name='Kuala Lumpur Memory Support Clinic', type='Clinic', city='Kuala Lumpur', state='Kuala Lumpur', address='Jalan Pahang, Kuala Lumpur', description='Outpatient memory assessment coordination, post-diagnostic guidance, and family caregiver education.', phone='', stage='All stages', verified=False, demo=True, source='CareBridge Malaysia Directory'),
-            Resource(name='Petaling Jaya Day Support Centre', type='Day Care', city='Petaling Jaya', state='Selangor', address='Section 14, Petaling Jaya', description='Structured daytime cognitive engagement, social activities, and supervised care for older adults.', stage='Mild', demo=True, source='CareBridge Malaysia Directory'),
-            Resource(name='Subang Family Respite Network', type='Respite Care', city='Subang Jaya', state='Selangor', address='SS15, Subang Jaya', description='Short-break respite care and flexible daytime relief options for family caregivers.', stage='All stages', demo=True, source='CareBridge Malaysia Directory'),
-            Resource(name='Bangsar Neighbourhood Care Community', type='Community Support', city='Kuala Lumpur', state='Kuala Lumpur', address='Bangsar, Kuala Lumpur', description='Peer caregiver support groups, dementia-friendly community workshops, and family counselling.', stage='All stages', demo=True, source='CareBridge Malaysia Directory'),
-            Resource(name='Shah Alam Home Care Support', type='Home Care', city='Shah Alam', state='Selangor', address='Seksyen 9, Shah Alam', description='Home safety assessments, daily routine assistance, and visiting carer coordination.', stage='Moderate', demo=True, source='CareBridge Malaysia Directory'),
-            Resource(name='Damansara Caregiver Learning Centre', type='Community Support', city='Petaling Jaya', state='Selangor', address='Damansara Utama, Petaling Jaya', description='Practical caregiving skills workshops, communication coaching, and family care planning sessions.', stage='All stages', demo=True, source='CareBridge Malaysia Directory'),
-        ])
         db.add_all([
             Knowledge(title='Calm communication and repeated questions', topic='Communication', stage='All stages', body='Use a calm tone and short, simple sentences. Avoid arguing about memory errors. Listen and respond to the emotion behind repeated questions. If behaviour changes suddenly or safety is at risk, seek professional advice.', source='CareBridge Caregiving Practice Guide', demo=True),
             Knowledge(title='Safer home environment checklist', topic='Safety', stage='All stages', body='Keep walkways clear, improve lighting and check for loose rugs or clutter. Consider clear labels and a consistent daily routine. For individual mobility or fall concerns, consult an occupational therapist or qualified clinician.', source='CareBridge Caregiving Practice Guide', demo=True),

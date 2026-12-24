@@ -1,3 +1,4 @@
+import json
 import os
 import pytest
 from fastapi.testclient import TestClient
@@ -24,12 +25,134 @@ def test_public_api_and_resource_filters(client):
     assert client.get('/api/health').json()['status'] == 'ok'
     response = client.get('/api/resources')
     assert response.status_code == 200
-    assert len(response.json()) == 6
-    assert all(r['demo'] is True and r['verified'] is False for r in response.json())
-    filtered = client.get('/api/resources?city=Petaling%20Jaya&type=Day%20Care').json()
-    assert len(filtered) == 1
-    assert filtered[0]['city'] == 'Petaling Jaya'
-    assert client.get('/api/resources/options').json()['cities']
+    # Caregivers see only verified listings; the real services start out waiting for an administrator.
+    assert all(r['verified'] is True and r['demo'] is False for r in response.json())
+
+
+def imported_listings(client, admin):
+    from backend.app import public_listing_entries
+    keys = {entry['key'] for entry in public_listing_entries()}
+    from backend.app import Resource, SessionLocal
+    with SessionLocal() as db:
+        ids = {r.id for r in db.query(Resource).filter(Resource.import_key.in_(keys)).all()}
+    return [r for r in client.get('/api/admin/resources', headers=admin).json() if r['id'] in ids]
+
+
+def test_real_selangor_listings_have_sources_and_wait_for_verification(client):
+    from backend.app import PUBLIC_LISTINGS, import_public_listings, public_listing_entries
+    data = json.loads(PUBLIC_LISTINGS.read_text(encoding='utf-8'))
+    assert 'OpenStreetMap contributors' in data['map_data'] and 'ODbL' in data['map_data']
+    entries = public_listing_entries()
+    assert len(entries) >= 10 and len({e['key'] for e in entries}) == len(entries)
+    for entry in entries:
+        assert entry['state'] == 'Selangor' and entry['source'].startswith('https://')
+        # Facts a provider does not publish stay empty instead of being guessed.
+        assert entry['stage'] == ''
+        assert entry['website'].startswith('https://') and entry['phone']
+        assert (entry['latitude'] is None) == (entry['longitude'] is None)
+    assert sum(e['latitude'] is not None for e in entries) >= 10
+    # For the prototype about half arrive verified, so caregivers see some at once; the rest wait for an administrator.
+    prototype = {e['name'] for e in entries if e['verified_in_prototype']}
+    assert len(prototype) >= 5 and len(entries) - len(prototype) >= 5
+
+    admin = sign_in(client, 'admin@demo.local')
+    listed = imported_listings(client, admin)
+    assert len(listed) == len(entries) and not any(r['demo'] for r in listed)
+    ready = [r for r in listed if r['verified']]
+    waiting = [r for r in listed if not r['verified']]
+    assert {r['name'] for r in ready} == prototype
+    # No administrator is recorded for these, so the admin console can say they came verified with the prototype data.
+    assert all(r['verified_on'] and r['verified_by'] is None for r in ready)
+    assert all(r['verified_on'] is None for r in waiting)
+    public_ids = {r['id'] for r in client.get('/api/resources').json()}
+    assert {r['id'] for r in ready} <= public_ids and not public_ids & {r['id'] for r in waiting}
+
+    # Starting again adds nothing twice, and a removed listing does not come back.
+    removed = waiting[0]
+    assert client.delete(f"/api/admin/resources/{removed['id']}", headers=admin).status_code == 204
+    import_public_listings()
+    again = imported_listings(client, admin)
+    assert len(again) == len(entries) - 1 and removed['id'] not in {r['id'] for r in again}
+
+    # Verifying through the admin console's endpoint keeps the source and the map point.
+    before = client.get('/api/admin/overview', headers=admin).json()['verified_selangor']
+    pending = [r for r in again if not r['verified']]
+    for listing in pending:
+        verified = client.patch(f"/api/admin/resources/{listing['id']}/verified", headers=admin, json={'verified': True})
+        assert verified.status_code == 200, verified.text
+        assert verified.json()['source'] == listing['source'] and verified.json()['latitude'] == listing['latitude']
+    assert client.get('/api/admin/overview', headers=admin).json()['verified_selangor'] == before + len(pending)
+    by_admin = {r['id']: r for r in imported_listings(client, admin)}
+    assert all(by_admin[r['id']]['verified_by'] for r in pending)
+    public = {r['id']: r for r in client.get('/api/resources').json()}
+    assert {r['id'] for r in again} <= set(public)
+    assert all(public[r['id']]['verified_on'] for r in again)
+
+    # Location and category filters, a stage filter that keeps "not published" listings, and the navigator.
+    day_care = client.get('/api/resources', params={'city': 'Petaling Jaya', 'type': 'Day Care'}).json()
+    assert 'ADFM Day Care Centre, Petaling Jaya' in {r['name'] for r in day_care}
+    assert {'Petaling Jaya', 'Subang Jaya'} <= set(client.get('/api/resources/options').json()['cities'])
+    moderate = {r['id'] for r in client.get('/api/resources', params={'stage': 'Moderate'}).json()}
+    assert {r['id'] for r in again} <= moderate
+    navigation = client.get('/api/navigation', params={'stage': 'Severe', 'need': 'Finding services'}).json()
+    assert navigation['resources'] and all(r['verified'] for r in navigation['resources'])
+
+
+def verified_listings(client):
+    """Verifies any imported real listing still waiting, as an administrator does, and returns what caregivers see."""
+    admin = sign_in(client, 'admin@demo.local')
+    for listing in imported_listings(client, admin):
+        if not listing['verified']:
+            response = client.patch(f"/api/admin/resources/{listing['id']}/verified", headers=admin, json={'verified': True})
+            assert response.status_code == 200, response.text
+    return client.get('/api/resources').json()
+
+
+def test_chat_finds_real_verified_listings_before_sample_facilities(client):
+    public = verified_listings(client)
+    expected = {r['name'] for r in public if r['city'] == 'Petaling Jaya' and r['type'] == 'Day Care'}
+    assert 'ADFM Day Care Centre, Petaling Jaya' in expected
+    body = client.post('/api/knowledge/ask', json={'question': 'Find a day care centre in Petaling Jaya under RM3000'}).json()
+    tool = body['tool_result']
+    assert body['mode'] == 'agent_tool' and tool['tool'] == 'facilities'
+    assert tool['verified_listings'] is True and tool['sample_data'] is False
+    assert {item['name'] for item in tool['items']} == expected
+    assert all(item['verified'] and not item['demo'] and item['source'].startswith('https://') for item in tool['items'])
+    # Nothing invented rides along with a real listing, and the unpublished budget is named instead of applied.
+    assert not any({'sample_label', 'monthly_cost_myr', 'rating', 'reviews'} & set(item) for item in tool['items'])
+    assert tool['unpublished_filters'] == ['max_budget']
+    assert body['answer'].startswith(f'I found {len(expected)} verified service')
+    assert 'for day care in Petaling Jaya' in body['answer'] and 'could not filter' in body['answer']
+    assert 'sample' not in body['answer'].lower()
+
+    # Clinics are not in the sample directory's vocabulary, and Chinese place names work too.
+    clinics = client.post('/api/knowledge/ask', json={'question': 'Find a memory clinic in Subang Jaya'}).json()['tool_result']
+    assert {i['name'] for i in clinics['items']} == {
+        r['name'] for r in public if r['city'] == 'Subang Jaya' and r['type'] == 'Clinic'}
+    assert clinics['items'] and clinics['verified_listings'] is True
+    zh = client.post('/api/knowledge/ask', json={'question': '帮我找八打灵再也的日间护理'}).json()
+    assert zh['response_language'] == 'zh' and '已核实' in zh['answer']
+    assert {i['name'] for i in zh['tool_result']['items']} == expected
+    # Asking what a clinic is stays a knowledge question.
+    assert client.post('/api/knowledge/ask', json={'question': 'What is a memory clinic?'}).json()['mode'] != 'agent_tool'
+
+
+def test_facility_map_chat_answer_says_the_facilities_are_sample_data(client):
+    from backend.facility_directory import SAMPLE_NOTICE
+    verified_listings(client)
+    answer = client.post('/api/knowledge/ask', json={'question': 'Find day care in Penang'}).json()
+    assert answer['mode'] == 'agent_tool' and answer['tool_result']['tool'] == 'facilities'
+    # No verified service is in Penang: the answer says so first, then labels what follows as sample data.
+    lead, rest = answer['answer'].split('\n\n', 1)
+    assert lead.startswith('None of the') and 'verified services' in lead and 'day care in Penang' in lead
+    assert rest.startswith(SAMPLE_NOTICE['en'])
+    tool = answer['tool_result']
+    assert tool['sample_data'] is True and tool['verified_count'] == 0 and tool['verified_total'] >= 10
+    assert tool['items'] and all(item['sample_label'] == 'Sample data, not real' for item in tool['items'])
+    # The sample directory has no clinics, so a clinic request gets no sample facilities at all.
+    clinic = client.post('/api/knowledge/ask', json={'question': 'Find a memory clinic in Penang'}).json()
+    assert clinic['tool_result']['items'] == [] and clinic['tool_result']['sample_data'] is False
+    assert 'clinics in Penang' in clinic['answer'] and 'Sample data' not in clinic['answer']
 
 
 def test_navigation_and_rag_retrieval(client):
@@ -77,7 +200,15 @@ def test_registration_membership_permission(client):
 def test_admin_add_and_verify(client):
     headers = sign_in(client, 'admin@demo.local')
     assert client.get('/api/admin/overview', headers=headers).status_code == 200
-    sample_id = client.get('/api/resources').json()[0]['id']
+    # A sample listing left in an older demo database is never shown and cannot be verified.
+    from backend.app import Resource, SessionLocal
+    with SessionLocal() as db:
+        sample = Resource(name='Old sample day centre', type='Day Care', city='Petaling Jaya', state='Selangor', demo=True,
+                          source='CareBridge Malaysia Directory')
+        db.add(sample)
+        db.commit()
+        sample_id = sample.id
+    assert sample_id not in {r['id'] for r in client.get('/api/resources').json()}
     assert client.patch(f'/api/admin/resources/{sample_id}/verified', headers=headers, json={'verified':True}).status_code == 422
     new = client.post('/api/admin/resources', headers=headers, json={'name':'Example Reviewed Partner', 'city':'Ipoh','type':'Clinic','description':'For test only','source':'Example directory'})
     assert new.status_code == 200

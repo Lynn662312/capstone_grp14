@@ -20,3 +20,5 @@ backups/
 *.db
 
 .model_cache/
+
+.claude/
